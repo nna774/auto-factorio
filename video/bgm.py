@@ -26,11 +26,12 @@ def main():
     total = args.duration or duration(args.video)
     fade = min(3.0, total / 10)
     graph = (
-        f"[1:a]loudnorm=I={args.level}:TP=-3,afade=in:d={fade}[b];"
+        # フェードは BGM だけにかけ、最後のセリフの音量は変えない。
+        f"[1:a]loudnorm=I={args.level}:TP=-3,afade=in:d={fade},afade=out:st={total - fade:.3f}:d={fade}[b];"
         "[0:a]asplit[n1][n2];"
         # ナレーションの音を合図に BGM を絞る（ダッキング）。
         "[b][n1]sidechaincompress=threshold=0.02:ratio=6:attack=80:release=700[bd];"
-        f"[n2][bd]amix=inputs=2:duration=first:normalize=0,afade=out:st={total - fade:.3f}:d={fade}[a]"
+        "[n2][bd]amix=inputs=2:duration=first:normalize=0[a]"
     )
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", args.video, "-stream_loop", "-1", "-i", args.bgm,
                     "-filter_complex", graph, "-map", "0:v", "-map", "[a]", "-t", f"{total:.3f}",
