@@ -89,8 +89,9 @@ end
 local function find_target_entity(c, task)
   local s = c.surface
   local p = pos_of(task.position)
-  local found = s.find_entities_filtered { position = p, radius = 0.8, name = task.name, limit = 1 }
-  return found[1]
+  for _, e in pairs(s.find_entities_filtered { position = p, radius = 0.8, name = task.name }) do
+    if e.type ~= "character" then return e end
+  end
 end
 
 local handlers = {}
@@ -162,8 +163,9 @@ handlers.mine = function(c, task)
     task.started = true
     task.before = c.get_item_count(task.item or (e.type == "resource" and e.name or nil) or "wood")
   end
-  local want = task.count
-  if want and e.type == "resource" then
+  -- 資源は尽きないので、数の指定がなければ 1 個で止める
+  local want = task.count or 1
+  if e.type == "resource" then
     local got = c.get_item_count(task.item or e.name) - task.before
     if got >= want then
       c.mining_state = { mining = false }

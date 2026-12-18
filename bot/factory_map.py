@@ -83,7 +83,9 @@ def render(m):
     lines.append(f"- 研究済み: {'、'.join(sorted(m['researched']))}")
     lines.append(f"- 電柱: {m['poles']} 本")
 
-    trouble = [e for e in ents if e.get("status") in TROUBLE]
+    # 燃料や材料を満タンまで入れて待つインサーターは平常なので外す。
+    trouble = [e for e in ents if e.get("status") in TROUBLE
+               and not (e["type"] == "inserter" and e["status"] == "waiting_for_space_in_destination")]
     lines += ["", "## 止まっている・詰まっている設備", ""]
     lines += [f"- {e['name']} {at(e['position'])}: {e['status']}" for e in trouble] or ["- なし"]
 
