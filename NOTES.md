@@ -135,7 +135,7 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 ## BGM（2026-12-19）
 
 - OpenTracks（旧 DOVA-SYNDROME）の曲を使う。背景音楽なら商用でも無料、クレジットは原則不要（概要欄には書く）。ライセンス: https://opentracks.com/help/articles/license/
-- 候補 6 曲を `assets/bgm/<id>.mp3` に落とした（git に入れない）。23764 Paper Cup Coffee（ループ版）/ 23499 Serene Sunlit（ループ版）/ 24105 Dappled Afternoon（サックス抜き）/ 22597 のんびりな時間 / 6877 ピコピコチップチューン日和 / 21564 無機質な工場マップで流れていそうなBGM。
+- 候補 6 曲を `assets/bgm/<id>.mp3` に落とした（git に入れない）。曲名・作曲者・版の一覧は `video/bgm-tracks.json`。23764 Paper Cup Coffee（ループ版）/ 23499 Serene Sunlit（ループ版）/ 24105 Dappled Afternoon（サックス抜き）/ 22597 のんびりな時間 / 6877 ピコピコチップチューン日和 / 21564 無機質な工場マップで流れていそうなBGM。
 - `video/bgm.py` で書き出し後の動画に重ねる。ループ・音量揃え（-28 LUFS）・ナレーション中のダッキング・頭と終わりのフェード。
 
 ### BGM の使用履歴（1 話ごとに替える）

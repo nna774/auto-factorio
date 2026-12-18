@@ -47,7 +47,7 @@
 2. 書き出し: `python3 video/make_video.py --episode epNN` を**裏で**実行（数十分かかる）。出力は `video/out/epNN/episode.mp4`。8 分 30 秒を切っていたら、サーバーを止めずにプレイに戻る（上の「1 話の長さと締め」）。
 3. サムネイル: 見栄えのする場所で `game.take_screenshot{..., daytime=0, show_gui=false, show_entity_info=true, path="thumb/epNN.png"}` を撮り、
    `python3 video/thumbnail.py camera/write/script-output/thumb/epNN.png video/out/epNN/thumbnail.png '<題>' 'AIがFactorioを実況プレイ #N'`。主役の設備が文字の帯に隠れないか目で確かめる。
-4. BGM: `assets/bgm/` の曲から、`NOTES.md` の「BGM の使用履歴」にない曲を選び、`python3 video/bgm.py video/out/epNN/episode.mp4 assets/bgm/<id>.mp3 video/out/epNN/final.mp4` で重ねる。公開用はこの `final.mp4`。使った曲を履歴に足す。
+4. BGM: 曲名・作曲者・ファイルは `video/bgm-tracks.json` にある（調べに行かなくてよい）。`assets/bgm/` の曲から、`NOTES.md` の「BGM の使用履歴」にない曲を選び、`python3 video/bgm.py video/out/epNN/episode.mp4 assets/bgm/<id>.mp3 video/out/epNN/final.mp4` で重ねる。公開用はこの `final.mp4`。使った曲を履歴に足す。
 5. 概要欄: `video/out/epNN/description.md` にタイトル・今回やったこと・次回予告・クレジット（BGM の曲名と作曲者も。第 1 話の形式に揃える）。
 6. `final.mp4` とサムネイルをユーザーに送る。動画は 30MB を超えるとスマホに届かない。
 
