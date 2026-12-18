@@ -54,7 +54,11 @@ def token_curve():
     """セッション記録から (時刻, 累計トークン, 累計出力トークン) の列を作る。"""
     points = []
     for path in TRANSCRIPTS.glob("*.jsonl"):
-        for line in path.open():
+        try:
+            text = path.read_text()
+        except OSError:
+            continue  # iCloud の置き場所で一時的に読めないことがある
+        for line in text.splitlines():
             try:
                 d = json.loads(line)
             except json.JSONDecodeError:

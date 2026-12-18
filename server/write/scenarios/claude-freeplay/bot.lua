@@ -344,6 +344,11 @@ end
 local function status()
   storage.last_contact = game.tick
   local c = char()
+  -- ゲームが止まっている間に死ぬと on_tick が回らないので、問い合わせの時にも作り直す
+  if not c and storage.death then
+    c = spawn_char(false)
+    log_line("respawned at " .. serpent.line(c.position))
+  end
   if not c then return helpers.table_to_json({ error = "no character" }) end
   local crafting = {}
   if c.crafting_queue then

@@ -9,6 +9,7 @@
   act.py peek <x> <y>           その位置の設備の中身を見るだけ（取り出さない）
   act.py save <name>            サーバーで <name>.zip にセーブする
   act.py cut <from> <to>        その tick の区間を動画では 1 秒に縮める
+  act.py research <name>        研究を始める（例 gun-turret）
 """
 import json
 import sys
@@ -38,7 +39,11 @@ def lua_str(s):
 
 
 def status(r):
-    return json.loads(r.lua('rcon.print(remote.call("claude","status"))'))
+    st = json.loads(r.lua('rcon.print(remote.call("claude","status"))'))
+    # Lua の空テーブルは JSON で {} になる
+    if not isinstance(st.get("finished"), list):
+        st["finished"] = list((st.get("finished") or {}).values())
+    return st
 
 
 def current_goal():
@@ -109,6 +114,15 @@ class Camera:
 
 
 def do(r, tasks, timeout=600):
+    """行動を積んで終わるまで待つ。途中で落ちても、ゲームを動かしたままにしない。"""
+    try:
+        return _do(r, tasks, timeout)
+    except BaseException:
+        r.lua('remote.call("claude","clear") game.tick_paused = true')
+        raise
+
+
+def _do(r, tasks, timeout):
     cam = Camera()
     st0 = status(r)
     record("do", tick=st0["tick"], tasks=tasks)
@@ -194,6 +208,11 @@ if __name__ == "__main__":
         record("say", tick=st["tick"], text=sys.argv[2])
     elif cmd == "goal":
         record("goal", tick=status(r)["tick"], goal=sys.argv[2])
+        # 目標の頭に戻れるよう、目標ごとに上書きでセーブしておく（死に方がどうにもならない時の保険）
+        r.cmd(f"/server-save {EPISODE or 'trial'}-goal")
+    elif cmd == "research":
+        print(r.lua(f'local f=game.forces.player local ok=f.add_research({lua_str(sys.argv[2])}) '
+                    'rcon.print(ok and ("研究を始めた: "..f.current_research.name) or "始められない（研究済み・前提が足りない・名前違い）")'))
     elif cmd == "map":
         import factory_map
         text = factory_map.render(factory_map.fetch(r))

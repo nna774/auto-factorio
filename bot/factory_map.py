@@ -12,7 +12,11 @@ TROUBLE = {"no_fuel", "no_power", "low_power", "full_output", "waiting_for_space
 
 
 def fetch(r):
-    return json.loads(r.lua(LUA.read_text()))
+    out = r.lua(LUA.read_text())
+    try:
+        return json.loads(out)
+    except json.JSONDecodeError:
+        raise SystemExit(f"地図を取れなかった（キャラクターが死んでいないか確かめる）: {out.strip()[:200]}")
 
 
 def items(d):
