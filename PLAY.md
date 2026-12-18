@@ -59,6 +59,10 @@
 
 - `python3 bot/act.py map logs/epNN/map.md` で工場の地図を書き出し、`python3 bot/act.py save epNN-end` でセーブしてから、サーバーとカメラを止める。次の話はこの地図から始める。
 
+- 最後に報告を `logs/epNN/report.md` に書いてコミットする。中身は、動画・サムネイル・概要欄のパス、動画の長さ、使った BGM、`LESSONS.md` に足した項目、手順や道具の改善点。
+- 報告を書いたら、司令塔のセッション「Factorio実況動画の制作」に `SendMessage` で知らせる（宛名はこの名前。`ListAgents` で確かめられる）。届かなくても `report.md` が残るので、送れなかったら諦めてよい。
+- 予約タスク（cron）で動いている時は、`PushNotification` でもユーザーに「第 N 話ができた」と知らせる。
+
 ## 守ること
 
 - `server/rcon-password` の中身を表示しない。
