@@ -36,13 +36,60 @@ func color(_ c: [Double]?, _ def: NSColor) -> NSColor {
     return NSColor(deviceRed: c[0], green: c[1], blue: c[2], alpha: c[3])
 }
 
+// 行頭に来てはいけない文字。
+let noLineStart = Set("、。，．・：；？！ー～…‥）」』】〕〉》ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ")
+let breakAfter = Set("、。！？」』）")
+// 前の語に付く漢字（「かまど側」「クラフト中」など）。この前では切らない。
+let suffixKanji = Set("側中用目的性化内外上下前後分個枚台本列回度")
+
+func isHiragana(_ c: Character) -> Bool { c.unicodeScalars.allSatisfy { (0x3041...0x309F).contains($0.value) } }
+
+// 文節の切れ目のおおよその位置で分ける。句読点の後と、ひらがなから漢字・カタカナ等に変わる所。
+func phrases(_ text: String) -> [String] {
+    var out: [String] = [], cur = ""
+    let chars = Array(text)
+    for (i, c) in chars.enumerated() {
+        cur.append(c)
+        guard i + 1 < chars.count else { break }
+        let next = chars[i + 1]
+        if noLineStart.contains(next) || suffixKanji.contains(next) || c == "っ" { continue }
+        if breakAfter.contains(c) || (isHiragana(c) && !isHiragana(next)) {
+            out.append(cur); cur = ""
+        }
+    }
+    if !cur.isEmpty { out.append(cur) }
+    return out
+}
+
+// 文節単位で詰めて改行を入れる。1 文節が行に収まらない時だけ文字単位で切る（行頭禁則つき）。
+func wrapJapanese(_ text: String, attrs: [NSAttributedString.Key: Any], width: Double) -> String {
+    func w(_ s: String) -> Double { Double(NSAttributedString(string: s, attributes: attrs).size().width) }
+    var lines: [String] = []
+    for para in text.components(separatedBy: "\n") {
+        var line = ""
+        for ph in phrases(para) {
+            if w(line + ph) <= width { line += ph; continue }
+            if !line.isEmpty { lines.append(line); line = "" }
+            for c in ph {
+                if w(line + String(c)) > width && !line.isEmpty && !noLineStart.contains(c) {
+                    lines.append(line); line = ""
+                }
+                line.append(c)
+            }
+        }
+        lines.append(line)
+    }
+    return lines.joined(separator: "\n")
+}
+
 for it in items {
     let font = NSFont(name: "HiraginoSans-W6", size: it.size) ?? NSFont.boldSystemFont(ofSize: it.size)
     let para = NSMutableParagraphStyle()
     para.lineBreakMode = .byWordWrapping
     para.lineBreakStrategy = .standard
     let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color(it.color, .white), .paragraphStyle: para]
-    let str = NSAttributedString(string: it.text, attributes: attrs)
+    let maxW0 = it.maxWidth ?? Double(width)
+    let str = NSAttributedString(string: wrapJapanese(it.text, attrs: attrs, width: maxW0), attributes: attrs)
     let maxW = it.maxWidth ?? Double(width)
     let bounds = str.boundingRect(with: NSSize(width: maxW, height: 10000), options: [.usesLineFragmentOrigin, .usesFontLeading])
     let pad = it.size * 0.4
