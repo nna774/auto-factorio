@@ -1,0 +1,3 @@
+#!/bin/sh
+# ../rand-shorts の認証をそのまま使い、トークンはこの repo の secrets/youtube/ に置く。
+RAND_SHORTS_CONFIG_DIR="$(cd "$(dirname "$0")/.." && pwd)/secrets/youtube" exec ruby "$(dirname "$0")/../../rand-shorts/bin/auth"

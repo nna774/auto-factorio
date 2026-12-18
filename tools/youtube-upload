@@ -1,0 +1,30 @@
+#!/usr/bin/env ruby
+# 話を YouTube に上げる。認証と投稿は ../rand-shorts の lib をそのまま使う。
+#   tools/youtube-upload ep01 [--public]
+# video/out/<ep>/ の final.mp4・thumbnail.png・description.md を使い、記録を logs/uploads/<ep>.json に残す。
+ROOT = File.expand_path("..", __dir__)
+ENV["RAND_SHORTS_CONFIG_DIR"] = "#{ROOT}/secrets/youtube"
+require "json"
+require "time"
+require_relative "../../rand-shorts/lib/google_auth"
+require_relative "../../rand-shorts/lib/youtube"
+
+ep = ARGV.find { |a| a.match?(/\Aep\d+\z/) } or abort "使い方: tools/youtube-upload ep01 [--public]"
+privacy = ARGV.include?("--public") ? "public" : "private"
+out = "#{ROOT}/video/out/#{ep}"
+record = "#{ROOT}/logs/uploads/#{ep}.json"
+abort "#{ep} は上げてある: #{JSON.parse(File.read(record))["url"]}" if File.exist?(record)
+
+text = File.read("#{out}/description.md")
+title = text[/^# タイトル\n+(.+)$/, 1].strip
+# YouTube の説明欄は < と > を受け付けない
+description = text.split("# 概要欄", 2)[1].strip.gsub(/^#+ /, "■").tr("<>", "＜＞")
+
+youtube = Youtube.new(GoogleAuth.new.access_token)
+id = youtube.upload("#{out}/final.mp4", title:, description:, privacy:) { puts "送っている……" }
+url = "https://www.youtube.com/watch?v=#{id}"
+Dir.mkdir(File.dirname(record)) unless Dir.exist?(File.dirname(record))
+File.write(record, JSON.generate(id:, url:, privacy:, title:, at: Time.now.utc.iso8601) + "\n")
+puts "上げた: #{url}"
+youtube.set_thumbnail(id, "#{out}/thumbnail.png")
+puts "サムネイルを設定した"
