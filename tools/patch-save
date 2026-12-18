@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""セーブに入っている台本（bot.lua）を、今の server/write/scenarios/claude-freeplay/bot.lua に差し替える。
+セーブは台本の写しを持つので、bot.lua を直しても既存のセーブには効かない。サーバーを止めてから使う。
+  tools/patch-save ep04-stall [ep03-end ...]
+"""
+import os
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+new = (ROOT / "server/write/scenarios/claude-freeplay/bot.lua").read_bytes()
+for name in sys.argv[1:] or sys.exit(__doc__):
+    src = ROOT / f"server/write/saves/{name}.zip"
+    tmp = src.with_suffix(".zip.tmp")
+    st = src.stat()
+    with zipfile.ZipFile(src) as zi, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zo:
+        for it in zi.infolist():
+            zo.writestr(it, new if it.filename.endswith("/bot.lua") else zi.read(it))
+    os.replace(tmp, src)
+    os.utime(src, (st.st_atime, st.st_mtime))
+    print(f"{name}.zip の bot.lua を差し替えた")
