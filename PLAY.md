@@ -14,7 +14,7 @@
 4. サーバーとカメラが動いているか確かめる。
    - `python3 bot/act.py status` が返れば動いている。
    - 止まっていれば `./server/start.sh`（続きから。`--new` は新マップなので使わない）を裏で起動し、次に `./camera/start.sh` を裏で起動し、`python3 bot/act.py camera` で観戦視点にする。
-4. `logs/current-episode` に話数（例 `ep02`）を書く。タイムラインは `logs/epNN/`、スクショは `frames/epNN/` に分かれる。
+5. `logs/current-episode` に話数（例 `ep02`）を書く。タイムラインは `logs/epNN/`、スクショは `frames/epNN/` に分かれる。
 
 ## 冒頭
 
