@@ -141,6 +141,7 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 ### BGM の使用履歴（1 話ごとに替える）
 
 - ep01: 23764 Paper Cup Coffee / MFP【Marron Fields Production】
+- ep02: 21564 無機質な工場マップで流れていそうなBGM / Masuo
 
 ## 話と話の間の流れ（2026-12-19）
 
