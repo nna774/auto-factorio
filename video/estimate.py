@@ -1,14 +1,15 @@
 """書き出しをせずに、今の記録で動画を作ったら何分になるかを見積もる。
 
 make_video.py と同じ場面割りで、
-  - セリフ部: VOICEVOX の audio_query が返す音素の長さの合計 ÷ 話速 ＋ 0.4 秒（narration_clip の余白）
+  - セリフ部: 読み置き換え後の文字列から音声の秒数を見積もり（text_seconds）、0.4 秒（narration_clip の余白）を足す
   - 操作部: カメラのコマの間隔から make_video.frame_durations をそのまま使う
-を足す。VOICEVOX が起きていなければ、セリフは文字数 × CHAR_SECONDS で代える。
+を足す。--voicevox を付けると、セリフ部を VOICEVOX の audio_query が返す音素の長さで出す（参考用）。
 
-使い方: python3 video/estimate.py [epNN]   （省略時は logs/current-episode の話）
+使い方: python3 video/estimate.py [epNN] [--voicevox]   （話数の省略時は logs/current-episode の話）
 """
 import argparse
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -18,7 +19,24 @@ import yomi
 
 SPEED_SCALE = 1.15  # make_video.tts と同じ話速
 TAIL = 0.4  # narration_clip が音声の後ろに足す秒数
-CHAR_SECONDS = 0.143  # 第1〜2話の実測（音声の秒 ÷ セリフの文字数）。VOICEVOX が無い時だけ使う
+# 第1〜3話のセリフ 164 本の音声の長さ（話速 1.15）に最小二乗で合わせた秒数。
+# 漢字は読みの長さが分からないので平均で持つ。セリフが増えたら scratch で回帰し直してよい。
+PER_KANA = 0.088  # かな 1 字（拗音の小書きは前の字と 1 拍なので数えない。っ・ん・ー は数える）
+PER_KANJI = 0.164
+PER_ALNUM = 0.164  # 読み辞書で置き換わらずに残った英数字
+PER_PAUSE = 0.523  # 、と文中の。！？…（文末の分は無音にならない）
+PER_LINE = 0.448
+SMALL_KANA = set("ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ")
+
+
+def text_seconds(text):
+    """VOICEVOX を呼ばずに、セリフの文字列から音声の秒数を見積もる。"""
+    t = yomi.apply(text)
+    kana = sum(1 for c in t if "\u3041" <= c <= "\u30ff" and c not in SMALL_KANA and c != "・")
+    kanji = sum(1 for c in t if "\u4e00" <= c <= "\u9fff" or c == "々")
+    alnum = sum(1 for c in t if (c.isascii() and c.isalnum()) or "０" <= c <= "ｚ")
+    pause = sum(1 for c in t if c in "、，,") + len(re.findall(r"[。．！？!?…]+(?=.)", t))
+    return PER_KANA * kana + PER_KANJI * kanji + PER_ALNUM * alnum + PER_PAUSE * pause + PER_LINE
 
 
 def voice_seconds(text):
@@ -42,6 +60,7 @@ def mmss(s):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("episode", nargs="?", default=None)
+    ap.add_argument("--voicevox", action="store_true", help="セリフの長さを VOICEVOX の audio_query で出す（参考用）")
     args = ap.parse_args()
     ep = args.episode or (mv.ROOT / "logs" / "current-episode").read_text().strip()
 
@@ -50,12 +69,12 @@ def main():
     says = [ev for ev in events if ev["event"] == "say"]
     idle = mv.idle_spans(events)
 
-    try:
-        voice = [voice_seconds(s["text"]) for s in says]
-        how = "VOICEVOX の audio_query"
-    except (urllib.error.URLError, OSError):
-        voice = [len(s["text"]) * CHAR_SECONDS for s in says]
-        how = f"文字数 × {CHAR_SECONDS} 秒（VOICEVOX に届かない）"
+    voice, how = [text_seconds(s["text"]) for s in says], "文字列から"
+    if args.voicevox:
+        try:
+            voice, how = [voice_seconds(s["text"]) for s in says], "VOICEVOX の audio_query で"
+        except (urllib.error.URLError, OSError):
+            how = "文字列から（VOICEVOX に届かない）"
     talk = sum(voice) + TAIL * len(says)
 
     action = 0.0
@@ -67,7 +86,7 @@ def main():
             action += sum(mv.frame_durations(moving, spans))
 
     print(f"{ep}: 今の見込み {mmss(talk + action)}（セリフ {mmss(talk)}＋操作 {mmss(action)}）")
-    print(f"  say {len(says)} 個・{sum(len(s['text']) for s in says)} 文字、セリフの長さは {how}")
+    print(f"  say {len(says)} 個・{sum(len(s['text']) for s in says)} 文字、セリフの長さは{how}見積もった")
 
 
 if __name__ == "__main__":
