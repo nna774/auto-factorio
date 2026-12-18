@@ -2,6 +2,7 @@
 # 話を YouTube に上げる。認証と投稿は ../rand-shorts の lib をそのまま使う。
 #   tools/youtube-upload ep01 [--public]
 #   tools/youtube-upload ep01 --update-description   上げ済みの話の説明欄を description.md から書き直す
+#   tools/youtube-upload ep01 --replace [--public]    上げ済みの動画を消して（再生リストからも外して）上げ直す
 # video/out/<ep>/ の final.mp4・thumbnail.png・description.md を使い、記録を logs/uploads/<ep>.json に残す。
 # 上げた後、再生リスト「factorio」に入れる。上げ済みで再生リストに入っていない話は、入れるだけ行う。
 require_relative "youtube"
@@ -10,6 +11,12 @@ ep = ARGV.find { |a| a.match?(/\Aep\d+\z/) } or abort "使い方: tools/youtube-
 privacy = ARGV.include?("--public") ? "public" : "private"
 out = "#{ROOT}/video/out/#{ep}"
 record = "#{ROOT}/logs/uploads/#{ep}.json"
+if File.exist?(record) && ARGV.include?("--replace")
+  old = JSON.parse(File.read(record))
+  delete_video(google_auth.access_token, old["id"])
+  File.delete(record)
+  puts "前の動画を消した: #{old["url"]}"
+end
 if File.exist?(record)
   done = JSON.parse(File.read(record))
   if ARGV.include?("--update-description")

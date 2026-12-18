@@ -8,6 +8,7 @@
   act.py map [out.md]           工場の地図を Markdown で表示（out.md を渡すとそこにも書く）
   act.py peek <x> <y>           その位置の設備の中身を見るだけ（取り出さない）
   act.py save <name>            サーバーで <name>.zip にセーブする
+  act.py cut <from> <to>        その tick の区間を動画では 1 秒に縮める
 """
 import json
 import sys
@@ -130,9 +131,12 @@ def do(r, tasks, timeout=600):
             st["finished"] = finished
             record("done", tick=st["tick"], finished=finished)
             return st
+    # 時間切れのまま戻ると、積んだ行動が残ってゲームが動き続ける。行動を捨てて時間を止める。
+    r.lua('remote.call("claude","clear") game.tick_paused = true')
     st = status(r)
     st["finished"] = finished + st["finished"]
     st["timeout"] = True
+    record("done", tick=st["tick"], finished=st["finished"], timeout=True)
     return st
 
 
@@ -205,6 +209,11 @@ if __name__ == "__main__":
             'if inv then for _,it in pairs(inv.get_contents()) do t[#t+1]=it.name..":"..it.count end end end '
             'o[#o+1]=e.name.." ("..e.position.x..","..e.position.y..") "..(#t>0 and table.concat(t,", ") or "空") end end '
             'rcon.print(#o>0 and table.concat(o,"\\n") or "何もない")'))
+    elif cmd == "cut":
+        # 動画で縮める区間を記録する（道具が固まって時間だけ進んだ間など）
+        a, b = int(sys.argv[2]), int(sys.argv[3])
+        record("cut", tick=b, **{"from": a, "to": b})
+        print(f"cut {a}-{b}")
     elif cmd == "save":
         print(r.cmd(f"/server-save {sys.argv[2]}"))
     elif cmd == "lua":

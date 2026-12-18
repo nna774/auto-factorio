@@ -60,3 +60,19 @@ def update_description(token, video_id, description)
       { id: video_id, snippet: snippet.slice("title", "categoryId", "tags", "defaultLanguage").merge("description" => description) })
 end
 
+# 動画を消し、再生リストに残る「利用できない動画」の項目も外す。
+def delete_video(token, video_id)
+  pid = playlist_id(token, PLAYLIST)
+  items = api(token, "Get", "playlistItems?part=snippet&maxResults=50&playlistId=#{pid}&videoId=#{video_id}")["items"]
+  items.each { |i| raw_delete(token, "playlistItems?id=#{i["id"]}") }
+  raw_delete(token, "videos?id=#{video_id}")
+end
+
+def raw_delete(token, path)
+  uri = URI("https://www.googleapis.com/youtube/v3/#{path}")
+  response = Net::HTTP.start(uri.host, uri.port, use_ssl: true) do |http|
+    http.request(Net::HTTP::Delete.new(uri, "Authorization" => "Bearer #{token}"))
+  end
+  raise "YouTube がエラーを返した: #{response.code} #{response.body}" unless response.is_a?(Net::HTTPSuccess)
+end
+

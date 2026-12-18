@@ -285,6 +285,14 @@ local function on_tick()
     log_line("respawned at " .. serpent.line(c.position))
   end
   local q = storage.queue
+  -- 見張り: 操る側（act.py）から 30 秒以上問い合わせがなければ、落ちたとみなして行動を捨てて止める
+  if q[1] and storage.last_contact and game.tick - storage.last_contact > 1800 then
+    storage.queue = {}
+    stop_char(c)
+    game.tick_paused = true
+    log_line("watchdog: no contact, paused")
+    return
+  end
   local task = q[1]
   if not task then
     stop_char(c)
@@ -334,6 +342,7 @@ end
 -- remote -------------------------------------------------------------
 
 local function status()
+  storage.last_contact = game.tick
   local c = char()
   if not c then return helpers.table_to_json({ error = "no character" }) end
   local crafting = {}
@@ -379,6 +388,7 @@ bot.add_remote_interface = function()
       local tasks = helpers.json_to_table(json)
       if tasks.type then tasks = { tasks } end
       for _, t in ipairs(tasks) do table.insert(storage.queue, t) end
+      storage.last_contact = game.tick
       game.tick_paused = false
       return #storage.queue
     end,

@@ -60,7 +60,8 @@
    `python3 video/thumbnail.py camera/write/script-output/thumb/epNN.png video/out/epNN/thumbnail.png '<題>' 'AIがFactorioを実況プレイ #N'`。主役の設備が文字の帯に隠れないか目で確かめる。
 4. BGM: 曲名・作曲者・ファイルは `video/bgm-tracks.json` にある（調べに行かなくてよい）。`assets/bgm/` の曲から、`NOTES.md` の「BGM の使用履歴」にない曲を選び、`python3 video/bgm.py video/out/epNN/episode.mp4 assets/bgm/<id>.mp3 video/out/epNN/final.mp4` で重ねる。公開用はこの `final.mp4`。使った曲を履歴に足す。
 5. 概要欄: `video/out/epNN/description.md` にタイトル・今回やったこと・次回予告・クレジット（BGM の曲名と作曲者も。第 1 話の形式に揃える）。
-6. `final.mp4` とサムネイルをユーザーに送る。動画は 30MB を超えるとスマホに届かない。
+6. YouTube に非公開で上げる: `tools/youtube-upload epNN`（概要欄・サムネイル・再生リスト「factorio」まで入る。公開はユーザーが確かめてから行う）。上げた後で直したら `tools/youtube-upload epNN --replace` で上げ直す（前の動画は消え、再生リストからも外れる）。
+7. `final.mp4` とサムネイルをユーザーに送る。動画は 30MB を超えるとスマホに届かない。
 
 ## 話の終わり
 

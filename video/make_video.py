@@ -191,6 +191,8 @@ def idle_spans(events):
         tail = sum(t.get("ticks", 0) for t in tasks[last:])
         if tail >= IDLE_MIN_TICKS:
             spans.append((done[i] - tail, done[i]))
+    # 手で指定した区間（道具が固まった間など）も縮める: {"event": "cut", "from": tick, "to": tick}
+    spans += [(ev["from"], ev["to"]) for ev in events if ev["event"] == "cut"]
     return spans
 
 
