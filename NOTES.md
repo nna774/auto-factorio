@@ -142,6 +142,7 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 
 - ep01: 23764 Paper Cup Coffee / MFP【Marron Fields Production】
 - ep02: 21564 無機質な工場マップで流れていそうなBGM / Masuo
+- ep03: 24105 Dappled Afternoon / MFP【Marron Fields Production】
 
 ## 話と話の間の流れ（2026-12-19）
 
