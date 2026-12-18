@@ -21,7 +21,7 @@ title = text[/^# タイトル\n+(.+)$/, 1].strip
 description = text.split("# 概要欄", 2)[1].strip.gsub(/^#+ /, "■").tr("<>", "＜＞")
 
 youtube = Youtube.new(GoogleAuth.new.access_token)
-id = youtube.upload("#{out}/final.mp4", title:, description:, privacy:) { puts "送っている……" }
+id = youtube.upload("#{out}/final.mp4", title:, description:, privacy:, category: Youtube::GAMING) { puts "送っている……" }
 url = "https://www.youtube.com/watch?v=#{id}"
 Dir.mkdir(File.dirname(record)) unless Dir.exist?(File.dirname(record))
 File.write(record, JSON.generate(id:, url:, privacy:, title:, at: Time.now.utc.iso8601) + "\n")
