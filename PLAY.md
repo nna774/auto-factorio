@@ -9,8 +9,7 @@
 
 1. `DIRECTION.md` を読む。**目標を決めるたび（場面の切れ目ごと）に読み直す**。ユーザーはプレイ中に口を挟まず、そこを書き換えて介入する。
 2. `LESSONS.md`（過去にハマったこと）を全部読む。
-3. 前の話の `video/out/epNN/description.md` の「今回やったこと」と「次回は〜」を読み、続きから始める。
-   前の話の終わりの地図 `logs/<前の話>/map.md` も読む。始めたら `python3 bot/act.py map` を打ち、そこから変わっていないか確かめる。座標を調べ直すより速い。
+3. `EPISODES.md` の一番下（前回の話）を読む。前の話の `video/out/epNN/description.md` の「次回は〜」と、終わりの地図 `logs/<前の話>/map.md` も読む。それより前の話の記録の場所も `EPISODES.md` にある。始めたら `python3 bot/act.py map` を打ち、前回の地図から変わっていないか確かめる。
 4. サーバーとカメラが動いているか確かめる。
    - `python3 bot/act.py status` が返れば動いている。
    - 止まっていれば `./server/start.sh`（続きから。`--new` は新マップなので使わない）を裏で起動し、次に `./camera/start.sh` を裏で起動し、`python3 bot/act.py camera` で観戦視点にする。
