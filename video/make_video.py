@@ -34,6 +34,8 @@ SPEAKER = 8  # 春日部つむぎ ノーマル
 W, H = 1280, 720
 FPS = 30
 SPEED = 8  # 操作部の早回し倍率
+IDLE_MIN_TICKS = 300  # これより長い wait は棒立ちなので縮める
+IDLE_SECONDS = 1.0  # 縮めた棒立ちの動画上の長さ
 CREDIT = "VOICEVOX:春日部つむぎ"
 TACHIE = ROOT / "assets" / "tsumugi" / "frames"
 TACHIE_W = struct.unpack(">I", (TACHIE / "eye-open_mouth-open.png").read_bytes()[16:20])[0]
@@ -168,15 +170,53 @@ def narration_clip(frame, overlay, wav, out, seed):
         "-map", "[v]", "-map", "[a]", "-t", f"{dur:.3f}", *ENCODE, str(out))
 
 
-def action_clip(frames, overlay, out, work, seed):
+def idle_spans(events):
+    """操作の頭と末尾に積んだ長い wait から、キャラクターが立ち止まっていた tick の区間を割り出す。"""
+    spans = []
+    done = {}
+    for i, ev in enumerate(events):
+        if ev["event"] == "do":
+            done[i] = next((e["tick"] for e in events[i + 1:] if e["event"] == "done"), None)
+    for i, ev in enumerate(events):
+        if ev["event"] != "do" or not isinstance(ev.get("tasks"), list):
+            continue
+        tasks = ev["tasks"]
+        waits = [t.get("type") == "wait" for t in tasks]
+        head = sum(t.get("ticks", 0) for t in tasks[:waits.index(False) if False in waits else len(tasks)])
+        if head >= IDLE_MIN_TICKS:
+            spans.append((ev["tick"], ev["tick"] + head))
+        if all(waits) or not done.get(i):
+            continue
+        last = len(tasks) - waits[::-1].index(False)
+        tail = sum(t.get("ticks", 0) for t in tasks[last:])
+        if tail >= IDLE_MIN_TICKS:
+            spans.append((done[i] - tail, done[i]))
+    return spans
+
+
+def frame_durations(frames, idle):
+    """各コマの表示秒数。棒立ちの区間は、区間全体が IDLE_SECONDS になるよう縮める。"""
+    durs = []
+    for (tick, _), nxt in zip(frames, frames[1:] + [None]):
+        end = nxt[0] if nxt else tick + 12
+        dt = (end - tick) / 60 / SPEED
+        for a, b in idle:
+            if a <= tick and end <= b:
+                dt *= min(1.0, IDLE_SECONDS / ((b - a) / 60 / SPEED))
+                break
+        durs.append(dt)
+    return durs
+
+
+def action_clip(frames, overlay, out, work, seed, idle=()):
     lst = work / (out.stem + ".txt")
     lines = []
-    for (tick, path), nxt in zip(frames, frames[1:] + [None]):
-        dt = ((nxt[0] - tick) if nxt else 12) / 60 / SPEED
+    durs = frame_durations(frames, idle)
+    for (tick, path), dt in zip(frames, durs):
         lines += [f"file '{path}'", f"duration {dt:.4f}"]
     lines.append(f"file '{frames[-1][1]}'")
     lst.write_text("\n".join(lines) + "\n")
-    total = sum(((b[0] - a[0]) for a, b in zip(frames, frames[1:])), 12) / 60 / SPEED
+    total = sum(durs)
     tl = tachie_list(out.with_suffix(".tachie.txt"), total, None, seed)
     run("ffmpeg", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(overlay),
         "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-f", "concat", "-safe", "0", "-i", str(tl),
@@ -234,6 +274,7 @@ def main():
         if ev["event"] == "say" and ev["tick"] >= args.since_tick:
             scenes.append({"tick": ev["tick"], "text": ev["text"], "at": parse_time(ev["at"]), "goal": goal})
 
+    idle = idle_spans(events)
     first_at = parse_time(events[0]["at"]) if args.episode and events else (scenes[0]["at"] if scenes else None)
     base = tokens_at(curve, first_at) if first_at else (0, 0)
     clips = []
@@ -260,9 +301,10 @@ def main():
         if len(moving) >= 2:
             ov2 = work / f"s{i:03d}_act.png"
             clip2 = work / f"s{i:03d}_b.mp4"
-            built = cached(clip2, ["act", sc["tick"], end, tokens, sc["goal"], [str(f[1]) for f in moving], i],
+            spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
+            built = cached(clip2, ["act", sc["tick"], end, tokens, sc["goal"], [str(f[1]) for f in moving], i, spans],
                            lambda: (overlay_png(ov2, sc["tick"], tokens, sc["goal"]),
-                                    action_clip(moving, ov2, clip2, work, seed=i * 2 + 1)))
+                                    action_clip(moving, ov2, clip2, work, seed=i * 2 + 1, idle=spans)))
             clips.append(clip2)
             rebuilt += built
         print(f"scene {i}: tick {sc['tick']}-{end}, {len(moving)} frames: {sc['text']}", flush=True)
