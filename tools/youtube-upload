@@ -15,7 +15,7 @@ out = "#{ROOT}/video/out/#{ep}"
 record = "#{ROOT}/logs/uploads/#{ep}.json"
 abort "#{ep} は上げてある: #{JSON.parse(File.read(record))["url"]}" if File.exist?(record)
 
-text = File.read("#{out}/description.md")
+text = File.read("#{out}/description.md", encoding: "UTF-8")
 title = text[/^# タイトル\n+(.+)$/, 1].strip
 # YouTube の説明欄は < と > を受け付けない
 description = text.split("# 概要欄", 2)[1].strip.gsub(/^#+ /, "■").tr("<>", "＜＞")
