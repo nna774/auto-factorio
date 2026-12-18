@@ -6,6 +6,8 @@
   act.py camera                 カメラ役を観戦モードにしてキャラに追従させる
   act.py lua '<code>'           任意 Lua（観察用）
   act.py map [out.md]           工場の地図を Markdown で表示（out.md を渡すとそこにも書く）
+  act.py peek <x> <y>           その位置の設備の中身を見るだけ（取り出さない）
+  act.py save <name>            サーバーで <name>.zip にセーブする
 """
 import json
 import sys
@@ -194,5 +196,16 @@ if __name__ == "__main__":
         if len(sys.argv) > 2:
             Path(sys.argv[2]).write_text(text)
         print(text, end="")
+    elif cmd == "peek":
+        x, y = float(sys.argv[2]), float(sys.argv[3])
+        print(r.lua(
+            f'local o={{}} for _,e in pairs(game.surfaces[1].find_entities_filtered{{position={{{x},{y}}},radius=0.8}}) do '
+            'if e.type~="character" and e.type~="resource" then local t={} '
+            'for i=1,(e.get_max_inventory_index() or 0) do local inv=e.get_inventory(i) '
+            'if inv then for _,it in pairs(inv.get_contents()) do t[#t+1]=it.name..":"..it.count end end end '
+            'o[#o+1]=e.name.." ("..e.position.x..","..e.position.y..") "..(#t>0 and table.concat(t,", ") or "空") end end '
+            'rcon.print(#o>0 and table.concat(o,"\\n") or "何もない")'))
+    elif cmd == "save":
+        print(r.cmd(f"/server-save {sys.argv[2]}"))
     elif cmd == "lua":
         print(r.lua(sys.argv[2]))
