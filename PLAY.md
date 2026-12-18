@@ -37,6 +37,7 @@
 
 ## 動画にする
 
+0. セリフを直す時は `python3 video/lines.py epNN list [検索語]` で探し、`replace` / `set` / `insert` / `delete` で直す。書き出しは変わった場面だけ作り直すので速い。
 1. 読みチェック: `python3 video/yomi.py check --episode epNN`。誤読は `logs/yomi.json` に足す（`voicevox-yomi` スキル参照）。
 2. 書き出し: `python3 video/make_video.py --episode epNN` を**裏で**実行（数十分かかる）。出力は `video/out/epNN/episode.mp4`。
 3. サムネイル: 見栄えのする場所で `game.take_screenshot{..., daytime=0, show_gui=false, path="thumb/epNN.png"}` を撮り、

@@ -5,10 +5,13 @@
   2. 操作部: 次の say までのスクショを SPEED 倍速でつなぐ
 の順に並べる。
 
-使い方: python3 video/make_video.py [--since-tick N] [--out out.mp4]
+使い方: python3 video/make_video.py --episode ep01 [--since-tick N] [--out out.mp4]
+
+入力が前回と同じ場面は work/ の部品を使い回すので、セリフを直した後の書き出しは速い。
 """
 import argparse
 import array
+import hashlib
 import json
 import random
 import struct
@@ -182,13 +185,34 @@ def action_clip(frames, overlay, out, work, seed):
         "-t", f"{max(total, 1 / FPS):.3f}", *ENCODE, str(out))
 
 
+# 描画に関わるコードが変わったら部品を作り直すため、このファイル自体も鍵に含める。
+SELF_HASH = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+
+
+ADOPT = False  # --adopt: 鍵のない既存の部品を今の入力で作ったものとみなす
+
+
+def cached(out, key, build):
+    """key が前回と同じで out が残っていれば build を飛ばす。"""
+    keyfile = out.with_name(out.name + ".key")
+    digest = hashlib.sha256(json.dumps([SELF_HASH, key], ensure_ascii=False, default=str).encode()).hexdigest()
+    if out.exists() and ((keyfile.exists() and keyfile.read_text() == digest) or (ADOPT and not keyfile.exists())):
+        keyfile.write_text(digest)
+        return False
+    build()
+    keyfile.write_text(digest)
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--since-tick", type=int, default=0)
     ap.add_argument("--episode", default="", help="ep01 等。指定すると logs/<ep>/ と frames/<ep>/ を使う")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--adopt", action="store_true", help="鍵のない既存の部品を作り直さずに使う")
     args = ap.parse_args()
-    global FRAMES, TIMELINE
+    global FRAMES, TIMELINE, ADOPT
+    ADOPT = args.adopt
     if args.episode:
         FRAMES = FRAMES / args.episode
         TIMELINE = ROOT / "logs" / args.episode / "timeline.jsonl"
@@ -213,6 +237,7 @@ def main():
     first_at = parse_time(events[0]["at"]) if args.episode and events else (scenes[0]["at"] if scenes else None)
     base = tokens_at(curve, first_at) if first_at else (0, 0)
     clips = []
+    rebuilt = 0
     for i, sc in enumerate(scenes):
         end = scenes[i + 1]["tick"] if i + 1 < len(scenes) else (frames[-1][0] if frames else sc["tick"])
         still = next((f for f in reversed(frames) if f[0] <= sc["tick"]), frames[0])
@@ -221,26 +246,31 @@ def main():
         tokens = (now_total - base[0], now_out - base[1])
 
         wav = work / f"s{i:03d}.wav"
-        tts(sc["text"], wav)
-        ov = work / f"s{i:03d}_say.png"
-        overlay_png(ov, sc["tick"], tokens, sc["goal"], subtitle=sc["text"])
+        spoken = yomi.apply(sc["text"])
+        cached(wav, ["tts", spoken, SPEAKER], lambda: tts(sc["text"], wav))
         clip = work / f"s{i:03d}_a.mp4"
-        narration_clip(still[1], ov, wav, clip, seed=i * 2)
+        ov = work / f"s{i:03d}_say.png"
+        built = cached(clip, ["say", spoken, sc["text"], sc["tick"], tokens, sc["goal"], str(still[1]), i],
+                       lambda: (overlay_png(ov, sc["tick"], tokens, sc["goal"], subtitle=sc["text"]),
+                                narration_clip(still[1], ov, wav, clip, seed=i * 2)))
         clips.append(clip)
+        rebuilt += built
 
         moving = [f for f in frames if sc["tick"] < f[0] <= end]
         if len(moving) >= 2:
             ov2 = work / f"s{i:03d}_act.png"
-            overlay_png(ov2, sc["tick"], tokens, sc["goal"])
             clip2 = work / f"s{i:03d}_b.mp4"
-            action_clip(moving, ov2, clip2, work, seed=i * 2 + 1)
+            built = cached(clip2, ["act", sc["tick"], end, tokens, sc["goal"], [str(f[1]) for f in moving], i],
+                           lambda: (overlay_png(ov2, sc["tick"], tokens, sc["goal"]),
+                                    action_clip(moving, ov2, clip2, work, seed=i * 2 + 1)))
             clips.append(clip2)
-        print(f"scene {i}: tick {sc['tick']}-{end}, {len(moving)} frames: {sc['text']}")
+            rebuilt += built
+        print(f"scene {i}: tick {sc['tick']}-{end}, {len(moving)} frames: {sc['text']}", flush=True)
 
     lst = work / "clips.txt"
     lst.write_text("".join(f"file '{c}'\n" for c in clips))
     run("ffmpeg", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(out))
-    print(f"wrote {out} ({duration(out):.1f}s)")
+    print(f"wrote {out} ({duration(out):.1f}s, {rebuilt}/{len(clips)} clips rebuilt)")
 
 
 if __name__ == "__main__":
