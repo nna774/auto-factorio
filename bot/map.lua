@@ -31,7 +31,7 @@ for _, e in pairs(s.find_entities_filtered{force = "player"}) do
   elseif e.type ~= "character" and e.type ~= "electric-pole" then
     local d = {name = e.name, type = e.type, position = pos(e.position), direction = e.direction,
                status = e.status and status[e.status] or nil}
-    if e.get_fuel_inventory and e.get_fuel_inventory() then d.fuel = contents(e.get_fuel_inventory()) end
+    if e.burner and e.get_fuel_inventory() then d.fuel = contents(e.get_fuel_inventory()) end
     if e.type == "mining-drill" then
       d.mining = e.mining_target and e.mining_target.name or nil
       d.drop = target_name(e.drop_position)
