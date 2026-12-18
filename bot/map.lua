@@ -1,0 +1,78 @@
+local s = game.surfaces[1]
+local f = game.forces.player
+local status = {}
+for k, v in pairs(defines.entity_status) do status[v] = k end
+
+local function pos(p) return {math.floor(p.x * 2 + 0.5) / 2, math.floor(p.y * 2 + 0.5) / 2} end
+local function contents(inv)
+  local out = {}
+  if inv then for _, it in pairs(inv.get_contents()) do out[it.name] = (out[it.name] or 0) + it.count end end
+  return out
+end
+local function target_name(p)
+  local e = s.find_entities_filtered{position = p, limit = 1, force = "player"}[1]
+  return e and e.name or nil
+end
+
+local out = {tick = game.tick, entities = {}, belts = {}, resources = {}}
+local c = remote.call("claude", "character")
+out.character = {position = pos(c.position), inventory = contents(c.get_main_inventory())}
+out.research = f.current_research and {name = f.current_research.name, progress = f.research_progress} or nil
+out.researched = {}
+for name, t in pairs(f.technologies) do if t.researched and t.enabled then out.researched[#out.researched + 1] = name end end
+
+for _, e in pairs(s.find_entities_filtered{force = "player"}) do
+  if e.type == "transport-belt" or e.type == "underground-belt" or e.type == "splitter" then
+    out.belts[#out.belts + 1] = {
+      unit = e.unit_number, position = pos(e.position), direction = e.direction, type = e.type,
+      outputs = (function() local n = {} for _, o in pairs(e.belt_neighbours.outputs) do n[#n + 1] = o.unit_number end return n end)(),
+      inputs = #e.belt_neighbours.inputs,
+      items = (function() local t = {} for i = 1, e.get_max_transport_line_index() do for _, it in pairs(e.get_transport_line(i).get_contents()) do t[it.name] = (t[it.name] or 0) + it.count end end return t end)()}
+  elseif e.type ~= "character" and e.type ~= "electric-pole" then
+    local d = {name = e.name, type = e.type, position = pos(e.position), direction = e.direction,
+               status = e.status and status[e.status] or nil}
+    if e.get_fuel_inventory and e.get_fuel_inventory() then d.fuel = contents(e.get_fuel_inventory()) end
+    if e.type == "mining-drill" then
+      d.mining = e.mining_target and e.mining_target.name or nil
+      d.drop = target_name(e.drop_position)
+    elseif e.type == "furnace" then
+      d.output = contents(e.get_output_inventory())
+      local src = defines.inventory.crafter_input or defines.inventory.furnace_source
+      if src then d.source = contents(e.get_inventory(src)) end
+    elseif e.type == "assembling-machine" then
+      d.recipe = e.get_recipe() and e.get_recipe().name or nil
+      d.output = contents(e.get_output_inventory())
+    elseif e.type == "inserter" then
+      d.pickup = target_name(e.pickup_position)
+      d.drop = target_name(e.drop_position)
+      if not d.pickup then
+        local b = s.find_entities_filtered{position = e.pickup_position, type = {"transport-belt", "underground-belt", "splitter"}, limit = 1}[1]
+        d.pickup = b and b.name or nil
+      end
+      if not d.drop then
+        local b = s.find_entities_filtered{position = e.drop_position, type = {"transport-belt", "underground-belt", "splitter"}, limit = 1}[1]
+        d.drop = b and b.name or nil
+      end
+    elseif e.type == "container" then
+      d.contents = contents(e.get_inventory(defines.inventory.chest))
+    elseif e.type == "lab" then
+      d.contents = contents(e.get_inventory(defines.inventory.lab_input))
+    end
+    out.entities[#out.entities + 1] = d
+  end
+end
+out.poles = s.count_entities_filtered{force = "player", type = "electric-pole"}
+
+local cells = {}
+for _, r in pairs(s.find_entities_filtered{type = "resource", position = c.position, radius = 200}) do
+  local key = r.name .. ":" .. math.floor(r.position.x / 16) .. ":" .. math.floor(r.position.y / 16)
+  local cell = cells[key]
+  if not cell then cell = {name = r.name, cx = math.floor(r.position.x / 16), cy = math.floor(r.position.y / 16), amount = 0, tiles = 0, sx = 0, sy = 0} cells[key] = cell end
+  cell.amount = cell.amount + r.amount
+  cell.tiles = cell.tiles + 1
+  cell.sx = cell.sx + r.position.x
+  cell.sy = cell.sy + r.position.y
+end
+for _, cell in pairs(cells) do out.resources[#out.resources + 1] = cell end
+
+rcon.print(helpers.table_to_json(out))

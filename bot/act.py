@@ -5,6 +5,7 @@
   act.py say '<text>'           実況のナレーションを記録（動画の場面の区切りにもなる）
   act.py camera                 カメラ役を観戦モードにしてキャラに追従させる
   act.py lua '<code>'           任意 Lua（観察用）
+  act.py map [out.md]           工場の地図を Markdown で表示（out.md を渡すとそこにも書く）
 """
 import json
 import sys
@@ -177,6 +178,8 @@ if __name__ == "__main__":
             'local ch=p.character p.set_controller{type=defines.controllers.spectator} '
             'if ch and ch.valid then ch.destroy() end '
             'local c=remote.call("claude","character") p.teleport(c.position) p.centered_on=c '
+            # 録画のスクショと同じく、ウィンドウもアルトモードで見せる
+            'p.game_view_settings.show_entity_info=true '
             'rcon.print("camera ready")'))
     elif cmd == "say":
         st = status(r)
@@ -185,5 +188,11 @@ if __name__ == "__main__":
         record("say", tick=st["tick"], text=sys.argv[2])
     elif cmd == "goal":
         record("goal", tick=status(r)["tick"], goal=sys.argv[2])
+    elif cmd == "map":
+        import factory_map
+        text = factory_map.render(factory_map.fetch(r))
+        if len(sys.argv) > 2:
+            Path(sys.argv[2]).write_text(text)
+        print(text, end="")
     elif cmd == "lua":
         print(r.lua(sys.argv[2]))

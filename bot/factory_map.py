@@ -1,0 +1,142 @@
+"""ゲームの盤面から、工場の地図（Markdown）を作る。act.py map から呼ぶ。"""
+import json
+from collections import Counter, defaultdict
+from pathlib import Path
+
+LUA = Path(__file__).with_name("map.lua")
+# 16 方向の direction を読める名前にする（2.x は north=0, east=4, south=8, west=12）。
+DIRS = {0: "北", 4: "東", 8: "南", 12: "西"}
+# 異常として一覧に出す状態。working や、組立機の材料待ちのような平常の状態は出さない。
+TROUBLE = {"no_fuel", "no_power", "low_power", "full_output", "waiting_for_space_in_destination",
+           "no_minable_resources", "no_input_fluid", "no_ingredients", "disabled", "marked_for_deconstruction"}
+
+
+def fetch(r):
+    return json.loads(r.lua(LUA.read_text()))
+
+
+def items(d):
+    return "、".join(f"{k}×{v}" for k, v in sorted(d.items(), key=lambda kv: -kv[1])) if d else "空"
+
+
+def at(p):
+    return f"({p[0]:g}, {p[1]:g})"
+
+
+def belt_paths(belts):
+    """つながったベルトを、始点から終点までの経路にまとめる。"""
+    by_unit = {b["unit"]: b for b in belts}
+    has_input = {o for b in belts for o in b["outputs"]}
+    paths, seen = [], set()
+    starts = [b for b in belts if b["unit"] not in has_input] + belts
+    for b in starts:
+        if b["unit"] in seen:
+            continue
+        path, cur = [], b
+        while cur and cur["unit"] not in seen:
+            seen.add(cur["unit"])
+            path.append(cur)
+            nxt = [by_unit[o] for o in cur["outputs"] if o in by_unit]
+            cur = nxt[0] if nxt else None
+        paths.append(path)
+    return paths
+
+
+def resource_patches(cells):
+    """16 マス単位の集計を、隣り合うものどうしで鉱床にまとめる。"""
+    by_name = defaultdict(dict)
+    for c in cells:
+        by_name[c["name"]][(c["cx"], c["cy"])] = c
+    patches = []
+    for name, grid in by_name.items():
+        seen = set()
+        for key in grid:
+            if key in seen:
+                continue
+            stack, group = [key], []
+            seen.add(key)
+            while stack:
+                k = stack.pop()
+                group.append(grid[k])
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        n = (k[0] + dx, k[1] + dy)
+                        if n in grid and n not in seen:
+                            seen.add(n)
+                            stack.append(n)
+            tiles = sum(g["tiles"] for g in group)
+            patches.append({"name": name, "amount": sum(g["amount"] for g in group), "tiles": tiles,
+                            "center": (sum(g["sx"] for g in group) / tiles, sum(g["sy"] for g in group) / tiles)})
+    return sorted(patches, key=lambda p: (p["name"], -p["amount"]))
+
+
+def render(m):
+    ents = m["entities"]
+    by_type = defaultdict(list)
+    for e in ents:
+        by_type[e["type"]].append(e)
+    lines = [f"# 工場の地図（tick {m['tick']}）", ""]
+    ch = m["character"]
+    lines += [f"- キャラクター: {at(ch['position'])}", f"- 手持ち: {items(ch['inventory'])}"]
+    if m.get("research"):
+        lines.append(f"- 研究中: {m['research']['name']}（{m['research']['progress'] * 100:.0f}%）")
+    lines.append(f"- 研究済み: {'、'.join(sorted(m['researched']))}")
+    lines.append(f"- 電柱: {m['poles']} 本")
+
+    trouble = [e for e in ents if e.get("status") in TROUBLE]
+    lines += ["", "## 止まっている・詰まっている設備", ""]
+    lines += [f"- {e['name']} {at(e['position'])}: {e['status']}" for e in trouble] or ["- なし"]
+
+    lines += ["", "## 採掘機", ""]
+    drills = sorted(by_type["mining-drill"], key=lambda e: (e.get("mining") or "", e["position"][0], e["position"][1]))
+    for e in drills:
+        lines.append(f"- {e['name']} {at(e['position'])} {DIRS.get(e['direction'], e['direction'])}向き: "
+                     f"{e.get('mining')} → {e.get('drop') or '地面'}、燃料 {items(e.get('fuel', {}))}、{e.get('status')}")
+
+    lines += ["", "## かまど", ""]
+    for e in sorted(by_type["furnace"], key=lambda e: (e["position"][0], e["position"][1])):
+        lines.append(f"- {e['name']} {at(e['position'])}: 投入 {items(e.get('source', {}))}、"
+                     f"出力 {items(e.get('output', {}))}、燃料 {items(e.get('fuel', {}))}、{e.get('status')}")
+
+    for typ, title in (("assembling-machine", "組立機"), ("lab", "研究所"), ("container", "箱")):
+        lines += ["", f"## {title}", ""]
+        for e in sorted(by_type[typ], key=lambda e: (e["position"][0], e["position"][1])):
+            extra = f"レシピ {e.get('recipe')}、出力 {items(e.get('output', {}))}" if typ == "assembling-machine" \
+                else f"中身 {items(e.get('contents', {}))}"
+            lines.append(f"- {e['name']} {at(e['position'])}: {extra}" + (f"、{e['status']}" if e.get("status") else ""))
+        if not by_type[typ]:
+            lines.append("- なし")
+
+    lines += ["", "## 発電", ""]
+    power = [e for t in ("offshore-pump", "boiler", "generator") for e in by_type[t]]
+    lines += [f"- {e['name']} {at(e['position'])}: {e.get('status')}"
+              + (f"、燃料 {items(e['fuel'])}" if "fuel" in e else "") for e in power] or ["- なし"]
+
+    lines += ["", "## インサーター（つかむ所 → 置く所）", ""]
+    ins = Counter()
+    for e in by_type["inserter"]:
+        ins[(e["name"], e.get("pickup") or "地面", e.get("drop") or "地面")] += 1
+    lines += [f"- {n}: {p} → {d} が {c} 個" for (n, p, d), c in sorted(ins.items())] or ["- なし"]
+    for e in sorted(by_type["inserter"], key=lambda e: (e["position"][0], e["position"][1])):
+        lines.append(f"  - {at(e['position'])} {e.get('pickup') or '地面'} → {e.get('drop') or '地面'}"
+                     + (f"、{e['status']}" if e.get("status") not in (None, "working", "waiting_for_source_items") else ""))
+
+    lines += ["", "## ベルト", ""]
+    for path in belt_paths(m["belts"]):
+        carried = Counter()
+        for b in path:
+            carried.update(b["items"])
+        lines.append(f"- {at(path[0]['position'])} → {at(path[-1]['position'])}（{len(path)} 本）: 載っている物 {items(dict(carried))}")
+    if not m["belts"]:
+        lines.append("- なし")
+
+    others = sorted({e["name"] for t, es in by_type.items() if t not in (
+        "mining-drill", "furnace", "assembling-machine", "lab", "container", "offshore-pump", "boiler", "generator",
+        "inserter") for e in es})
+    if others:
+        lines += ["", "## その他", "", f"- {'、'.join(others)}"]
+
+    lines += ["", "## 近くの資源（キャラクターから 200 マス以内）", ""]
+    for p in resource_patches(m["resources"]):
+        lines.append(f"- {p['name']}: 中心 ({p['center'][0]:.0f}, {p['center'][1]:.0f})、{p['tiles']} マス、残り {p['amount']:,}")
+    return "\n".join(lines) + "\n"

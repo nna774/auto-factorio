@@ -9,6 +9,7 @@
 
 1. `DIRECTION.md` を読む。**目標を決めるたび（場面の切れ目ごと）に読み直す**。ユーザーはプレイ中に口を挟まず、そこを書き換えて介入する。
 2. 前の話の `video/out/epNN/description.md` の「今回やったこと」と「次回は〜」を読み、続きから始める。
+   前の話の終わりの地図 `logs/<前の話>/map.md` も読む。始めたら `python3 bot/act.py map` を打ち、そこから変わっていないか確かめる。座標を調べ直すより速い。
 3. サーバーとカメラが動いているか確かめる。
    - `python3 bot/act.py status` が返れば動いている。
    - 止まっていれば `./server/start.sh`（続きから。`--new` は新マップなので使わない）を裏で起動し、次に `./camera/start.sh` を裏で起動し、`python3 bot/act.py camera` で観戦視点にする。
@@ -48,6 +49,10 @@
 4. BGM: `assets/bgm/` の曲から、`NOTES.md` の「BGM の使用履歴」にない曲を選び、`python3 video/bgm.py video/out/epNN/episode.mp4 assets/bgm/<id>.mp3 video/out/epNN/final.mp4` で重ねる。公開用はこの `final.mp4`。使った曲を履歴に足す。
 5. 概要欄: `video/out/epNN/description.md` にタイトル・今回やったこと・次回予告・クレジット（BGM の曲名と作曲者も。第 1 話の形式に揃える）。
 6. `final.mp4` とサムネイルをユーザーに送る。動画は 30MB を超えるとスマホに届かない。
+
+## 話の終わり
+
+- `python3 bot/act.py map logs/epNN/map.md` で工場の地図を書き出してから、セーブしてサーバーとカメラを止める。次の話はこの地図から始める。
 
 ## 守ること
 
