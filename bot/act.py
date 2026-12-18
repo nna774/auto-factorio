@@ -99,7 +99,7 @@ class Camera:
             'local p=game.players[1] if p and p.connected then '
             'local d=game.surfaces[1].daytime if d>0.5 then d=1-d end d=math.min(d,0.32) '
             'game.take_screenshot{player=p, daytime=d, '
-            f'position={{{pos["x"]},{pos["y"]}}}, resolution={{1280,720}}, zoom=1.1, show_gui=true, '
+            f'position={{{pos["x"]},{pos["y"]}}}, resolution={{1280,720}}, zoom=1.1, show_gui=true, show_entity_info=true, '
             f'path="{FRAME_DIR}/{tick:08d}.png"}} end'
         )
 

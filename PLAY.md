@@ -29,6 +29,8 @@
 - 自由に Lua を使う時は `python3 bot/act.py lua '<code>'`。`--` コメントは書けない（改行がスペースになる）。
 - 置く前に `can_place_entity`（`build_check_type=manual`）で確かめると失敗が減る。採掘機の置き場所は `act.py spot` で探せる。
 - 燃料切れ（採掘機・かまど・ボイラー）に気をつける。
+- インサーターの `direction` は**掴む側**を指す（2.x）。置いたら `pickup_position` / `drop_position` で向きを確かめる。第 1 話では組立機側もかまど側も逆に置いた。
+- スクショはアルトモード（`show_entity_info`）で撮っている。組立機のレシピ・箱やかまどの中身・ベルトの向きが写るので、実況で触れてよい。
 
 ## 1 話の長さと締め
 
@@ -40,7 +42,7 @@
 0. セリフを直す時は `python3 video/lines.py epNN list [検索語]` で探し、`replace` / `set` / `insert` / `delete` で直す。書き出しは変わった場面だけ作り直すので速い。
 1. 読みチェック: `python3 video/yomi.py check --episode epNN`。誤読は `logs/yomi.json` に足す（`voicevox-yomi` スキル参照）。
 2. 書き出し: `python3 video/make_video.py --episode epNN` を**裏で**実行（数十分かかる）。出力は `video/out/epNN/episode.mp4`。
-3. サムネイル: 見栄えのする場所で `game.take_screenshot{..., daytime=0, show_gui=false, path="thumb/epNN.png"}` を撮り、
+3. サムネイル: 見栄えのする場所で `game.take_screenshot{..., daytime=0, show_gui=false, show_entity_info=true, path="thumb/epNN.png"}` を撮り、
    `python3 video/thumbnail.py camera/write/script-output/thumb/epNN.png video/out/epNN/thumbnail.png '<題>' 'AIがFactorioを実況プレイ #N'`。主役の設備が文字の帯に隠れないか目で確かめる。
 4. 概要欄: `video/out/epNN/description.md` にタイトル・今回やったこと・次回予告・クレジット（第 1 話の形式に揃える）。
 5. 動画とサムネイルをユーザーに送る。動画は 30MB を超えるとスマホに届かない。
