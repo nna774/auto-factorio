@@ -1,0 +1,41 @@
+# ../rand-shorts の認証と投稿の処理を、この repo 用の設定で使う。
+ROOT = File.expand_path("..", __dir__)
+require "json"
+require "net/http"
+require "time"
+require_relative "../../rand-shorts/lib/google_auth"
+require_relative "../../rand-shorts/lib/youtube"
+
+# 再生リストを編集するには、投稿より広い管理の権限が要る。
+SCOPE = "https://www.googleapis.com/auth/youtube".freeze
+PLAYLIST = "factorio".freeze
+
+def google_auth = GoogleAuth.new(dir: "#{ROOT}/secrets/youtube", scope: SCOPE)
+
+def api(token, method, path, body = nil)
+  uri = URI("https://www.googleapis.com/youtube/v3/#{path}")
+  request = Net::HTTP.const_get(method).new(uri, "Authorization" => "Bearer #{token}",
+                                                 "Content-Type" => "application/json; charset=UTF-8")
+  request.body = JSON.generate(body) if body
+  response = Net::HTTP.start(uri.host, uri.port, use_ssl: true) { |http| http.request(request) }
+  raise "YouTube がエラーを返した: #{response.code} #{response.body}" unless response.is_a?(Net::HTTPSuccess)
+
+  JSON.parse(response.body)
+end
+
+def playlist_id(token, title)
+  page = nil
+  loop do
+    query = URI.encode_www_form({ part: "snippet", mine: true, maxResults: 50, pageToken: page }.compact)
+    list = api(token, "Get", "playlists?#{query}")
+    found = list["items"].find { |p| p.dig("snippet", "title") == title }
+    return found["id"] if found
+    page = list["nextPageToken"] or raise "再生リスト「#{title}」がない。YouTube Studio で作ること"
+  end
+end
+
+def add_to_playlist(token, video_id)
+  id = playlist_id(token, PLAYLIST)
+  api(token, "Post", "playlistItems?part=snippet",
+      { snippet: { playlistId: id, resourceId: { kind: "youtube#video", videoId: video_id } } })
+end

@@ -2,25 +2,29 @@
 # 話を YouTube に上げる。認証と投稿は ../rand-shorts の lib をそのまま使う。
 #   tools/youtube-upload ep01 [--public]
 # video/out/<ep>/ の final.mp4・thumbnail.png・description.md を使い、記録を logs/uploads/<ep>.json に残す。
-ROOT = File.expand_path("..", __dir__)
-ENV["RAND_SHORTS_CONFIG_DIR"] = "#{ROOT}/secrets/youtube"
-require "json"
-require "time"
-require_relative "../../rand-shorts/lib/google_auth"
-require_relative "../../rand-shorts/lib/youtube"
+# 上げた後、再生リスト「factorio」に入れる。上げ済みで再生リストに入っていない話は、入れるだけ行う。
+require_relative "youtube"
 
 ep = ARGV.find { |a| a.match?(/\Aep\d+\z/) } or abort "使い方: tools/youtube-upload ep01 [--public]"
 privacy = ARGV.include?("--public") ? "public" : "private"
 out = "#{ROOT}/video/out/#{ep}"
 record = "#{ROOT}/logs/uploads/#{ep}.json"
-abort "#{ep} は上げてある: #{JSON.parse(File.read(record))["url"]}" if File.exist?(record)
+if File.exist?(record)
+  done = JSON.parse(File.read(record))
+  abort "#{ep} は上げてある: #{done["url"]}" if done["playlist"]
+
+  add_to_playlist(google_auth.access_token, done["id"])
+  File.write(record, JSON.generate(done.merge(playlist: PLAYLIST)) + "\n")
+  abort "#{ep} は上げてあったので、再生リスト「#{PLAYLIST}」に入れた: #{done["url"]}"
+end
 
 text = File.read("#{out}/description.md", encoding: "UTF-8")
 title = text[/^# タイトル\n+(.+)$/, 1].strip
 # YouTube の説明欄は < と > を受け付けない
 description = text.split("# 概要欄", 2)[1].strip.gsub(/^#+ /, "■").tr("<>", "＜＞")
 
-youtube = Youtube.new(GoogleAuth.new.access_token)
+token = google_auth.access_token
+youtube = Youtube.new(token)
 id = youtube.upload("#{out}/final.mp4", title:, description:, privacy:, category: Youtube::GAMING) { puts "送っている……" }
 url = "https://www.youtube.com/watch?v=#{id}"
 Dir.mkdir(File.dirname(record)) unless Dir.exist?(File.dirname(record))
@@ -28,3 +32,6 @@ File.write(record, JSON.generate(id:, url:, privacy:, title:, at: Time.now.utc.i
 puts "上げた: #{url}"
 youtube.set_thumbnail(id, "#{out}/thumbnail.png")
 puts "サムネイルを設定した"
+add_to_playlist(token, id)
+File.write(record, JSON.generate(JSON.parse(File.read(record)).merge(playlist: PLAYLIST)) + "\n")
+puts "再生リスト「#{PLAYLIST}」に入れた"
