@@ -122,3 +122,7 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 - `server/rcon-password`: ランダムな hex を書いて chmod 600。
 - `camera/write/player-data.json`: ユーザー名を camera にしている。
 - `server/write/` はシナリオ以外（セーブ・ログ）を入れない。セーブは `server/write/saves/`。
+
+## セーブ（2026-12-19）
+
+- 第1話の終わりを `server/write/saves/ep01-end.zip` に保存してサーバーとカメラを止めた。`./server/start.sh`（`--start-server-load-latest`）は一番新しいセーブから再開するので、第2話はここから続く。
