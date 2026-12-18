@@ -21,15 +21,21 @@ local function char()
   return nil
 end
 
-local function spawn_char()
+-- 最初の 1 回だけ初期の持ち物を配る。死んだ後の作り直しでは配らない（持ち物は死体に残る）。
+local function spawn_char(kit)
   local s = game.surfaces[1]
   local pos = s.find_non_colliding_position("character", { 0, 0 }, 20, 0.5) or { 0, 0 }
   local c = s.create_entity { name = "character", position = pos, force = "player" }
-  for name, count in pairs({ ["iron-plate"] = 8, ["wood"] = 1, ["pistol"] = 1, ["firearm-magazine"] = 10,
-    ["burner-mining-drill"] = 1, ["stone-furnace"] = 1 }) do
-    c.insert { name = name, count = count }
+  if kit then
+    for name, count in pairs({ ["iron-plate"] = 8, ["wood"] = 1, ["pistol"] = 1, ["firearm-magazine"] = 10,
+      ["burner-mining-drill"] = 1, ["stone-furnace"] = 1 }) do
+      c.insert { name = name, count = count }
+    end
   end
   storage.char = c
+  for _, p in pairs(game.connected_players) do
+    if p.controller_type == defines.controllers.spectator then p.centered_on = c end
+  end
   return c
 end
 
@@ -248,7 +254,7 @@ handlers.take = function(c, task)
   local e = find_target_entity(c, task)
   if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
   if not c.can_reach_entity(e) then return finish(task, false, "out of reach: " .. e.name) end
-  local inv = e.get_output_inventory()
+  local inv = e.type == "character-corpse" and e.get_inventory(defines.inventory.character_corpse) or e.get_output_inventory()
   if not inv then return finish(task, false, "no output inventory") end
   local moved = {}
   for _, st in pairs(inv.get_contents()) do
@@ -273,7 +279,11 @@ end
 
 local function on_tick()
   local c = char()
-  if not c then return end
+  if not c then
+    if not storage.death then return end
+    c = spawn_char(false)
+    log_line("respawned at " .. serpent.line(c.position))
+  end
   local q = storage.queue
   local task = q[1]
   if not task then
@@ -298,6 +308,19 @@ local function on_tick()
       storage.queue = {}
     end
   end
+end
+
+local function on_died(event)
+  local e = event.entity
+  if not (storage.char and e == storage.char) then return end
+  local by = event.cause and event.cause.valid and event.cause.name or "unknown"
+  storage.death = { tick = game.tick, position = e.position, cause = by }
+  storage.deaths = (storage.deaths or 0) + 1
+  storage.queue = {}
+  storage.done = storage.done or {}
+  table.insert(storage.done, { type = "died", ok = false,
+    msg = "died at " .. serpent.line(e.position) .. " by " .. by .. "; respawned at spawn, items are in the character-corpse" })
+  log_line("died by " .. by)
 end
 
 local function on_path(event)
@@ -329,6 +352,8 @@ local function status()
     inventory = inventory_table(c),
     crafting = crafting,
     queue = #storage.queue,
+    deaths = storage.deaths or 0,
+    last_death = storage.death,
     current = storage.queue[1] and storage.queue[1].type or nil,
     finished = done,
   })
@@ -339,12 +364,13 @@ bot.on_init = function()
   storage.log = {}
   storage.auto_pause = true
   storage.stop_on_fail = true
-  spawn_char()
+  spawn_char(true)
 end
 
 bot.events = {
   [defines.events.on_tick] = on_tick,
   [defines.events.on_script_path_request_finished] = on_path,
+  [defines.events.on_entity_died] = on_died,
 }
 
 bot.add_remote_interface = function()
@@ -363,7 +389,7 @@ bot.add_remote_interface = function()
     end,
     status = status,
     character = function() return char() end,
-    respawn = function() spawn_char() end,
+    respawn = function() spawn_char(false) end,
     set = function(key, value) storage[key] = value end,
   })
 end
