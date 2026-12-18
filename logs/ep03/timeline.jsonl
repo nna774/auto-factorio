@@ -9,7 +9,7 @@
 {"tick": 107373, "finished": [{"type": "mine", "ok": true, "msg": "mined 6"}, {"type": "insert", "ok": true, "msg": "inserted 4 coal into burner-mining-drill"}, {"type": "insert", "ok": true, "msg": "inserted 2 coal into burner-inserter"}], "event": "done", "at": "2026-12-18T18:59:47.463495+00:00"}
 {"tick": 107373, "text": "採掘機が動き出したね。見回りはこれでおしまい。ここからが今回の本題だよ。", "event": "say", "at": "2026-12-18T19:00:08.214573+00:00"}
 {"tick": 107373, "goal": "鉄板をベルトで組立機まで運ぶ", "event": "goal", "at": "2026-12-18T19:00:08.312088+00:00"}
-{"tick": 107373, "text": "今の鉄ラインは、かまどの中に鉄板がたまる作りだから、オタクくんが手で取りに来ないといけないんだよね。そこで電動掘削機の3台を引っ越しして、鉱石と石炭のベルト、かまど、鉄板だけのベルト、の順に並べ直すよ。", "event": "say", "at": "2026-12-18T19:00:08.545636+00:00"}
+{"tick": 107373, "text": "今の鉄ラインは、かまどの中に鉄板がたまる作りだから、手で取りに来ないといけないんだよね。そこで電動掘削機の3台を引っ越しして、鉱石と石炭のベルト、かまど、鉄板だけのベルト、の順に並べ直すよ。", "event": "say", "at": "2026-12-18T19:00:08.545636+00:00"}
 {"tick": 107373, "text": "できた鉄板のベルトは、そのまま南の組立機まで伸ばすつもり。ベルトがたくさん要るから、歩きながら作っていくね。", "event": "say", "at": "2026-12-18T19:00:08.761967+00:00"}
 {"tick": 107373, "tasks": [{"type": "craft", "recipe": "transport-belt", "count": 63, "wait": false}, {"type": "craft", "recipe": "inserter", "count": 3, "wait": false}, {"type": "craft", "recipe": "small-electric-pole", "count": 1, "wait": false}, {"type": "walk", "position": [29.5, -37.5]}], "event": "do", "at": "2026-12-18T19:00:08.828702+00:00"}
 {"tick": 107852, "finished": [{"type": "craft", "ok": true, "msg": "queued 63"}, {"type": "craft", "ok": true, "msg": "queued 3"}, {"type": "craft", "ok": true, "msg": "queued 1"}, {"type": "walk", "ok": true}], "event": "done", "at": "2026-12-18T19:00:17.111622+00:00"}
