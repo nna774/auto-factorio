@@ -39,7 +39,8 @@ func color(_ c: [Double]?, _ def: NSColor) -> NSColor {
 for it in items {
     let font = NSFont(name: "HiraginoSans-W6", size: it.size) ?? NSFont.boldSystemFont(ofSize: it.size)
     let para = NSMutableParagraphStyle()
-    para.lineBreakMode = .byCharWrapping
+    para.lineBreakMode = .byWordWrapping
+    para.lineBreakStrategy = .standard
     let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color(it.color, .white), .paragraphStyle: para]
     let str = NSAttributedString(string: it.text, attributes: attrs)
     let maxW = it.maxWidth ?? Double(width)

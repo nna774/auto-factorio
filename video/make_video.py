@@ -185,8 +185,8 @@ def action_clip(frames, overlay, out, work, seed):
         "-t", f"{max(total, 1 / FPS):.3f}", *ENCODE, str(out))
 
 
-# 描画に関わるコードが変わったら部品を作り直すため、このファイル自体も鍵に含める。
-SELF_HASH = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+# 描画に関わるコードが変わったら部品を作り直すため、このファイルと文字描画ツールも鍵に含める。
+SELF_HASH = hashlib.sha256(Path(__file__).read_bytes() + TEXTPNG.read_bytes()).hexdigest()
 
 
 ADOPT = False  # --adopt: 鍵のない既存の部品を今の入力で作ったものとみなす
