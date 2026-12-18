@@ -93,7 +93,8 @@ def render(m):
     drills = sorted(by_type["mining-drill"], key=lambda e: (e.get("mining") or "", e["position"][0], e["position"][1]))
     for e in drills:
         lines.append(f"- {e['name']} {at(e['position'])} {DIRS.get(e['direction'], e['direction'])}向き: "
-                     f"{e.get('mining')} → {e.get('drop') or '地面'}、燃料 {items(e.get('fuel', {}))}、{e.get('status')}")
+                     f"{e.get('mining')} → {e.get('drop') or '地面'}"
+                     + (f"、燃料 {items(e['fuel'])}" if "fuel" in e else "") + f"、{e.get('status')}")
 
     lines += ["", "## かまど", ""]
     for e in sorted(by_type["furnace"], key=lambda e: (e["position"][0], e["position"][1])):

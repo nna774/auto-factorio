@@ -14,10 +14,10 @@
 
 ## 採掘機
 
-- electric-mining-drill (-41.5, -39.5) 北向き: coal → transport-belt、燃料 空、working
-- electric-mining-drill (-40.5, -43.5) 南向き: coal → transport-belt、燃料 空、working
-- electric-mining-drill (-38.5, -39.5) 北向き: coal → transport-belt、燃料 空、working
-- electric-mining-drill (-37.5, -43.5) 南向き: coal → transport-belt、燃料 空、working
+- electric-mining-drill (-41.5, -39.5) 北向き: coal → transport-belt、working
+- electric-mining-drill (-40.5, -43.5) 南向き: coal → transport-belt、working
+- electric-mining-drill (-38.5, -39.5) 北向き: coal → transport-belt、working
+- electric-mining-drill (-37.5, -43.5) 南向き: coal → transport-belt、working
 - burner-mining-drill (-36, -36) 東向き: coal → iron-chest、燃料 空、no_fuel
 - burner-mining-drill (-33, -37) 西向き: coal → iron-chest、燃料 coal×5、working
 - burner-mining-drill (-32, -44) 南向き: coal → transport-belt、燃料 coal×5、working
@@ -29,9 +29,9 @@
 - burner-mining-drill (22, -36) 東向き: iron-ore → 地面、燃料 coal×5、working
 - burner-mining-drill (22, -34) 東向き: iron-ore → 地面、燃料 coal×5、working
 - burner-mining-drill (22, -32) 東向き: iron-ore → 地面、燃料 coal×5、working
-- electric-mining-drill (31.5, -39.5) 西向き: iron-ore → stone-furnace、燃料 空、working
-- electric-mining-drill (31.5, -36.5) 西向き: iron-ore → stone-furnace、燃料 空、working
-- electric-mining-drill (31.5, -33.5) 西向き: iron-ore → stone-furnace、燃料 空、working
+- electric-mining-drill (31.5, -39.5) 西向き: iron-ore → stone-furnace、working
+- electric-mining-drill (31.5, -36.5) 西向き: iron-ore → stone-furnace、working
+- electric-mining-drill (31.5, -33.5) 西向き: iron-ore → stone-furnace、working
 
 ## かまど
 
