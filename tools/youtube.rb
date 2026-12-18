@@ -1,5 +1,7 @@
 # ../rand-shorts の認証と投稿の処理を、この repo 用の設定で使う。
 ROOT = File.expand_path("..", __dir__)
+# ロケールが C でも日本語のファイルを読めるようにする。
+Encoding.default_external = Encoding::UTF_8
 require "json"
 require "net/http"
 require "time"
