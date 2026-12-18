@@ -41,3 +41,22 @@ def add_to_playlist(token, video_id)
   api(token, "Post", "playlistItems?part=snippet",
       { snippet: { playlistId: id, resourceId: { kind: "youtube#video", videoId: video_id } } })
 end
+
+def playlist_url(token) = "https://www.youtube.com/playlist?list=#{playlist_id(token, PLAYLIST)}"
+
+# description.md から、タイトルと YouTube の説明欄の文を作る。説明欄には再生リストへのリンクを入れる。
+def title_and_description(path, token)
+  text = File.read(path, encoding: "UTF-8")
+  title = text[/^# タイトル\n+(.+)$/, 1].strip
+  # YouTube の説明欄は < と > を受け付けない
+  body = text.split("# 概要欄", 2)[1].strip.gsub(/^#+ /, "■").tr("<>", "＜＞")
+  intro, rest = body.split("\n\n■", 2)
+  [title, "#{intro}\n\nシリーズの再生リスト: #{playlist_url(token)}\n\n■#{rest}"]
+end
+
+def update_description(token, video_id, description)
+  snippet = api(token, "Get", "videos?part=snippet&id=#{video_id}")["items"].first["snippet"]
+  api(token, "Put", "videos?part=snippet",
+      { id: video_id, snippet: snippet.slice("title", "categoryId", "tags", "defaultLanguage").merge("description" => description) })
+end
+

@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 # 話を YouTube に上げる。認証と投稿は ../rand-shorts の lib をそのまま使う。
 #   tools/youtube-upload ep01 [--public]
+#   tools/youtube-upload ep01 --update-description   上げ済みの話の説明欄を description.md から書き直す
 # video/out/<ep>/ の final.mp4・thumbnail.png・description.md を使い、記録を logs/uploads/<ep>.json に残す。
 # 上げた後、再生リスト「factorio」に入れる。上げ済みで再生リストに入っていない話は、入れるだけ行う。
 require_relative "youtube"
@@ -11,6 +12,11 @@ out = "#{ROOT}/video/out/#{ep}"
 record = "#{ROOT}/logs/uploads/#{ep}.json"
 if File.exist?(record)
   done = JSON.parse(File.read(record))
+  if ARGV.include?("--update-description")
+    token = google_auth.access_token
+    update_description(token, done["id"], title_and_description("#{out}/description.md", token)[1])
+    abort "#{ep} の説明欄を書き直した: #{done["url"]}"
+  end
   abort "#{ep} は上げてある: #{done["url"]}" if done["playlist"]
 
   add_to_playlist(google_auth.access_token, done["id"])
@@ -18,12 +24,8 @@ if File.exist?(record)
   abort "#{ep} は上げてあったので、再生リスト「#{PLAYLIST}」に入れた: #{done["url"]}"
 end
 
-text = File.read("#{out}/description.md", encoding: "UTF-8")
-title = text[/^# タイトル\n+(.+)$/, 1].strip
-# YouTube の説明欄は < と > を受け付けない
-description = text.split("# 概要欄", 2)[1].strip.gsub(/^#+ /, "■").tr("<>", "＜＞")
-
 token = google_auth.access_token
+title, description = title_and_description("#{out}/description.md", token)
 youtube = Youtube.new(token)
 id = youtube.upload("#{out}/final.mp4", title:, description:, privacy:, category: Youtube::GAMING) { puts "送っている……" }
 url = "https://www.youtube.com/watch?v=#{id}"
