@@ -212,8 +212,9 @@ handlers.place = function(c, task)
         build_check_type = defines.build_check_type.manual } then
     return finish(task, false, "cannot place " .. task.name .. " at " .. serpent.line(p))
   end
+  -- 地下ベルトは underground = "input"/"output" で入口・出口を決める
   local e = s.create_entity { name = task.name, position = p, direction = dir, force = c.force,
-    raise_built = true }
+    raise_built = true, type = task.underground }
   if not e then return finish(task, false, "create failed") end
   c.remove_item { name = item, count = 1 }
   research_trigger("build-entity", task.name, 1)
@@ -221,6 +222,15 @@ handlers.place = function(c, task)
 end
 
 -- insert: {type="insert", position, name?(entity), item, count}
+-- recipe: {type="recipe", position={x,y}, recipe=...}  手の届く組立機のレシピを決める
+handlers.recipe = function(c, task)
+  local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 0.8, type = "assembling-machine", limit = 1 }[1]
+  if not e then return finish(task, false, "no assembling machine at " .. serpent.line(task.position)) end
+  if not c.can_reach_entity(e) then return finish(task, false, "out of reach: " .. e.name) end
+  e.set_recipe(task.recipe)
+  finish(task, true, "recipe " .. task.recipe)
+end
+
 handlers.insert = function(c, task)
   local e = find_target_entity(c, task)
   if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
