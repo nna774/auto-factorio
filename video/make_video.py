@@ -1,0 +1,247 @@
+"""logs/timeline.jsonl とカメラのスクショから、ナレーション・字幕つきの実況動画を作る。
+
+場面は `act.py say` ごとに区切る。各場面は
+  1. ナレーション部: 場面開始時点の静止画（実際にゲームを止めて考えていた時間）に字幕と音声を重ねる
+  2. 操作部: 次の say までのスクショを SPEED 倍速でつなぐ
+の順に並べる。
+
+使い方: python3 video/make_video.py [--since-tick N] [--out out.mp4]
+"""
+import argparse
+import array
+import json
+import random
+import struct
+import subprocess
+import wave
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+import yomi
+
+ROOT = Path(__file__).resolve().parent.parent
+FRAMES = ROOT / "camera" / "write" / "script-output" / "frames"
+TIMELINE = ROOT / "logs" / "timeline.jsonl"
+TRANSCRIPTS = Path.home() / ".claude" / "projects" / "-Users-nana-codes-auto-factorio"
+TEXTPNG = ROOT / "bin" / "textpng"
+VOICEVOX = "http://127.0.0.1:50021"
+SPEAKER = 8  # 春日部つむぎ ノーマル
+W, H = 1280, 720
+FPS = 30
+SPEED = 8  # 操作部の早回し倍率
+CREDIT = "VOICEVOX:春日部つむぎ"
+TACHIE = ROOT / "assets" / "tsumugi" / "frames"
+TACHIE_W = struct.unpack(">I", (TACHIE / "eye-open_mouth-open.png").read_bytes()[16:20])[0]
+SUB_CX = (W - TACHIE_W) / 2  # 字幕は立ち絵を避けて左寄せ
+
+
+def run(*cmd):
+    subprocess.run(cmd, check=True, capture_output=True)
+
+
+def parse_time(s):
+    return datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def token_curve():
+    """セッション記録から (時刻, 累計トークン, 累計出力トークン) の列を作る。"""
+    points = []
+    for path in TRANSCRIPTS.glob("*.jsonl"):
+        for line in path.open():
+            try:
+                d = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            m = d.get("message")
+            if not (isinstance(m, dict) and m.get("usage") and d.get("timestamp")):
+                continue
+            u = m["usage"]
+            total = sum(u.get(k, 0) or 0 for k in
+                        ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
+            points.append((parse_time(d["timestamp"]), total, u.get("output_tokens", 0) or 0))
+    points.sort()
+    curve, acc_total, acc_out = [], 0, 0
+    for t, total, out in points:
+        acc_total += total
+        acc_out += out
+        curve.append((t, acc_total, acc_out))
+    return curve
+
+
+def tokens_at(curve, when):
+    total = out = 0
+    for t, ct, co in curve:
+        if t > when:
+            break
+        total, out = ct, co
+    return total, out
+
+
+def human(n):
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.1f}M"
+    if n >= 1_000:
+        return f"{n / 1_000:.0f}k"
+    return str(n)
+
+
+def overlay_png(path, play_tick, tokens, goal, subtitle=None):
+    total, out = tokens
+    s = play_tick // 60
+    items = [
+        {"text": f"プレイ時間 {s // 60:02d}:{s % 60:02d}\nトークン {human(total)}（出力 {human(out)}）",
+         "x": W - 12, "y": 12, "size": 20, "bg": [0, 0, 0, 0.55], "anchor": "top-right"},
+        {"text": f"目標: {goal}", "x": W - 12, "y": 100, "size": 18, "bg": [0, 0, 0, 0.55], "anchor": "top-right"},
+        {"text": CREDIT, "x": 12, "y": H - 30, "size": 14, "color": [1, 1, 1, 0.8], "bg": [0, 0, 0, 0.35]},
+    ]
+    if subtitle:
+        items.append({"text": subtitle, "x": SUB_CX, "y": H - 40, "size": 30, "bg": [0.1, 0.05, 0.15, 0.75],
+                      "anchor": "bottom-center", "maxWidth": 800})
+    subprocess.run([str(TEXTPNG), str(path), str(W), str(H)], input=json.dumps(items).encode(), check=True)
+
+
+def tts(text, path):
+    text = yomi.apply(text)  # 読み間違いの置き換え（字幕は元の表記のまま）
+    q = urllib.request.urlopen(urllib.request.Request(
+        f"{VOICEVOX}/audio_query?" + urllib.parse.urlencode({"text": text, "speaker": SPEAKER}), method="POST"))
+    query = json.load(q)
+    query["speedScale"] = 1.15
+    req = urllib.request.Request(f"{VOICEVOX}/synthesis?speaker={SPEAKER}", data=json.dumps(query).encode(),
+                                 headers={"Content-Type": "application/json"}, method="POST")
+    path.write_bytes(urllib.request.urlopen(req).read())
+
+
+def duration(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                         capture_output=True, text=True, check=True).stdout
+    return float(out)
+
+
+def mouth_levels(wav, frames):
+    """音声の音量から、映像 1 コマごとの口の開き（closed / half / open）を決める。"""
+    if wav is None:
+        return ["closed"] * frames
+    with wave.open(str(wav)) as w:
+        rate, n = w.getframerate(), w.getnframes()
+        samples = array.array("h", w.readframes(n))
+    per = rate / FPS
+    rms = []
+    for i in range(frames):
+        chunk = samples[int(i * per):int((i + 1) * per)]
+        rms.append((sum(x * x for x in chunk) / len(chunk)) ** 0.5 if chunk else 0.0)
+    peak = max(rms) or 1.0
+    return ["closed" if r / peak < 0.12 else "half" if r / peak < 0.45 else "open" for r in rms]
+
+
+def tachie_list(path, dur, wav=None, seed=0):
+    """立ち絵の差分を 1 コマずつ並べた concat 用リストを書く（口パク・瞬きつき）。"""
+    frames = max(1, int(dur * FPS) + 1)
+    mouths = mouth_levels(wav, frames)
+    rnd = random.Random(seed)
+    next_blink, lines = rnd.uniform(1.0, 4.0), []
+    for i, m in enumerate(mouths):
+        t = i / FPS
+        eye = "closed" if next_blink <= t < next_blink + 0.12 else "open"
+        if t >= next_blink + 0.12:
+            next_blink = t + rnd.uniform(2.5, 5.0)
+        lines += [f"file '{TACHIE / f'eye-{eye}_mouth-{m}.png'}'", f"duration {1 / FPS:.5f}"]
+    lines.append(lines[-2])
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+ENCODE = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS),
+          "-c:a", "aac", "-ar", "48000", "-ac", "2"]
+
+
+def narration_clip(frame, overlay, wav, out, seed):
+    dur = duration(wav) + 0.4
+    tl = tachie_list(out.with_suffix(".tachie.txt"), dur, wav, seed)
+    run("ffmpeg", "-nostdin", "-y", "-loop", "1", "-i", str(frame), "-i", str(overlay), "-i", str(wav),
+        "-f", "concat", "-safe", "0", "-i", str(tl),
+        "-filter_complex", f"[0]scale={W}:{H}[g];[g][3]overlay=W-w-4:H-h[t];[t][1]overlay[v];[2]apad[a]",
+        "-map", "[v]", "-map", "[a]", "-t", f"{dur:.3f}", *ENCODE, str(out))
+
+
+def action_clip(frames, overlay, out, work, seed):
+    lst = work / (out.stem + ".txt")
+    lines = []
+    for (tick, path), nxt in zip(frames, frames[1:] + [None]):
+        dt = ((nxt[0] - tick) if nxt else 12) / 60 / SPEED
+        lines += [f"file '{path}'", f"duration {dt:.4f}"]
+    lines.append(f"file '{frames[-1][1]}'")
+    lst.write_text("\n".join(lines) + "\n")
+    total = sum(((b[0] - a[0]) for a, b in zip(frames, frames[1:])), 12) / 60 / SPEED
+    tl = tachie_list(out.with_suffix(".tachie.txt"), total, None, seed)
+    run("ffmpeg", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(overlay),
+        "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-f", "concat", "-safe", "0", "-i", str(tl),
+        "-filter_complex", f"[0]scale={W}:{H},fps={FPS}[b];[b][3]overlay=W-w-4:H-h[t];[t][1]overlay[v]",
+        "-map", "[v]", "-map", "2:a",
+        "-t", f"{max(total, 1 / FPS):.3f}", *ENCODE, str(out))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--since-tick", type=int, default=0)
+    ap.add_argument("--episode", default="", help="ep01 等。指定すると logs/<ep>/ と frames/<ep>/ を使う")
+    ap.add_argument("--out", default=None)
+    args = ap.parse_args()
+    global FRAMES, TIMELINE
+    if args.episode:
+        FRAMES = FRAMES / args.episode
+        TIMELINE = ROOT / "logs" / args.episode / "timeline.jsonl"
+    if args.out is None:
+        args.out = str(ROOT / "video" / "out" / (args.episode or "trial") / "episode.mp4")
+
+    events = [json.loads(l) for l in TIMELINE.read_text().splitlines()]
+    frames = sorted((int(p.stem), p) for p in FRAMES.glob("*.png"))
+    curve = token_curve()
+    out = Path(args.out)
+    work = out.parent / "work"
+    work.mkdir(parents=True, exist_ok=True)
+
+    goal = ""
+    scenes = []
+    for ev in events:
+        if ev["event"] == "goal":
+            goal = ev["goal"]
+        if ev["event"] == "say" and ev["tick"] >= args.since_tick:
+            scenes.append({"tick": ev["tick"], "text": ev["text"], "at": parse_time(ev["at"]), "goal": goal})
+
+    first_at = parse_time(events[0]["at"]) if args.episode and events else (scenes[0]["at"] if scenes else None)
+    base = tokens_at(curve, first_at) if first_at else (0, 0)
+    clips = []
+    for i, sc in enumerate(scenes):
+        end = scenes[i + 1]["tick"] if i + 1 < len(scenes) else (frames[-1][0] if frames else sc["tick"])
+        still = next((f for f in reversed(frames) if f[0] <= sc["tick"]), frames[0])
+        # その回で使った分（回の最初のイベント時点からの増加）
+        now_total, now_out = tokens_at(curve, sc["at"])
+        tokens = (now_total - base[0], now_out - base[1])
+
+        wav = work / f"s{i:03d}.wav"
+        tts(sc["text"], wav)
+        ov = work / f"s{i:03d}_say.png"
+        overlay_png(ov, sc["tick"], tokens, sc["goal"], subtitle=sc["text"])
+        clip = work / f"s{i:03d}_a.mp4"
+        narration_clip(still[1], ov, wav, clip, seed=i * 2)
+        clips.append(clip)
+
+        moving = [f for f in frames if sc["tick"] < f[0] <= end]
+        if len(moving) >= 2:
+            ov2 = work / f"s{i:03d}_act.png"
+            overlay_png(ov2, sc["tick"], tokens, sc["goal"])
+            clip2 = work / f"s{i:03d}_b.mp4"
+            action_clip(moving, ov2, clip2, work, seed=i * 2 + 1)
+            clips.append(clip2)
+        print(f"scene {i}: tick {sc['tick']}-{end}, {len(moving)} frames: {sc['text']}")
+
+    lst = work / "clips.txt"
+    lst.write_text("".join(f"file '{c}'\n" for c in clips))
+    run("ffmpeg", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(out))
+    print(f"wrote {out} ({duration(out):.1f}s)")
+
+
+if __name__ == "__main__":
+    main()

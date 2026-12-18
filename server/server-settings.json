@@ -1,0 +1,11 @@
+{
+  "name": "auto-factorio",
+  "description": "Claude plays",
+  "visibility": {"public": false, "lan": false},
+  "require_user_verification": false,
+  "auto_pause": false,
+  "autosave_interval": 10,
+  "autosave_slots": 5,
+  "only_admins_can_pause_the_game": false,
+  "game_password": ""
+}

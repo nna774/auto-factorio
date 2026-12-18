@@ -1,0 +1,76 @@
+"""VOICEVOX の読みを確認・修正する。
+
+VOICEVOX の audio_query はアクセント句ごとのモーラ（カナ）を返すので、それを並べて
+台本と見比べ、読み間違いを見つける。直し方は logs/yomi.json の置き換え辞書
+（表記 → 読ませたい表記）に追加する。字幕は元の表記のまま、音声だけ置き換えた文で作る。
+
+使い方:
+  python3 video/yomi.py check [--episode ep01] [--since-tick N]   台本ごとに「元の文 / 読み上げ用の文 / 読み」を出す
+  python3 video/yomi.py read '<文>'              1 文の読みを確認する
+"""
+import json
+import sys
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DICT = ROOT / "logs" / "yomi.json"
+TIMELINE = ROOT / "logs" / "timeline.jsonl"
+VOICEVOX = "http://127.0.0.1:50021"
+SPEAKER = 8
+
+
+def load_dict():
+    return json.loads(DICT.read_text()) if DICT.exists() else {}
+
+
+def apply(text, d=None):
+    """読み上げ用の文にする。長い表記から順に置き換える。"""
+    d = load_dict() if d is None else d
+    for k in sorted(d, key=len, reverse=True):
+        text = text.replace(k, d[k])
+    return text
+
+
+def query(text):
+    req = urllib.request.Request(
+        f"{VOICEVOX}/audio_query?" + urllib.parse.urlencode({"text": text, "speaker": SPEAKER}), method="POST")
+    return json.load(urllib.request.urlopen(req))
+
+
+def reading(q):
+    phrases = []
+    for ap in q["accent_phrases"]:
+        s = "".join(m["text"] for m in ap["moras"])
+        if ap.get("pause_mora"):
+            s += "、"
+        phrases.append(s)
+    return "/".join(phrases)
+
+
+def main():
+    cmd = sys.argv[1]
+    if cmd == "read":
+        t = apply(sys.argv[2])
+        print(t)
+        print(reading(query(t)))
+        return
+    since = int(sys.argv[sys.argv.index("--since-tick") + 1]) if "--since-tick" in sys.argv else 0
+    timeline = TIMELINE
+    if "--episode" in sys.argv:
+        timeline = ROOT / "logs" / sys.argv[sys.argv.index("--episode") + 1] / "timeline.jsonl"
+    d = load_dict()
+    for line in timeline.read_text().splitlines():
+        ev = json.loads(line)
+        if ev.get("event") != "say" or ev["tick"] < since:
+            continue
+        t = apply(ev["text"], d)
+        print(f'[{ev["tick"]}] {ev["text"]}')
+        if t != ev["text"]:
+            print(f"   読み上げ用: {t}")
+        print(f"   読み: {reading(query(t))}")
+
+
+if __name__ == "__main__":
+    main()

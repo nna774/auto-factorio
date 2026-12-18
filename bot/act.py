@@ -1,0 +1,189 @@
+"""Claude 用の操作 CLI。
+  act.py status                 状態を表示
+  act.py do '<json tasks>'      タスクを積み、完了（自動ポーズ）まで待って状態を表示
+  act.py goal '<text>'          現在の目標を記録（画面表示用）
+  act.py say '<text>'           実況のナレーションを記録（動画の場面の区切りにもなる）
+  act.py camera                 カメラ役を観戦モードにしてキャラに追従させる
+  act.py lua '<code>'           任意 Lua（観察用）
+"""
+import json
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+LOGS = Path(__file__).resolve().parent.parent / "logs"
+# 撮影中の話数（logs/current-episode に "ep01" 等）。無ければ試運転時の置き場所を使う。
+EPISODE = (LOGS / "current-episode").read_text().strip() if (LOGS / "current-episode").exists() else ""
+TIMELINE = LOGS / EPISODE / "timeline.jsonl" if EPISODE else LOGS / "timeline.jsonl"
+FRAME_DIR = f"frames/{EPISODE}" if EPISODE else "frames"
+
+
+def record(event, **fields):
+    """動画の画面表示（プレイ時間・目標・トークン数）用に、実時刻とゲーム tick の対応を残す。"""
+    TIMELINE.parent.mkdir(parents=True, exist_ok=True)
+    fields.update(event=event, at=datetime.now(timezone.utc).isoformat())
+    with TIMELINE.open("a") as f:
+        f.write(json.dumps(fields, ensure_ascii=False) + "\n")
+
+from rcon import RCON
+
+
+def lua_str(s):
+    return "[==[" + s + "]==]"
+
+
+def status(r):
+    return json.loads(r.lua('rcon.print(remote.call("claude","status"))'))
+
+
+def current_goal():
+    goal = ""
+    if TIMELINE.exists():
+        for line in TIMELINE.read_text().splitlines():
+            ev = json.loads(line)
+            if ev.get("event") == "goal":
+                goal = ev["goal"]
+    return goal
+
+
+HUD_LUA = """
+local p = game.players[1]
+if not (p and p.connected) then return end
+local data = helpers.json_to_table(%s)
+local root = p.gui.screen.claude_hud
+if not root then
+  root = p.gui.screen.add{type="frame", name="claude_hud", direction="vertical", caption="つむぎ"}
+  root.location = {10, 80}
+  root.add{type="label", name="goal"}
+  root.add{type="label", name="doing"}
+  root.add{type="table", name="inv", column_count=10}
+end
+root.caption = "つむぎ"
+root.goal.caption = "目標: " .. data.goal
+root.doing.caption = "今: " .. data.doing
+root.inv.clear()
+for _, it in pairs(data.inv) do
+  root.inv.add{type="sprite-button", sprite="item/" .. it.name, number=it.count, tooltip=it.name}
+end
+"""
+
+DOING = {"walk": "移動中", "mine": "採掘中", "craft": "クラフト中", "place": "設置中",
+         "insert": "投入中", "take": "回収中", "wait": "様子見"}
+
+
+def update_hud(r, st):
+    """カメラ役のプレイヤーの画面に、目標・行動・所持品を表示する。"""
+    doing = DOING.get(st.get("current"), "考え中") if st.get("current") else "考え中"
+    data = {"goal": current_goal(), "doing": doing, "inv": st.get("inventory", [])}
+    r.lua(HUD_LUA % lua_str(json.dumps(data, ensure_ascii=False)))
+
+
+SHOT_EVERY_TICKS = 12  # ゲーム内 5fps 相当
+
+
+class Camera:
+    """カメラ役のクライアントにスクショを撮らせる。画像は camera/write/script-output/frames/ に溜まる。"""
+
+    def __init__(self):
+        self.last_tick = None
+
+    def shoot(self, r, st, force=False):
+        tick = st["tick"]
+        if not force and self.last_tick is not None and tick - self.last_tick < SHOT_EVERY_TICKS:
+            return
+        self.last_tick = tick
+        pos = st["position"]
+        r.lua(
+            # 夜は「夜と分かる程度」に暗さを抑える（daytime: 0=正午, 0.5=真夜中）
+            'local p=game.players[1] if p and p.connected then '
+            'local d=game.surfaces[1].daytime if d>0.5 then d=1-d end d=math.min(d,0.32) '
+            'game.take_screenshot{player=p, daytime=d, '
+            f'position={{{pos["x"]},{pos["y"]}}}, resolution={{1280,720}}, zoom=1.1, show_gui=true, '
+            f'path="{FRAME_DIR}/{tick:08d}.png"}} end'
+        )
+
+
+def do(r, tasks, timeout=600):
+    cam = Camera()
+    st0 = status(r)
+    record("do", tick=st0["tick"], tasks=tasks)
+    cam.shoot(r, st0, force=True)
+    r.lua('remote.call("claude","enqueue",' + lua_str(json.dumps(tasks)) + ')')
+    t0 = time.time()
+    finished = []
+    while time.time() - t0 < timeout:
+        time.sleep(0.15)
+        st = status(r)
+        finished += st["finished"]
+        update_hud(r, st)
+        cam.shoot(r, st)
+        if st["queue"] == 0:
+            # 行動が尽きたら、手作業クラフトの完成を待たずに時間を止める（立ち尽くしを防ぐ）。
+            # クラフトは止まっている間は進まず、次の行動と並行して続く。
+            if not st["paused"]:
+                r.lua("game.tick_paused = true")
+                st["paused"] = True
+            st["finished"] = finished
+            record("done", tick=st["tick"], finished=finished)
+            return st
+    st = status(r)
+    st["finished"] = finished + st["finished"]
+    st["timeout"] = True
+    return st
+
+
+def show(st):
+    inv = ", ".join(f'{i["name"]}:{i["count"]}' for i in st.get("inventory", []))
+    print(f'tick={st["tick"]} pos=({st["position"]["x"]:.1f},{st["position"]["y"]:.1f}) queue={st["queue"]} crafting={st["crafting"]}')
+    print("inv:", inv)
+    for f in st.get("finished", []):
+        print(("  ok   " if f["ok"] else "  FAIL ") + f["type"] + ": " + str(f.get("msg", "")))
+    if st.get("timeout"):
+        print("  (timeout: still running)")
+
+
+if __name__ == "__main__":
+    r = RCON()
+    r.lua("rcon.print(1)")  # 初回の実績無効化警告を吸収
+    cmd = sys.argv[1]
+    if cmd == "status":
+        st = status(r)
+        update_hud(r, st)
+        show(st)
+    elif cmd == "do":
+        show(do(r, json.loads(sys.argv[2])))
+    elif cmd == "spot":
+        # spot <resource> <x> <y> [n] [furnace|chest|none]: 東向き採掘機の置き場所（出口側も空き）を近い順に探す
+        res, x, y = sys.argv[2], float(sys.argv[3]), float(sys.argv[4])
+        n = int(sys.argv[5]) if len(sys.argv) > 5 else 3
+        out = sys.argv[6] if len(sys.argv) > 6 else "furnace"
+        out_check = {"furnace": 's.can_place_entity{name="stone-furnace",position={px+2,py},force="player"}',
+                     "chest": 's.can_place_entity{name="wooden-chest",position={px+1.5,py-0.5},force="player"}',
+                     "none": "true"}[out]
+        print(r.lua(
+            f'local s=game.surfaces[1] local res="{res}" local cx,cy={x},{y} local c={{}} '
+            'for px=math.floor(cx)-15,math.floor(cx)+15 do for py=math.floor(cy)-15,math.floor(cy)+15 do '
+            'if s.count_entities_filtered{area={{px-1,py-1},{px+1,py+1}},name=res}==4 '
+            'and s.can_place_entity{name="burner-mining-drill",position={px,py},direction=defines.direction.east,force="player"} '
+            f'and {out_check} then c[#c+1]={{(px-cx)^2+(py-cy)^2,px,py}} end end end '
+            'table.sort(c,function(a,b) return a[1]<b[1] end) '
+            f'local o={{}} for i=1,math.min({n},#c) do o[#o+1]=c[i][2]..","..c[i][3] end rcon.print(table.concat(o," "))'))
+    elif cmd == "camera":
+        # 参加したカメラ役を観戦モードにして、ボットのキャラクターに追従させる
+        print(r.lua(
+            'local p=game.players[1] if not (p and p.connected) then rcon.print("camera not connected") return end '
+            'if p.controller_type==defines.controllers.cutscene then p.exit_cutscene() end '
+            'local ch=p.character p.set_controller{type=defines.controllers.spectator} '
+            'if ch and ch.valid then ch.destroy() end '
+            'local c=remote.call("claude","character") p.teleport(c.position) p.centered_on=c '
+            'rcon.print("camera ready")'))
+    elif cmd == "say":
+        st = status(r)
+        update_hud(r, st)
+        Camera().shoot(r, st, force=True)
+        record("say", tick=st["tick"], text=sys.argv[2])
+    elif cmd == "goal":
+        record("goal", tick=status(r)["tick"], goal=sys.argv[2])
+    elif cmd == "lua":
+        print(r.lua(sys.argv[2]))

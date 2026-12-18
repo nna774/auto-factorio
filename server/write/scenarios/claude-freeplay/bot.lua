@@ -1,0 +1,359 @@
+-- Claude が操作するキャラクター。プレイヤー接続なしで動かすため、
+-- RCON から remote.call("claude", ...) で行動を積み、on_tick で消化する。
+-- 行動は人間と同じ制約（移動・到達距離・所持品・クラフト時間）を守る。
+
+local bot = {}
+
+local DIRS = {
+  defines.direction.east, defines.direction.southeast, defines.direction.south, defines.direction.southwest,
+  defines.direction.west, defines.direction.northwest, defines.direction.north, defines.direction.northeast,
+}
+
+local function log_line(msg)
+  storage.log = storage.log or {}
+  table.insert(storage.log, { tick = game.tick, msg = msg })
+  if #storage.log > 200 then table.remove(storage.log, 1) end
+end
+
+local function char()
+  local c = storage.char
+  if c and c.valid then return c end
+  return nil
+end
+
+local function spawn_char()
+  local s = game.surfaces[1]
+  local pos = s.find_non_colliding_position("character", { 0, 0 }, 20, 0.5) or { 0, 0 }
+  local c = s.create_entity { name = "character", position = pos, force = "player" }
+  for name, count in pairs({ ["iron-plate"] = 8, ["wood"] = 1, ["pistol"] = 1, ["firearm-magazine"] = 10,
+    ["burner-mining-drill"] = 1, ["stone-furnace"] = 1 }) do
+    c.insert { name = name, count = count }
+  end
+  storage.char = c
+  return c
+end
+
+local function dist(a, b)
+  local dx, dy = a.x - b.x, a.y - b.y
+  return math.sqrt(dx * dx + dy * dy)
+end
+
+local function pos_of(t)
+  return { x = t.x or t[1], y = t.y or t[2] }
+end
+
+local function inventory_table(c)
+  return c.get_main_inventory().get_contents()
+end
+
+-- プレイヤー不在のキャラクターの手作業はゲームの「クラフトした」「建てた」条件に数えられないので、
+-- 同じ条件をここで数えて技術を解禁する。
+local function research_trigger(kind, name, count)
+  storage.trigger_counts = storage.trigger_counts or {}
+  local key = kind .. ":" .. name
+  storage.trigger_counts[key] = (storage.trigger_counts[key] or 0) + count
+  local force = game.forces.player
+  for tname, tech in pairs(force.technologies) do
+    local trig = tech.prototype.research_trigger
+    if trig and trig.type == kind and not tech.researched then
+      local target = trig.item or trig.entity
+      if type(target) == "table" then target = target.name end
+      if target == name and storage.trigger_counts[key] >= (trig.count or 1) then
+        local ready = true
+        for _, pre in pairs(tech.prerequisites) do
+          if not pre.researched then ready = false end
+        end
+        if ready then
+          tech.researched = true
+          log_line("research unlocked by trigger: " .. tname)
+        end
+      end
+    end
+  end
+end
+
+-- タスク --------------------------------------------------------------
+
+local function finish(task, ok, msg)
+  task.done = true
+  task.ok = ok
+  if msg then task.msg = msg end
+  log_line((ok and "ok " or "FAIL ") .. task.type .. (msg and (": " .. msg) or ""))
+end
+
+local function stop_char(c)
+  c.walking_state = { walking = false, direction = defines.direction.north }
+  c.mining_state = { mining = false }
+end
+
+local function find_target_entity(c, task)
+  local s = c.surface
+  local p = pos_of(task.position)
+  local found = s.find_entities_filtered { position = p, radius = 0.8, name = task.name, limit = 1 }
+  return found[1]
+end
+
+local handlers = {}
+
+-- walk: {type="walk", position={x,y}, radius?}
+handlers.walk = function(c, task)
+  local goal = pos_of(task.position)
+  local radius = task.radius or 1
+  if dist(c.position, goal) <= radius then
+    stop_char(c)
+    return finish(task, true)
+  end
+  if not task.path_requested then
+    task.path_requested = true
+    task.path_id = c.surface.request_path {
+      bounding_box = c.prototype.collision_box,
+      collision_mask = c.prototype.collision_mask,
+      start = c.position,
+      goal = goal,
+      force = c.force,
+      radius = radius,
+      entity_to_ignore = c,
+      pathfind_flags = { cache = false, prefer_straight_paths = true },
+    }
+    storage.path_waiting = storage.path_waiting or {}
+    storage.path_waiting[task.path_id] = task
+    return
+  end
+  if task.path_failed then
+    stop_char(c)
+    return finish(task, false, "no path")
+  end
+  if not task.path then return end
+  task.wp = task.wp or 1
+  local wp = task.path[task.wp]
+  while wp and dist(c.position, wp.position) < 0.3 do
+    task.wp = task.wp + 1
+    wp = task.path[task.wp]
+  end
+  local target = wp and wp.position or goal
+  local dx, dy = target.x - c.position.x, target.y - c.position.y
+  local idx = math.floor(math.atan2(dy, dx) / (math.pi / 4) + 0.5) % 8 + 1
+  c.walking_state = { walking = true, direction = DIRS[idx] }
+  task.ticks = (task.ticks or 0) + 1
+  -- 引っかかり検知
+  if task.ticks % 120 == 0 then
+    if task.last_pos and dist(task.last_pos, c.position) < 0.5 then
+      stop_char(c)
+      return finish(task, false, "stuck at " .. serpent.line(c.position))
+    end
+    task.last_pos = c.position
+  end
+end
+
+-- mine: {type="mine", position={x,y}, name?, count?}  資源・木・岩・建物を手で掘る
+handlers.mine = function(c, task)
+  local p = pos_of(task.position)
+  local e = find_target_entity(c, task)
+  if not e then
+    c.mining_state = { mining = false }
+    if task.started then return finish(task, true, "target gone") end
+    return finish(task, false, "nothing to mine at " .. serpent.line(p))
+  end
+  if not c.can_reach_entity(e) then
+    c.mining_state = { mining = false }
+    return finish(task, false, "out of reach: " .. e.name)
+  end
+  if not task.started then
+    task.started = true
+    task.before = c.get_item_count(task.item or (e.type == "resource" and e.name or nil) or "wood")
+  end
+  local want = task.count
+  if want and e.type == "resource" then
+    local got = c.get_item_count(task.item or e.name) - task.before
+    if got >= want then
+      c.mining_state = { mining = false }
+      return finish(task, true, "mined " .. got)
+    end
+  end
+  c.update_selected_entity(e.position)
+  c.mining_state = { mining = true, position = e.position }
+end
+
+-- craft: {type="craft", recipe=..., count=n, wait?=true}
+handlers.craft = function(c, task)
+  if not task.started then
+    task.started = true
+    local n = c.begin_crafting { recipe = task.recipe, count = task.count or 1, silent = true }
+    if n == 0 then return finish(task, false, "cannot craft " .. task.recipe) end
+    task.queued = n
+    if task.wait == false then
+      -- 完成を待たない場合は、予約した時点で条件に数える
+      for _, prod in pairs(prototypes.recipe[task.recipe].products) do
+        if prod.type == "item" then research_trigger("craft-item", prod.name, (prod.amount or 1) * n) end
+      end
+      return finish(task, true, "queued " .. n)
+    end
+    return
+  end
+  if c.crafting_queue_size == 0 then
+    for _, prod in pairs(prototypes.recipe[task.recipe].products) do
+      if prod.type == "item" then research_trigger("craft-item", prod.name, (prod.amount or 1) * task.queued) end
+    end
+    finish(task, true, "crafted " .. task.queued .. "x " .. task.recipe)
+  end
+end
+
+-- place: {type="place", name=..., position={x,y}, direction?="north"}
+handlers.place = function(c, task)
+  local p = pos_of(task.position)
+  local item = task.item or task.name
+  if c.get_item_count(item) < 1 then return finish(task, false, "no " .. item .. " in inventory") end
+  if dist(c.position, p) > c.build_distance then return finish(task, false, "too far to place") end
+  local dir = task.direction and defines.direction[task.direction] or defines.direction.north
+  local s = c.surface
+  if not s.can_place_entity { name = task.name, position = p, direction = dir, force = c.force,
+        build_check_type = defines.build_check_type.manual } then
+    return finish(task, false, "cannot place " .. task.name .. " at " .. serpent.line(p))
+  end
+  local e = s.create_entity { name = task.name, position = p, direction = dir, force = c.force,
+    raise_built = true }
+  if not e then return finish(task, false, "create failed") end
+  c.remove_item { name = item, count = 1 }
+  research_trigger("build-entity", task.name, 1)
+  finish(task, true, "placed " .. task.name .. " at " .. serpent.line(e.position))
+end
+
+-- insert: {type="insert", position, name?(entity), item, count}
+handlers.insert = function(c, task)
+  local e = find_target_entity(c, task)
+  if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
+  if not c.can_reach_entity(e) then return finish(task, false, "out of reach: " .. e.name) end
+  local have = c.get_item_count(task.item)
+  local n = math.min(have, task.count or have)
+  if n <= 0 then return finish(task, false, "no " .. task.item) end
+  local inserted = e.insert { name = task.item, count = n }
+  if inserted > 0 then c.remove_item { name = task.item, count = inserted } end
+  finish(task, inserted > 0, "inserted " .. inserted .. " " .. task.item .. " into " .. e.name)
+end
+
+-- take: {type="take", position, name?, item?}  出力スロット（なければ全体）から回収
+handlers.take = function(c, task)
+  local e = find_target_entity(c, task)
+  if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
+  if not c.can_reach_entity(e) then return finish(task, false, "out of reach: " .. e.name) end
+  local inv = e.get_output_inventory()
+  if not inv then return finish(task, false, "no output inventory") end
+  local moved = {}
+  for _, st in pairs(inv.get_contents()) do
+    if not task.item or st.name == task.item then
+      local n = c.insert { name = st.name, count = st.count, quality = st.quality }
+      if n > 0 then
+        inv.remove { name = st.name, count = n, quality = st.quality }
+        moved[#moved + 1] = n .. " " .. st.name
+      end
+    end
+  end
+  finish(task, true, "took " .. (#moved > 0 and table.concat(moved, ", ") or "nothing"))
+end
+
+-- wait: {type="wait", ticks=n}
+handlers.wait = function(c, task)
+  task.left = (task.left or task.ticks or 60) - 1
+  if task.left <= 0 then finish(task, true) end
+end
+
+-- tick ---------------------------------------------------------------
+
+local function on_tick()
+  local c = char()
+  if not c then return end
+  local q = storage.queue
+  local task = q[1]
+  if not task then
+    stop_char(c)
+    if storage.auto_pause and c.crafting_queue_size == 0 then
+      game.tick_paused = true
+    end
+    return
+  end
+  local h = handlers[task.type]
+  if not h then
+    finish(task, false, "unknown task type " .. tostring(task.type))
+  else
+    h(c, task)
+  end
+  if task.done then
+    table.remove(q, 1)
+    storage.done = storage.done or {}
+    table.insert(storage.done, task)
+    if #storage.done > 50 then table.remove(storage.done, 1) end
+    if not task.ok and storage.stop_on_fail then
+      storage.queue = {}
+    end
+  end
+end
+
+local function on_path(event)
+  local waiting = storage.path_waiting or {}
+  local task = waiting[event.id]
+  if not task then return end
+  waiting[event.id] = nil
+  if event.path then task.path = event.path else task.path_failed = true end
+end
+
+-- remote -------------------------------------------------------------
+
+local function status()
+  local c = char()
+  if not c then return helpers.table_to_json({ error = "no character" }) end
+  local crafting = {}
+  if c.crafting_queue then
+    for _, it in pairs(c.crafting_queue) do crafting[#crafting + 1] = it.count .. "x " .. it.recipe end
+  end
+  local done = {}
+  for _, t in pairs(storage.done or {}) do
+    done[#done + 1] = { type = t.type, ok = t.ok, msg = t.msg }
+  end
+  storage.done = {}
+  return helpers.table_to_json({
+    tick = game.tick,
+    paused = game.tick_paused,
+    position = c.position,
+    inventory = inventory_table(c),
+    crafting = crafting,
+    queue = #storage.queue,
+    current = storage.queue[1] and storage.queue[1].type or nil,
+    finished = done,
+  })
+end
+
+bot.on_init = function()
+  storage.queue = {}
+  storage.log = {}
+  storage.auto_pause = true
+  storage.stop_on_fail = true
+  spawn_char()
+end
+
+bot.events = {
+  [defines.events.on_tick] = on_tick,
+  [defines.events.on_script_path_request_finished] = on_path,
+}
+
+bot.add_remote_interface = function()
+  remote.add_interface("claude", {
+    enqueue = function(json)
+      local tasks = helpers.json_to_table(json)
+      if tasks.type then tasks = { tasks } end
+      for _, t in ipairs(tasks) do table.insert(storage.queue, t) end
+      game.tick_paused = false
+      return #storage.queue
+    end,
+    clear = function()
+      storage.queue = {}
+      local c = char()
+      if c then stop_char(c) end
+    end,
+    status = status,
+    character = function() return char() end,
+    respawn = function() spawn_char() end,
+    set = function(key, value) storage[key] = value end,
+  })
+end
+
+return bot

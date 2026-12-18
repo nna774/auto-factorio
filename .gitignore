@@ -1,0 +1,17 @@
+# 春日部つむぎ立ち絵は再配布禁止
+assets/
+
+# 秘密
+server/rcon-password
+
+# Factorio の書き込み領域（シナリオだけ管理する）
+server/write/*
+!server/write/scenarios/
+camera/write/
+*.log
+
+# 生成物
+bin/
+video/out/
+frames/
+__pycache__/
