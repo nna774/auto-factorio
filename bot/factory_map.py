@@ -138,7 +138,7 @@ def render(m):
     if others:
         lines += ["", "## その他", "", f"- {'、'.join(others)}"]
 
-    lines += ["", "## 近くの資源（キャラクターから 200 マス以内）", ""]
+    lines += ["", "## 見つけている資源（マップに表示済みの範囲、キャラクターから 200 マス以内）", ""]
     for p in resource_patches(m["resources"]):
         lines.append(f"- {p['name']}: 中心 ({p['center'][0]:.0f}, {p['center'][1]:.0f})、{p['tiles']} マス、残り {p['amount']:,}")
     return "\n".join(lines) + "\n"

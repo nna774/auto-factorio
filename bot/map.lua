@@ -65,6 +65,7 @@ out.poles = s.count_entities_filtered{force = "player", type = "electric-pole"}
 
 local cells = {}
 for _, r in pairs(s.find_entities_filtered{type = "resource", position = c.position, radius = 200}) do
+  if f.is_chunk_charted(s, {math.floor(r.position.x / 32), math.floor(r.position.y / 32)}) then
   local key = r.name .. ":" .. math.floor(r.position.x / 16) .. ":" .. math.floor(r.position.y / 16)
   local cell = cells[key]
   if not cell then cell = {name = r.name, cx = math.floor(r.position.x / 16), cy = math.floor(r.position.y / 16), amount = 0, tiles = 0, sx = 0, sy = 0} cells[key] = cell end
@@ -72,6 +73,7 @@ for _, r in pairs(s.find_entities_filtered{type = "resource", position = c.posit
   cell.tiles = cell.tiles + 1
   cell.sx = cell.sx + r.position.x
   cell.sy = cell.sy + r.position.y
+  end
 end
 for _, cell in pairs(cells) do out.resources[#out.resources + 1] = cell end
 
