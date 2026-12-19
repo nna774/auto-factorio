@@ -152,6 +152,36 @@ handlers.walk = function(c, task)
   end
 end
 
+-- プレイヤーの付いていないキャラは資源を選択できず mining_state では掘れないので、手掘りの速さを真似て掘る。
+local function mine_resource(c, task, e)
+  local want = task.count or 1  -- 資源は尽きないので、数の指定がなければ 1 個で止める
+  task.mined = task.mined or 0
+  if task.mined >= want then
+    c.mining_state = { mining = false }
+    return finish(task, true, "mined " .. task.mined)
+  end
+  local mp = e.prototype.mineable_properties
+  local speed = c.prototype.mining_speed * (1 + c.force.manual_mining_speed_modifier + c.character_mining_speed_modifier)
+  task.progress = (task.progress or 0) + speed / mp.mining_time / 60
+  if task.progress < 1 then return end
+  task.progress = task.progress - 1
+  for _, prod in pairs(mp.products or {}) do
+    if prod.type == "item" then
+      local n = prod.amount or prod.amount_min or 1
+      if c.insert { name = prod.name, count = n } < n then
+        c.mining_state = { mining = false }
+        return finish(task, false, "inventory full after " .. task.mined)
+      end
+    end
+  end
+  task.mined = task.mined + 1
+  if e.amount > 1 or e.prototype.infinite_resource then
+    e.amount = math.max(e.amount - 1, e.prototype.infinite_resource and 1 or 0)
+  else
+    e.deplete()
+  end
+end
+
 -- mine: {type="mine", position={x,y}, name?, count?}  資源・木・岩・建物を手で掘る
 handlers.mine = function(c, task)
   local p = pos_of(task.position)
@@ -169,14 +199,20 @@ handlers.mine = function(c, task)
     task.started = true
     task.before = c.get_item_count(task.item or (e.type == "resource" and e.name or nil) or "wood")
   end
-  -- 資源は尽きないので、数の指定がなければ 1 個で止める
-  local want = task.count or 1
+  if e.type == "item-entity" then
+    -- mining_state は位置の一番上の物を掘るので、建物の上に落ちた物だと建物を掘ってしまう
+    local n = c.insert(e.stack)
+    if n == 0 then return finish(task, false, "inventory full") end
+    e.destroy()
+    return finish(task, true, "picked up " .. n)
+  end
   if e.type == "resource" then
-    local got = c.get_item_count(task.item or e.name) - task.before
-    if got >= want then
-      c.mining_state = { mining = false }
-      return finish(task, true, "mined " .. got)
-    end
+    return mine_resource(c, task, e)
+  end
+  task.ticks = (task.ticks or 0) + 1
+  if task.ticks > 600 and c.get_item_count(task.item or "wood") == task.before then
+    c.mining_state = { mining = false }
+    return finish(task, false, "mining did not start: " .. e.name)
   end
   c.update_selected_entity(e.position)
   c.mining_state = { mining = true, position = e.position }
