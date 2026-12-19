@@ -74,9 +74,12 @@ for _, r in pairs(s.find_entities_filtered{type = "resource", position = c.posit
   if f.is_chunk_charted(s, {math.floor(r.position.x / 32), math.floor(r.position.y / 32)}) then
   local key = r.name .. ":" .. math.floor(r.position.x / 16) .. ":" .. math.floor(r.position.y / 16)
   local cell = cells[key]
-  if not cell then cell = {name = r.name, cx = math.floor(r.position.x / 16), cy = math.floor(r.position.y / 16), amount = 0, tiles = 0, sx = 0, sy = 0} cells[key] = cell end
+  if not cell then cell = {name = r.name, cx = math.floor(r.position.x / 16), cy = math.floor(r.position.y / 16), amount = 0, tiles = 0, free = 0, sx = 0, sy = 0, x0 = r.position.x, x1 = r.position.x, y0 = r.position.y, y1 = r.position.y} cells[key] = cell end
   cell.amount = cell.amount + r.amount
   cell.tiles = cell.tiles + 1
+  local px, py = r.position.x, r.position.y
+  if s.count_entities_filtered{area = {{px - 0.4, py - 0.4}, {px + 0.4, py + 0.4}}, force = "player", limit = 1} == 0 then cell.free = cell.free + 1 end
+  cell.x0 = math.min(cell.x0, px) cell.x1 = math.max(cell.x1, px) cell.y0 = math.min(cell.y0, py) cell.y1 = math.max(cell.y1, py)
   cell.sx = cell.sx + r.position.x
   cell.sy = cell.sy + r.position.y
   end

@@ -7,6 +7,7 @@
   act.py camera                 カメラ役を観戦モードにしてキャラに追従させる
   act.py lua '<code>'           任意 Lua（観察用）
   act.py map [out.md]           工場の地図を Markdown で表示（out.md を渡すとそこにも書く）
+  act.py grid X1,Y1 X2,Y2       その範囲の資源・建物・ベルトを文字の絵で表示（置き場所を探す時に）
   act.py peek <x> <y>           その位置の設備の中身を見るだけ（取り出さない）
   act.py save <name>            サーバーで <name>.zip にセーブする
   act.py cut <from> <to>        その tick の区間を動画では 1 秒に縮める
@@ -306,6 +307,23 @@ if __name__ == "__main__":
         print(r.lua('local f=game.forces.player local t={} for i,x in ipairs(f.research_queue) do '
                     't[#t+1]=i..". "..x.name..(i==1 and string.format(" (%d%%)", math.floor(f.research_progress*100)) or "") end '
                     'rcon.print(#t>0 and "研究の列: "..table.concat(t," / ") or "研究の列は空（研究所が止まっている）")'))
+    elif cmd == "grid":
+        # grid X1,Y1 X2,Y2: その範囲の資源・建物・ベルト・水を 1 マス 1 文字で描く
+        (x1, y1), (x2, y2) = ([int(float(v)) for v in a.split(",")] for a in sys.argv[2:4])
+        print(r.lua(
+            f'local s=game.surfaces[1] local R={{["iron-ore"]="i",["copper-ore"]="c",coal="k",stone="s",["crude-oil"]="o",["uranium-ore"]="u"}} '
+            f'local rows={{}} for y={y1},{y2} do local line=string.format("%5d ",y) for x={x1},{x2} do local ch="." '
+            'local area={{x+0.1,y+0.1},{x+0.9,y+0.9}} '
+            'local t=s.get_tile(x,y) if t.collides_with("water_tile") then ch="~" end '
+            'for _,e in pairs(s.find_entities_filtered{area=area,type="resource"}) do ch=R[e.name] or "r" end '
+            'for _,e in pairs(s.find_entities_filtered{area=area}) do if e.type~="resource" then '
+            'if e.force.name=="player" then if e.type=="transport-belt" or e.type=="underground-belt" or e.type=="splitter" then ch="=" '
+            'elseif e.type=="electric-pole" then ch="+" else ch="#" end '
+            'elseif e.type=="tree" or e.type=="simple-entity" then if ch=="." then ch="t" end '
+            'elseif e.force.name=="enemy" then ch="E" end end end '
+            'line=line..ch end rows[#rows+1]=line end '
+            f'rcon.print("      x={x1}..{x2}  i鉄 c銅 k石炭 s石 o油 ~水 #建物 =ベルト +電柱 t木・岩 E敵 .空き") '
+            'rcon.print(table.concat(rows,"\\n"))'))
     elif cmd == "map":
         import factory_map
         text = factory_map.render(factory_map.fetch(r))

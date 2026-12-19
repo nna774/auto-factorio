@@ -92,6 +92,9 @@ def resource_patches(cells):
                             stack.append(n)
             tiles = sum(g["tiles"] for g in group)
             patches.append({"name": name, "amount": sum(g["amount"] for g in group), "tiles": tiles,
+                            "free": sum(g.get("free", 0) for g in group),
+                            "box": (min(g.get("x0", 0) for g in group), min(g.get("y0", 0) for g in group),
+                                    max(g.get("x1", 0) for g in group), max(g.get("y1", 0) for g in group)),
                             "center": (sum(g["sx"] for g in group) / tiles, sum(g["sy"] for g in group) / tiles)})
     return sorted(patches, key=lambda p: (p["name"], -p["amount"]))
 
@@ -185,5 +188,9 @@ def render(m):
 
     lines += ["", "## 見つけている資源（マップに表示済みの範囲、キャラクターから 200 マス以内）", ""]
     for p in resource_patches(m["resources"]):
-        lines.append(f"- {p['name']}: 中心 ({p['center'][0]:.0f}, {p['center'][1]:.0f})、{p['tiles']} マス、残り {p['amount']:,}")
+        x0, y0, x1, y1 = p["box"]
+        lines.append(f"- {p['name']}: 中心 ({p['center'][0]:.0f}, {p['center'][1]:.0f})、範囲 x {x0:.0f}〜{x1:.0f}・y {y0:.0f}〜{y1:.0f}、"
+                     f"{p['tiles']} マス（うち何も建っていないのは {p['free']} マス）、残り {p['amount']:,}")
+    lines.append("")
+    lines.append("鉱床の中の空き具合は `python3 bot/act.py grid X1,Y1 X2,Y2` で文字の絵にして見られる。")
     return "\n".join(lines) + "\n"
