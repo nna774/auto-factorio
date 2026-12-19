@@ -357,7 +357,69 @@ handlers.wait = function(c, task)
   if task.left <= 0 then finish(task, true) end
 end
 
+-- shoot: {type="shoot", radius=20, position={x,y}?, ticks=1800?}
+-- 半径の中の敵がいなくなるまで撃つ。position を付けるとその場所に一番近い敵（巣も含む）を狙う。
+-- 弾倉は撃ち尽くすまで個数が減らないので、残りの弾数で数える
+local function rounds(inv)
+  local n = 0
+  for i = 1, #inv do
+    local st = inv[i]
+    if st.valid_for_read then n = n + (st.count - 1) * st.prototype.magazine_size + st.ammo end
+  end
+  return n
+end
+handlers.shoot = function(c, task)
+  local ammo = c.get_inventory(defines.inventory.character_ammo)
+  if not task.ammo0 then task.ammo0 = rounds(ammo) task.left = task.ticks or 1800 end
+  task.left = task.left - 1
+  local center = task.position and pos_of(task.position) or c.position
+  local target = c.surface.find_nearest_enemy { position = center, max_distance = task.radius or 20, force = c.force }
+  local function done(ok, msg)
+    c.shooting_state = { state = defines.shooting.not_shooting }
+    finish(task, ok, msg .. "; fired " .. (task.ammo0 - rounds(ammo)) .. " rounds, " .. ammo.get_item_count() .. " magazines left")
+  end
+  if not target then return done(true, "no enemies left") end
+  if ammo.is_empty() then return done(false, "out of ammo, enemies remain at " .. serpent.line(target.position)) end
+  if task.left <= 0 then return done(false, "time up, enemies remain at " .. serpent.line(target.position)) end
+  c.shooting_state = { state = defines.shooting.shooting_enemies, position = target.position }
+end
+
 -- tick ---------------------------------------------------------------
+
+-- 見張り: 作業中に敵が近くに入ったら、少し映してから作業を棚上げして時間を止め、Claude に返す。
+-- 同じ遭遇で何度も止めないよう、敵が見えなくなるまでは一度きりにする。
+local GUARD_RADIUS = 24
+local GUARD_DELAY = 45
+local function guard(c, task)
+  if game.tick % 15 ~= 0 or storage.guard == false then return end
+  local units = c.surface.find_entities_filtered { type = "unit", force = "enemy", position = c.position, radius = GUARD_RADIUS }
+  if #units == 0 then
+    storage.enemy_seen, storage.enemy_handled = nil, nil
+    return
+  end
+  if storage.enemy_handled or not task or task.type == "shoot" then return end
+  storage.enemy_seen = storage.enemy_seen or game.tick
+  if game.tick - storage.enemy_seen < GUARD_DELAY then return end
+  local sx, sy, near = 0, 0, nil
+  for _, u in pairs(units) do
+    sx, sy = sx + u.position.x, sy + u.position.y
+    local d = dist(u.position, c.position)
+    if not near or d < near then near = d end
+  end
+  local where = string.format("(%.1f, %.1f)", sx / #units, sy / #units)
+  for _, t in ipairs(storage.queue) do
+    if t.type == "walk" then t.path_requested, t.path, t.path_failed, t.wp, t.ticks, t.last_pos = nil, nil, nil, nil, nil, nil end
+  end
+  storage.suspended = storage.queue
+  storage.queue = {}
+  storage.enemy_handled = true
+  stop_char(c)
+  storage.done = storage.done or {}
+  table.insert(storage.done, { type = "interrupted", ok = false,
+    msg = #units .. " enemies around " .. where .. ", nearest " .. math.floor(near) .. " tiles; "
+      .. #storage.suspended .. " tasks suspended (resume to continue)" })
+  log_line("interrupted by " .. #units .. " enemies")
+end
 
 local function on_tick()
   local c = char()
@@ -376,6 +438,9 @@ local function on_tick()
     return
   end
   local task = q[1]
+  guard(c, task)
+  task = storage.queue[1]
+  q = storage.queue
   if not task then
     stop_char(c)
     if storage.auto_pause and c.crafting_queue_size == 0 then
@@ -475,6 +540,7 @@ bot.add_remote_interface = function()
       local tasks = helpers.json_to_table(json)
       if tasks.type then tasks = { tasks } end
       for _, t in ipairs(tasks) do table.insert(storage.queue, t) end
+      if #tasks > 0 then storage.suspended = nil end
       storage.last_contact = game.tick
       game.tick_paused = false
       return #storage.queue
@@ -487,6 +553,14 @@ bot.add_remote_interface = function()
     status = status,
     character = function() return char() end,
     respawn = function() spawn_char(false) end,
+    resume = function()
+      local back = storage.suspended or {}
+      storage.suspended = nil
+      for i = #back, 1, -1 do table.insert(storage.queue, 1, back[i]) end
+      storage.last_contact = game.tick
+      if #storage.queue > 0 then game.tick_paused = false end
+      return #back
+    end,
     set = function(key, value) storage[key] = value end,
   })
 end

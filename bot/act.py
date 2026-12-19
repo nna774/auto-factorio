@@ -11,6 +11,7 @@
   act.py peek <x> <y>           その位置の設備の中身を見るだけ（取り出さない）
   act.py save <name>            サーバーで <name>.zip にセーブする
   act.py cut <from> <to>        その tick の区間を動画では 1 秒に縮める
+  act.py resume                 敵の割り込み（interrupted）で棚上げした作業を積み直して続ける
   act.py research [name ...]    研究を予約の列に積み、列を表示する（名前なしなら表示だけ）
 """
 import json
@@ -239,6 +240,13 @@ if __name__ == "__main__":
         show(st)
     elif cmd == "do":
         show(do(r, json.loads(sys.argv[2])))
+    elif cmd == "resume":
+        # 敵の割り込みで棚上げした作業を積み直し、終わるまで待つ
+        n = int(r.lua('rcon.print(remote.call("claude","resume"))').strip() or 0)
+        if n == 0:
+            print("棚上げした作業はない")
+        else:
+            show(do(r, []))
     elif cmd == "spot":
         # spot <resource> <x> <y> [n] [furnace|chest|none]: 東向き採掘機の置き場所（出口側も空き）を近い順に探す
         res, x, y = sys.argv[2], float(sys.argv[3]), float(sys.argv[4])
