@@ -12,10 +12,12 @@
 import argparse
 import array
 import hashlib
+import inspect
 import json
 import random
 import struct
 import subprocess
+import types
 import wave
 import urllib.parse
 import urllib.request
@@ -256,17 +258,87 @@ def action_clip(frames, overlay, out, work, seed, idle=()):
         "-t", f"{max(total, 1 / FPS):.3f}", *ENCODE, str(out))
 
 
-# 描画に関わるコードが変わったら部品を作り直すため、このファイルと文字描画ツールも鍵に含める。
-SELF_HASH = hashlib.sha256(Path(__file__).read_bytes() + TEXTPNG.read_bytes()).hexdigest()
-
-
 ADOPT = False  # --adopt: 鍵のない既存の部品を今の入力で作ったものとみなす
 
+_file_digests = {}
+_code_fingerprints = {}
 
-def cached(out, key, build):
-    """key が前回と同じで out が残っていれば build を飛ばす。"""
+
+def file_digest(path):
+    path = Path(path)
+    st = path.stat()
+    k = (str(path), st.st_size, st.st_mtime_ns)
+    if k not in _file_digests:
+        _file_digests[k] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return _file_digests[k]
+
+
+def _global_fingerprint(obj):
+    """build から辿ったグローバル名の中身。描画結果に効くものだけ鍵になるよう、種類ごとに表し方を変える。"""
+    if isinstance(obj, types.ModuleType):
+        f = getattr(obj, "__file__", None)
+        # このリポジトリのモジュール（yomi など）は中身ごと。標準ライブラリは名前だけ。
+        return file_digest(f) if f and Path(f).resolve().is_relative_to(ROOT) else obj.__name__
+    if isinstance(obj, Path):
+        # 文字描画ツールや立ち絵は、置き場所でなく中身が出来上がりを決める
+        if obj.is_file():
+            return file_digest(obj)
+        if obj.is_dir():
+            return sorted((p.name, p.stat().st_size, p.stat().st_mtime_ns) for p in obj.iterdir() if p.is_file())
+        return str(obj)
+    if callable(obj) and not isinstance(obj, type):
+        f = inspect.getsourcefile(obj) if inspect.isfunction(obj) else None
+        if f and Path(f).resolve().is_relative_to(ROOT):
+            return inspect.getsource(obj)
+        return f"{getattr(obj, '__module__', '')}.{getattr(obj, '__qualname__', repr(obj))}"
+    # 数値・文字列・リストなどの定数。repr にアドレスが入る物は毎回変わるが、それは作り直しすぎの側に倒れる。
+    return obj if isinstance(obj, (int, float, str, bool, list, tuple, dict, type(None))) else repr(obj)
+
+
+def code_fingerprint(build):
+    """build（部品を作る lambda）が呼ぶこのファイルの関数を辿り、ソースと参照する定数・ファイルをまとめる。
+
+    部品の種類ごとに、出来上がりに効くコードだけが鍵に入る。操作部だけが使う関数を直しても、
+    TTS やナレーション部は作り直さない。辿り方は名前の参照なので、関係ないものまで拾うことはあっても
+    （例: subprocess.run の run）、関数の中から使っているものを落とすことはない。
+    """
+    code = build.__code__
+    if code in _code_fingerprints:
+        return _code_fingerprints[code]
+    g = build.__globals__
+
+    def names(c):
+        yield from c.co_names
+        for k in c.co_consts:
+            if isinstance(k, types.CodeType):
+                yield from names(k)
+
+    parts, todo = {"<build>": inspect.getsource(build)}, list(names(code))
+    while todo:
+        name = todo.pop()
+        if name in parts or name not in g:
+            continue
+        obj = g[name]
+        parts[name] = _global_fingerprint(obj)
+        if inspect.isfunction(obj) and obj.__globals__ is g:
+            todo += names(obj.__code__)
+    fp = hashlib.sha256(json.dumps(sorted(parts.items()), ensure_ascii=False, default=str).encode()).hexdigest()
+    _code_fingerprints[code] = fp
+    return fp
+
+
+def cached(out, key, build, inputs=()):
+    """鍵が前回と同じで out が残っていれば build を飛ばす。
+
+    鍵は key・build が辿るコードと定数（code_fingerprint）・build が閉じ込めた変数の値・inputs の中身からなる。
+    閉じ込めた変数を全部入れるので、key に書き忘れた入力があっても古い部品は使われない。
+    inputs には、前段で作り直されうる部品（wav など）を渡す。中身が変われば作り直す。
+    """
     keyfile = out.with_name(out.name + ".key")
-    digest = hashlib.sha256(json.dumps([SELF_HASH, key], ensure_ascii=False, default=str).encode()).hexdigest()
+    closure = [c.cell_contents for c in build.__closure__ or ()]
+    digest = hashlib.sha256(json.dumps(
+        [key, code_fingerprint(build), closure, [file_digest(p) for p in inputs]],
+        ensure_ascii=False, default=str).encode()).hexdigest()
     if out.exists() and ((keyfile.exists() and keyfile.read_text() == digest) or (ADOPT and not keyfile.exists())):
         keyfile.write_text(digest)
         return False
@@ -293,7 +365,7 @@ def main():
     events = [json.loads(l) for l in TIMELINE.read_text().splitlines()]
     frames = sorted((int(p.stem), p) for p in FRAMES.glob("*.png"))
     curve = token_curve()
-    out = Path(args.out)
+    out = Path(args.out).resolve()  # 部品の鍵に場所が入るので、相対・絶対の書き方で作り直しにならないようそろえる
     work = out.parent / "work"
     work.mkdir(parents=True, exist_ok=True)
 
@@ -309,7 +381,7 @@ def main():
     first_at = parse_time(events[0]["at"]) if args.episode and events else (scenes[0]["at"] if scenes else None)
     base = tokens_at(curve, first_at) if first_at else (0, 0)
     clips = []
-    rebuilt = 0
+    rebuilt = {"tts": 0, "say": 0, "act": 0}
     for i, sc in enumerate(scenes):
         end = scenes[i + 1]["tick"] if i + 1 < len(scenes) else (frames[-1][0] if frames else sc["tick"])
         still = next((f for f in reversed(frames) if f[0] <= sc["tick"]), frames[0])
@@ -319,14 +391,14 @@ def main():
 
         wav = work / f"s{i:03d}.wav"
         spoken = yomi.apply(sc["text"])
-        cached(wav, ["tts", spoken, SPEAKER], lambda: tts(sc["text"], wav))
+        rebuilt["tts"] += cached(wav, ["tts", spoken, SPEAKER], lambda: tts(sc["text"], wav))
         clip = work / f"s{i:03d}_a.mp4"
         ov = work / f"s{i:03d}_say.png"
         built = cached(clip, ["say", spoken, sc["text"], sc["tick"], tokens, sc["goal"], str(still[1]), i],
                        lambda: (overlay_png(ov, sc["tick"], tokens, sc["goal"], subtitle=sc["text"]),
-                                narration_clip(still[1], ov, wav, clip, seed=i * 2)))
+                                narration_clip(still[1], ov, wav, clip, seed=i * 2)), inputs=[wav])
         clips.append(clip)
-        rebuilt += built
+        rebuilt["say"] += built
 
         moving = [f for f in frames if sc["tick"] < f[0] <= end]
         if len(moving) >= 2:
@@ -337,13 +409,15 @@ def main():
                            lambda: (overlay_png(ov2, sc["tick"], tokens, sc["goal"]),
                                     action_clip(moving, ov2, clip2, work, seed=i * 2 + 1, idle=spans)))
             clips.append(clip2)
-            rebuilt += built
+            rebuilt["act"] += built
         print(f"scene {i}: tick {sc['tick']}-{end}, {len(moving)} frames: {sc['text']}", flush=True)
 
     lst = work / "clips.txt"
     lst.write_text("".join(f"file '{c}'\n" for c in clips))
     run("ffmpeg", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(out))
-    print(f"wrote {out} ({duration(out):.1f}s, {rebuilt}/{len(clips)} clips rebuilt)")
+    n = rebuilt["say"] + rebuilt["act"]
+    print(f"wrote {out} ({duration(out):.1f}s, {n}/{len(clips)} clips rebuilt;"
+          f" tts {rebuilt['tts']}, say {rebuilt['say']}, act {rebuilt['act']})")
 
 
 if __name__ == "__main__":
