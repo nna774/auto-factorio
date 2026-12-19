@@ -284,6 +284,7 @@ if __name__ == "__main__":
             # キャラのいない場所の話をする時は、その場所を撮ってセリフの間の絵にする。
             # 遠くが見えるのはレーダーなどで今見えている所だけ、というゲームの中の理屈に合わせる。
             # 締めのまとめで振り返る時は --recap を付ければ、見えていない場所でも撮れる。
+            # 攻撃されている建物のまわりは、普通のプレイでも警告から見に行けるので撮ってよい。
             args = sys.argv[3:]
             x, y = (float(v) for v in args.pop(0).split(","))
             zoom, recap = 1.1, False
@@ -297,7 +298,9 @@ if __name__ == "__main__":
                     sys.exit(f"知らない指定: {flag}")
             text = args[0]
             visible = r.lua(f'rcon.print(game.forces.player.is_chunk_visible(game.surfaces[1], {{{x // 32:.0f},{y // 32:.0f}}}))').strip()
-            if visible != "true" and not recap:
+            ua = (st.get("under_attack") or {}).get("position")
+            attacked = ua and abs(ua["x"] - x) <= 40 and abs(ua["y"] - y) <= 40
+            if visible != "true" and not recap and not attacked:
                 sys.exit(f"({x},{y}) は今見えていない（レーダーの届く範囲の外）。歩いて行ってから話す（締めのまとめなら --recap）。")
             n = len(list((SHOT_ROOT / FRAME_DIR / "at").glob(f"{st['tick']:08d}-*.png")))
             frame = f"{FRAME_DIR}/at/{st['tick']:08d}-{n}.png"
