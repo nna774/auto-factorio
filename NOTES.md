@@ -144,6 +144,7 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 - ep02: 21564 無機質な工場マップで流れていそうなBGM / Masuo
 - ep03: 24105 Dappled Afternoon / MFP【Marron Fields Production】
 - ep04: 23499 Serene Sunlit / MFP【Marron Fields Production】
+- ep05: 6877 ピコピコチップチューン日和 / 今川彰人オーケストラ
 
 ## 話と話の間の流れ（2026-12-19）
 
