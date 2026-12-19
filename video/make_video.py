@@ -36,6 +36,7 @@ FPS = 30
 SPEED = 8  # 操作部の早回し倍率
 IDLE_MIN_TICKS = 300  # これより長い wait は棒立ちなので縮める
 IDLE_SECONDS = 1.0  # 縮めた棒立ちの動画上の長さ
+CUT_SECONDS = 5.0  # act.py cut の区間を早送りで見せる長さ
 CREDIT = "VOICEVOX:春日部つむぎ"
 TACHIE = ROOT / "assets" / "tsumugi" / "frames"
 TACHIE_W = struct.unpack(">I", (TACHIE / "eye-open_mouth-open.png").read_bytes()[16:20])[0]
@@ -175,7 +176,10 @@ def narration_clip(frame, overlay, wav, out, seed):
 
 
 def idle_spans(events):
-    """操作の頭と末尾に積んだ長い wait から、キャラクターが立ち止まっていた tick の区間を割り出す。"""
+    """縮める tick の区間を (from, to, 動画上の秒数, 表示ラベル) で返す。
+
+    操作の頭と末尾に積んだ長い wait は棒立ちなので IDLE_SECONDS に縮める。
+    """
     spans = []
     done = {}
     for i, ev in enumerate(events):
@@ -188,46 +192,67 @@ def idle_spans(events):
         waits = [t.get("type") == "wait" for t in tasks]
         head = sum(t.get("ticks", 0) for t in tasks[:waits.index(False) if False in waits else len(tasks)])
         if head >= IDLE_MIN_TICKS:
-            spans.append((ev["tick"], ev["tick"] + head))
+            spans.append((ev["tick"], ev["tick"] + head, IDLE_SECONDS, None))
         if all(waits) or not done.get(i):
             continue
         last = len(tasks) - waits[::-1].index(False)
         tail = sum(t.get("ticks", 0) for t in tasks[last:])
         if tail >= IDLE_MIN_TICKS:
-            spans.append((done[i] - tail, done[i]))
-    # 手で指定した区間（道具が固まった間など）も縮める: {"event": "cut", "from": tick, "to": tick}
-    spans += [(ev["from"], ev["to"]) for ev in events if ev["event"] == "cut"]
+            spans.append((done[i] - tail, done[i], IDLE_SECONDS, None))
+    # 手で指定した区間（道具が固まった間など）: {"event": "cut", "from": tick, "to": tick}
+    # 何が起きたか見えるよう、消さずに早送りで見せる。
+    for ev in events:
+        if ev["event"] == "cut":
+            m = (ev["to"] - ev["from"]) // 3600
+            label = f"早送り（ゲーム内 {m // 60}時間{m % 60:02d}分）" if m >= 60 else f"早送り（ゲーム内 {m}分）"
+            spans.append((ev["from"], ev["to"], CUT_SECONDS, label))
     return spans
 
 
 def frame_durations(frames, idle):
-    """各コマの表示秒数。棒立ちの区間は、区間全体が IDLE_SECONDS になるよう縮める。"""
-    durs = []
+    """各コマの表示秒数と、ラベルを出す (開始秒, 終了秒, ラベル) の列。
+
+    縮める区間は、区間全体がその区間の指定秒数になるよう縮める。
+    """
+    durs, labels = [], {}
+    t = 0.0
     for (tick, _), nxt in zip(frames, frames[1:] + [None]):
         end = nxt[0] if nxt else tick + 12
         dt = (end - tick) / 60 / SPEED
-        for a, b in idle:
+        for a, b, secs, label in idle:
             if a <= tick and end <= b:
-                dt *= min(1.0, IDLE_SECONDS / ((b - a) / 60 / SPEED))
+                dt *= min(1.0, secs / ((b - a) / 60 / SPEED))
+                if label:
+                    s, _, _ = labels.get((a, b), (t, 0, label))
+                    labels[(a, b)] = (s, t + dt, label)
                 break
         durs.append(dt)
-    return durs
+        t += dt
+    return durs, list(labels.values())
 
 
 def action_clip(frames, overlay, out, work, seed, idle=()):
     lst = work / (out.stem + ".txt")
     lines = []
-    durs = frame_durations(frames, idle)
+    durs, labels = frame_durations(frames, idle)
     for (tick, path), dt in zip(frames, durs):
         lines += [f"file '{path}'", f"duration {dt:.4f}"]
     lines.append(f"file '{frames[-1][1]}'")
     lst.write_text("\n".join(lines) + "\n")
     total = sum(durs)
     tl = tachie_list(out.with_suffix(".tachie.txt"), total, None, seed)
+    inputs, graph, last = [], "", "v0"
+    for k, (s, e, label) in enumerate(labels):
+        png = work / f"{out.stem}_ff{k}.png"
+        subprocess.run([str(TEXTPNG), str(png), str(W), str(H)], check=True, input=json.dumps(
+            [{"text": f"▶▶ {label}", "x": 16, "y": 16, "size": 32, "bg": [0, 0, 0, 0.6]}]).encode())
+        inputs += ["-i", str(png)]
+        graph += f";[{last}][{4 + k}]overlay=enable='between(t,{s:.3f},{e:.3f})'[v{k + 1}]"
+        last = f"v{k + 1}"
     run("ffmpeg", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(overlay),
-        "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-f", "concat", "-safe", "0", "-i", str(tl),
-        "-filter_complex", f"[0]scale={W}:{H},fps={FPS}[b];[b][3]overlay=W-w-4:H-h[t];[t][1]overlay[v]",
-        "-map", "[v]", "-map", "2:a",
+        "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-f", "concat", "-safe", "0", "-i", str(tl), *inputs,
+        "-filter_complex", f"[0]scale={W}:{H},fps={FPS}[b];[b][3]overlay=W-w-4:H-h[t];[t][1]overlay[v0]" + graph,
+        "-map", f"[{last}]", "-map", "2:a",
         "-t", f"{max(total, 1 / FPS):.3f}", *ENCODE, str(out))
 
 

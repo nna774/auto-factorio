@@ -83,7 +83,7 @@ def main():
         moving = [f for f in frames if sc["tick"] < f[0] <= end]
         if len(moving) >= 2:
             spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
-            action += sum(mv.frame_durations(moving, spans))
+            action += sum(mv.frame_durations(moving, spans)[0])
 
     print(f"{ep}: 今の見込み {mmss(talk + action)}（セリフ {mmss(talk)}＋操作 {mmss(action)}）")
     print(f"  say {len(says)} 個・{sum(len(s['text']) for s in says)} 文字、セリフの長さは{how}見積もった")
