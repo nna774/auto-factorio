@@ -390,8 +390,51 @@ end
 -- 同じ遭遇で何度も止めないよう、敵が見えなくなるまでは一度きりにする。
 local GUARD_RADIUS = 24
 local GUARD_DELAY = 45
+local function suspend(c, msg)
+  for _, t in ipairs(storage.queue) do
+    if t.type == "walk" then t.path_requested, t.path, t.path_failed, t.wp, t.ticks, t.last_pos = nil, nil, nil, nil, nil, nil end
+  end
+  storage.suspended = storage.queue
+  storage.queue = {}
+  stop_char(c)
+  storage.done = storage.done or {}
+  table.insert(storage.done, { type = "interrupted", ok = false,
+    msg = msg .. "; " .. #storage.suspended .. " tasks suspended (resume to continue)" })
+  log_line("interrupted: " .. msg)
+end
+
+-- 普通のプレイの「攻撃されています」の警告に当たる。自分の建物が敵に攻撃されたら、どこでも止める。
+-- 攻撃が 10 秒途切れるまでは同じ襲撃とみなし、一度だけ止める。
+local ATTACK_QUIET = 600
+local function on_damaged(event)
+  local e = event.entity
+  if not (e.valid and e.force.name == "player" and event.force and event.force.name == "enemy") then return end
+  if e.type == "character" then return end
+  local a = storage.attack
+  if not a or game.tick - a.last > ATTACK_QUIET then
+    a = { first = game.tick, hits = 0, names = {} }
+    storage.attack = a
+  end
+  a.last = game.tick
+  a.hits = a.hits + 1
+  a.position = { x = e.position.x, y = e.position.y }
+  a.names[e.name] = true
+end
+
+local function attack_alert(c, task)
+  local a = storage.attack
+  if not a or a.alerted or not task or task.type == "shoot" then return end
+  a.alerted = true
+  local names = {}
+  for n in pairs(a.names) do names[#names + 1] = n end
+  suspend(c, string.format("under attack: %s at (%.1f, %.1f), %d tiles from you", table.concat(names, ", "),
+    a.position.x, a.position.y, dist(a.position, c.position)))
+end
+
 local function guard(c, task)
   if game.tick % 15 ~= 0 or storage.guard == false then return end
+  attack_alert(c, task)
+  task = storage.queue[1]
   local units = c.surface.find_entities_filtered { type = "unit", force = "enemy", position = c.position, radius = GUARD_RADIUS }
   if #units == 0 then
     storage.enemy_seen, storage.enemy_handled = nil, nil
@@ -407,18 +450,8 @@ local function guard(c, task)
     if not near or d < near then near = d end
   end
   local where = string.format("(%.1f, %.1f)", sx / #units, sy / #units)
-  for _, t in ipairs(storage.queue) do
-    if t.type == "walk" then t.path_requested, t.path, t.path_failed, t.wp, t.ticks, t.last_pos = nil, nil, nil, nil, nil, nil end
-  end
-  storage.suspended = storage.queue
-  storage.queue = {}
   storage.enemy_handled = true
-  stop_char(c)
-  storage.done = storage.done or {}
-  table.insert(storage.done, { type = "interrupted", ok = false,
-    msg = #units .. " enemies around " .. where .. ", nearest " .. math.floor(near) .. " tiles; "
-      .. #storage.suspended .. " tasks suspended (resume to continue)" })
-  log_line("interrupted by " .. #units .. " enemies")
+  suspend(c, #units .. " enemies around " .. where .. ", nearest " .. math.floor(near) .. " tiles")
 end
 
 local function on_tick()
@@ -516,6 +549,8 @@ local function status()
     deaths = storage.deaths or 0,
     last_death = storage.death,
     current = storage.queue[1] and storage.queue[1].type or nil,
+    under_attack = storage.attack and game.tick - storage.attack.last <= ATTACK_QUIET
+      and { position = storage.attack.position, since = storage.attack.first } or nil,
     finished = done,
   })
 end
@@ -532,6 +567,7 @@ bot.events = {
   [defines.events.on_tick] = on_tick,
   [defines.events.on_script_path_request_finished] = on_path,
   [defines.events.on_entity_died] = on_died,
+  [defines.events.on_entity_damaged] = on_damaged,
 }
 
 bot.add_remote_interface = function()
