@@ -7,6 +7,7 @@ LUA = Path(__file__).with_name("map.lua")
 # 16 方向の direction を読める名前にする（2.x は north=0, east=4, south=8, west=12）。
 DIRS = {0: "北", 4: "東", 8: "南", 12: "西"}
 # 異常として一覧に出す状態。working や、組立機の材料待ちのような平常の状態は出さない。
+LOW_FUEL = 3  # 燃料の残りがこれ未満なら困りごとに出す
 TROUBLE = {"no_fuel", "no_power", "low_power", "full_output", "waiting_for_space_in_destination",
            "no_minable_resources", "no_input_fluid", "no_ingredients", "disabled", "marked_for_deconstruction"}
 
@@ -113,6 +114,15 @@ def render(m):
                and not (e["type"] == "inserter" and e["status"] == "waiting_for_space_in_destination")]
     lines += ["", "## 止まっている・詰まっている設備", ""]
     lines += [f"- {e['name']} {at(e['position'])}: {e['status']}" + drop_lanes(e) for e in trouble] or ["- なし"]
+    # 燃料の通り道が途切れると、止まる前に燃料の残りが一斉に減る
+    # インサーターが補う設備は普段 5 個で落ち着く。燃料式インサーター自身は普段 1 個なので外す。
+    low = [e for e in ents if isinstance(e.get("fuel"), dict) and e.get("status") not in TROUBLE
+           and e["type"] != "inserter"
+           and sum(e["fuel"].values()) < LOW_FUEL]
+    if low:
+        kinds = Counter(e["name"] for e in low)
+        lines.append(f"- 燃料が残り {LOW_FUEL} 個未満: " + "、".join(f"{n} {c} 台" for n, c in kinds.most_common())
+                     + "（" + "、".join(at(e["position"]) for e in low[:8]) + ("ほか" if len(low) > 8 else "") + "）")
 
     lines += ["", "## 採掘機", ""]
     drills = sorted(by_type["mining-drill"], key=lambda e: (e.get("mining") or "", e["position"][0], e["position"][1]))

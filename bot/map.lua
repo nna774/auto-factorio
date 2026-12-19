@@ -35,7 +35,7 @@ for _, e in pairs(s.find_entities_filtered{force = "player"}) do
     if e.burner and e.get_fuel_inventory() then d.fuel = contents(e.get_fuel_inventory()) end
     if e.type == "mining-drill" then
       d.mining = e.mining_target and e.mining_target.name or nil
-      d.drop = target_name(e.drop_position)
+      d.drop = (e.drop_target and e.drop_target.name) or target_name(e.drop_position)
       local b = s.find_entities_filtered{position = e.drop_position, type = {"transport-belt", "underground-belt", "splitter"}, limit = 1}[1]
       if b then
         d.drop_lanes = {}
