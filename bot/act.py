@@ -2,7 +2,8 @@
   act.py status                 状態を表示
   act.py do '<json tasks>'      タスクを積み、完了（自動ポーズ）まで待って状態を表示
   act.py goal '<text>'          現在の目標を記録（画面表示用）
-  act.py say [--at X,Y] '<text>' 実況のナレーションを記録（動画の場面の区切りにもなる）。--at でその場所の絵にする
+  act.py say [--at X,Y [--zoom Z]] '<text>'
+                                実況のナレーションを記録（動画の場面の区切りにもなる）。--at でその場所の絵にする（レーダーで見えている所だけ）
   act.py camera                 カメラ役を観戦モードにしてキャラに追従させる
   act.py lua '<code>'           任意 Lua（観察用）
   act.py map [out.md]           工場の地図を Markdown で表示（out.md を渡すとそこにも書く）
@@ -160,14 +161,14 @@ class Camera:
         shoot_at(r, st["position"], f"{FRAME_DIR}/{tick:08d}.png")
 
 
-def shoot_at(r, pos, path):
+def shoot_at(r, pos, path, zoom=1.1):
     """pos を中心にスクショを撮る。path は script-output からの相対。"""
     r.lua(
             # 夜は「夜と分かる程度」に暗さを抑える（daytime: 0=正午, 0.5=真夜中）
             'local p=game.players[1] if p and p.connected then '
             'local d=game.surfaces[1].daytime if d>0.5 then d=1-d end d=math.min(d,0.32) '
             'game.take_screenshot{player=p, daytime=d, '
-            f'position={{{pos["x"]},{pos["y"]}}}, resolution={{1280,720}}, zoom=1.1, show_gui=true, show_entity_info=true, '
+            f'position={{{pos["x"]},{pos["y"]}}}, resolution={{1280,720}}, zoom={zoom}, show_gui=true, show_entity_info=true, '
             f'path="{path}"}} end'
     )
 
@@ -268,12 +269,20 @@ if __name__ == "__main__":
         st = status(r)
         update_hud(r, st)
         if sys.argv[2] == "--at":
-            # キャラのいない場所の話をする時は、その場所を撮ってセリフの間の絵にする
-            x, y = (float(v) for v in sys.argv[3].split(","))
-            text = sys.argv[4]
+            # キャラのいない場所の話をする時は、その場所を撮ってセリフの間の絵にする。
+            # 遠くが見えるのはレーダーなどで今見えている所だけ、というゲームの中の理屈に合わせる。
+            args = sys.argv[3:]
+            x, y = (float(v) for v in args.pop(0).split(","))
+            zoom = float(args.pop(1)) if args[0] == "--zoom" else 1.1
+            if args[0] == "--zoom":
+                args.pop(0)
+            text = args[0]
+            visible = r.lua(f'rcon.print(game.forces.player.is_chunk_visible(game.surfaces[1], {{{x // 32:.0f},{y // 32:.0f}}}))').strip()
+            if visible != "true":
+                sys.exit(f"({x},{y}) は今見えていない（レーダーの届く範囲の外）。歩いて行ってから話す。")
             n = len(list((SHOT_ROOT / FRAME_DIR / "at").glob(f"{st['tick']:08d}-*.png")))
             frame = f"{FRAME_DIR}/at/{st['tick']:08d}-{n}.png"
-            shoot_at(r, {"x": x, "y": y}, frame)
+            shoot_at(r, {"x": x, "y": y}, frame, zoom)
             record("say", tick=st["tick"], text=text, frame=frame, look=[x, y])
         else:
             Camera().shoot(r, st, force=True)
