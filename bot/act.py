@@ -2,7 +2,7 @@
   act.py status                 状態を表示
   act.py do '<json tasks>'      タスクを積み、完了（自動ポーズ）まで待って状態を表示
   act.py goal '<text>'          現在の目標を記録（画面表示用）
-  act.py say '<text>'           実況のナレーションを記録（動画の場面の区切りにもなる）
+  act.py say [--at X,Y] '<text>' 実況のナレーションを記録（動画の場面の区切りにもなる）。--at でその場所の絵にする
   act.py camera                 カメラ役を観戦モードにしてキャラに追従させる
   act.py lua '<code>'           任意 Lua（観察用）
   act.py map [out.md]           工場の地図を Markdown で表示（out.md を渡すとそこにも書く）
@@ -157,15 +157,19 @@ class Camera:
         # 止まっている間は次の do も同じ tick で撮る。同じ名前に上書きすると、短い画像の後ろに前の画像の残りが付いて壊れる。
         if (SHOT_ROOT / FRAME_DIR / f"{tick:08d}.png").exists():
             return
-        pos = st["position"]
-        r.lua(
+        shoot_at(r, st["position"], f"{FRAME_DIR}/{tick:08d}.png")
+
+
+def shoot_at(r, pos, path):
+    """pos を中心にスクショを撮る。path は script-output からの相対。"""
+    r.lua(
             # 夜は「夜と分かる程度」に暗さを抑える（daytime: 0=正午, 0.5=真夜中）
             'local p=game.players[1] if p and p.connected then '
             'local d=game.surfaces[1].daytime if d>0.5 then d=1-d end d=math.min(d,0.32) '
             'game.take_screenshot{player=p, daytime=d, '
             f'position={{{pos["x"]},{pos["y"]}}}, resolution={{1280,720}}, zoom=1.1, show_gui=true, show_entity_info=true, '
-            f'path="{FRAME_DIR}/{tick:08d}.png"}} end'
-        )
+            f'path="{path}"}} end'
+    )
 
 
 def do(r, tasks, timeout=600):
@@ -263,8 +267,17 @@ if __name__ == "__main__":
     elif cmd == "say":
         st = status(r)
         update_hud(r, st)
-        Camera().shoot(r, st, force=True)
-        record("say", tick=st["tick"], text=sys.argv[2])
+        if sys.argv[2] == "--at":
+            # キャラのいない場所の話をする時は、その場所を撮ってセリフの間の絵にする
+            x, y = (float(v) for v in sys.argv[3].split(","))
+            text = sys.argv[4]
+            n = len(list((SHOT_ROOT / FRAME_DIR / "at").glob(f"{st['tick']:08d}-*.png")))
+            frame = f"{FRAME_DIR}/at/{st['tick']:08d}-{n}.png"
+            shoot_at(r, {"x": x, "y": y}, frame)
+            record("say", tick=st["tick"], text=text, frame=frame, look=[x, y])
+        else:
+            Camera().shoot(r, st, force=True)
+            record("say", tick=st["tick"], text=sys.argv[2])
     elif cmd == "goal":
         record("goal", tick=status(r)["tick"], goal=sys.argv[2])
         # 目標の頭に戻れるよう、目標ごとに上書きでセーブしておく（死に方がどうにもならない時の保険）

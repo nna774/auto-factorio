@@ -29,7 +29,8 @@ from pathlib import Path
 import yomi
 
 ROOT = Path(__file__).resolve().parent.parent
-FRAMES = ROOT / "camera" / "write" / "script-output" / "frames"
+SHOT_ROOT = ROOT / "camera" / "write" / "script-output"
+FRAMES = SHOT_ROOT / "frames"
 TIMELINE = ROOT / "logs" / "timeline.jsonl"
 TRANSCRIPTS = Path.home() / ".claude" / "projects" / "-Users-nana-codes-auto-factorio"
 TEXTPNG = ROOT / "bin" / "textpng"
@@ -391,7 +392,8 @@ def main():
         if ev["event"] == "goal":
             goal = ev["goal"]
         if ev["event"] == "say" and ev["tick"] >= args.since_tick:
-            scenes.append({"tick": ev["tick"], "text": ev["text"], "at": parse_time(ev["at"]), "goal": goal})
+            scenes.append({"tick": ev["tick"], "text": ev["text"], "at": parse_time(ev["at"]), "goal": goal,
+                           "frame": ev.get("frame")})
 
     idle = idle_spans(events)
     first_at = parse_time(events[0]["at"]) if args.episode and events else (scenes[0]["at"] if scenes else None)
@@ -404,6 +406,9 @@ def main():
     def scene(i, sc):
         end = scenes[i + 1]["tick"] if i + 1 < len(scenes) else (frames[-1][0] if frames else sc["tick"])
         still = next((f for f in reversed(frames) if f[0] <= sc["tick"]), frames[0])
+        # act.py say --at で撮った、話している場所の絵
+        if sc["frame"] and (SHOT_ROOT / sc["frame"]).exists():
+            still = (sc["tick"], SHOT_ROOT / sc["frame"])
         # その回で使った分（回の最初のイベント時点からの増加）
         now_total, now_out = tokens_at(curve, sc["at"])
         tokens = (now_total - base[0], now_out - base[1])
