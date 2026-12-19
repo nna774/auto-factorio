@@ -1,15 +1,15 @@
 #!/usr/bin/env ruby
 # 話を YouTube に上げる。認証と投稿は ../rand-shorts の lib をそのまま使う。
-#   tools/youtube-upload ep01 [--public]
+#   tools/youtube-upload ep01 [--public]             既定は限定公開（URL を知っていれば見られる。ユーザーが別アカウントで確かめるため）
 #   tools/youtube-upload ep01 --update-description   上げ済みの話の説明欄を description.md から書き直す
 #   tools/youtube-upload ep01 --replace [--public]    上げ済みの動画を消して（再生リストからも外して）上げ直す
-#   tools/youtube-upload ep01 --publish               上げ済みの非公開の話を公開にする（ユーザーが確かめてから）
+#   tools/youtube-upload ep01 --publish               上げ済みの話を公開にし、再生リストに入れる（ユーザーが確かめてから）
 # video/out/<ep>/ の final.mp4・thumbnail.png・description.md を使い、記録を logs/uploads/<ep>.json に残す。
-# 上げた後、再生リスト「factorio」に入れる。上げ済みで再生リストに入っていない話は、入れるだけ行う。
+# 公開で上げた時だけ再生リスト「factorio」に入れる。限定公開の動画も公開の再生リストからは誰でも見えるため。
 require_relative "youtube"
 
 ep = ARGV.find { |a| a.match?(/\Aep\d+\z/) } or abort "使い方: tools/youtube-upload ep01 [--public]"
-privacy = ARGV.include?("--public") ? "public" : "private"
+privacy = ARGV.include?("--public") ? "public" : "unlisted"
 out = "#{ROOT}/video/out/#{ep}"
 record = "#{ROOT}/logs/uploads/#{ep}.json"
 if File.exist?(record) && ARGV.include?("--replace")
@@ -21,16 +21,22 @@ end
 if File.exist?(record)
   done = JSON.parse(File.read(record))
   if ARGV.include?("--publish")
-    set_privacy(google_auth.access_token, done["id"], "public")
-    File.write(record, JSON.generate(done.merge("privacy" => "public")) + "\n")
-    abort "#{ep} を公開にした: #{done["url"]}"
+    token = google_auth.access_token
+    set_privacy(token, done["id"], "public")
+    done = done.merge("privacy" => "public")
+    unless done["playlist"]
+      add_to_playlist(token, done["id"])
+      done = done.merge("playlist" => PLAYLIST)
+    end
+    File.write(record, JSON.generate(done) + "\n")
+    abort "#{ep} を公開にし、再生リスト「#{PLAYLIST}」に入れた: #{done["url"]}"
   end
   if ARGV.include?("--update-description")
     token = google_auth.access_token
     update_description(token, done["id"], title_and_description("#{out}/description.md", token)[1])
     abort "#{ep} の説明欄を書き直した: #{done["url"]}"
   end
-  abort "#{ep} は上げてある: #{done["url"]}" if done["playlist"]
+  abort "#{ep} は上げてある: #{done["url"]}" if done["playlist"] || done["privacy"] != "public"
 
   add_to_playlist(google_auth.access_token, done["id"])
   File.write(record, JSON.generate(done.merge(playlist: PLAYLIST)) + "\n")
@@ -47,6 +53,10 @@ File.write(record, JSON.generate(id:, url:, privacy:, title:, at: Time.now.utc.i
 puts "上げた: #{url}"
 youtube.set_thumbnail(id, "#{out}/thumbnail.png")
 puts "サムネイルを設定した"
-add_to_playlist(token, id)
-File.write(record, JSON.generate(JSON.parse(File.read(record)).merge(playlist: PLAYLIST)) + "\n")
-puts "再生リスト「#{PLAYLIST}」に入れた"
+if privacy == "public"
+  add_to_playlist(token, id)
+  File.write(record, JSON.generate(JSON.parse(File.read(record)).merge(playlist: PLAYLIST)) + "\n")
+  puts "再生リスト「#{PLAYLIST}」に入れた"
+else
+  puts "限定公開なので再生リストには入れていない（--publish で入る）"
+end
