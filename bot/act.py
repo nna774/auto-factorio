@@ -2,8 +2,8 @@
   act.py status                 状態を表示
   act.py do '<json tasks>'      タスクを積み、完了（自動ポーズ）まで待って状態を表示
   act.py goal '<text>'          現在の目標を記録（画面表示用）
-  act.py say [--at X,Y [--zoom Z]] '<text>'
-                                実況のナレーションを記録（動画の場面の区切りにもなる）。--at でその場所の絵にする（レーダーで見えている所だけ）
+  act.py say [--at X,Y [--zoom Z] [--recap]] '<text>'
+                                実況のナレーションを記録（動画の場面の区切りにもなる）。--at でその場所の絵にする（レーダーで見えている所だけ。締めのまとめは --recap でどこでも）
   act.py camera                 カメラ役を観戦モードにしてキャラに追従させる
   act.py lua '<code>'           任意 Lua（観察用）
   act.py map [out.md]           工場の地図を Markdown で表示（out.md を渡すとそこにも書く）
@@ -271,15 +271,22 @@ if __name__ == "__main__":
         if sys.argv[2] == "--at":
             # キャラのいない場所の話をする時は、その場所を撮ってセリフの間の絵にする。
             # 遠くが見えるのはレーダーなどで今見えている所だけ、というゲームの中の理屈に合わせる。
+            # 締めのまとめで振り返る時は --recap を付ければ、見えていない場所でも撮れる。
             args = sys.argv[3:]
             x, y = (float(v) for v in args.pop(0).split(","))
-            zoom = float(args.pop(1)) if args[0] == "--zoom" else 1.1
-            if args[0] == "--zoom":
-                args.pop(0)
+            zoom, recap = 1.1, False
+            while args[0].startswith("--"):
+                flag = args.pop(0)
+                if flag == "--zoom":
+                    zoom = float(args.pop(0))
+                elif flag == "--recap":
+                    recap = True
+                else:
+                    sys.exit(f"知らない指定: {flag}")
             text = args[0]
             visible = r.lua(f'rcon.print(game.forces.player.is_chunk_visible(game.surfaces[1], {{{x // 32:.0f},{y // 32:.0f}}}))').strip()
-            if visible != "true":
-                sys.exit(f"({x},{y}) は今見えていない（レーダーの届く範囲の外）。歩いて行ってから話す。")
+            if visible != "true" and not recap:
+                sys.exit(f"({x},{y}) は今見えていない（レーダーの届く範囲の外）。歩いて行ってから話す（締めのまとめなら --recap）。")
             n = len(list((SHOT_ROOT / FRAME_DIR / "at").glob(f"{st['tick']:08d}-*.png")))
             frame = f"{FRAME_DIR}/at/{st['tick']:08d}-{n}.png"
             shoot_at(r, {"x": x, "y": y}, frame, zoom)
