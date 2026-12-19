@@ -44,9 +44,9 @@
 - サーバーが動いているか、先に確かめる（`pgrep -f "Factorio/factorio.app"`）。プレイ中なら、読むだけの確認しかしない。
 - 試す時の手順:
   1. `echo none > logs/current-episode`（話のタイムラインに書き込まないため）
-  2. `cd server && ./start.sh epNN-end`（`_work.zip` に写してから読むので、元のセーブは書き換わらない）
+  2. `cd server && ./start.sh epNN-end`（`_work.zip` に写してから読むので、元のセーブは書き換わらない）。`bot.lua` を直したなら、先に `tools/patch-save epNN-end`
   3. 試す
-  4. RCON で `/quit`
+  4. `python3 bot/act.py stop`（セーブしてから止める。`/quit` だけではセーブが残らないことがあった）
   5. `rm -rf logs/none camera/write/script-output/frames/none`
   6. `git checkout logs/current-episode`
 - `--new` では起こさない（世界が消える）。

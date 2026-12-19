@@ -263,6 +263,19 @@ handlers.craft = function(c, task)
   end
 end
 
+-- cancel_craft: {type="cancel_craft", recipe?=...} 手作業クラフトの列を取り消し、材料を持ち物に戻す
+handlers.cancel_craft = function(c, task)
+  local n = 0
+  for i = c.crafting_queue_size, 1, -1 do
+    local it = c.crafting_queue[i]
+    if not task.recipe or it.recipe == task.recipe then
+      n = n + it.count
+      c.cancel_crafting { index = it.index, count = it.count }
+    end
+  end
+  finish(task, true, "cancelled " .. n)
+end
+
 -- place: {type="place", name=..., position={x,y}, direction?="north"}
 handlers.place = function(c, task)
   local p = pos_of(task.position)
@@ -370,7 +383,18 @@ local function rounds(inv)
 end
 handlers.shoot = function(c, task)
   local ammo = c.get_inventory(defines.inventory.character_ammo)
-  if not task.ammo0 then task.ammo0 = rounds(ammo) task.left = task.ticks or 1800 end
+  if not task.ammo0 then
+    -- 銃のない時に拾った弾倉は持ち物の欄に入ったままになるので、弾の欄へ移す
+    local main = c.get_main_inventory()
+    for i = 1, #main do
+      local st = main[i]
+      if st.valid_for_read and st.type == "ammo" then
+        local moved = ammo.insert(st)
+        if moved > 0 then st.count = st.count - moved end
+      end
+    end
+    task.ammo0 = rounds(ammo) task.left = task.ticks or 1800
+  end
   task.left = task.left - 1
   local center = task.position and pos_of(task.position) or c.position
   local target = c.surface.find_nearest_enemy { position = center, max_distance = task.radius or 20, force = c.force }

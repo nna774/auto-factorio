@@ -9,7 +9,8 @@
   act.py map [out.md]           工場の地図を Markdown で表示（out.md を渡すとそこにも書く）
   act.py grid X1,Y1 X2,Y2       その範囲の資源・建物・ベルトを文字の絵で表示（置き場所を探す時に）
   act.py peek <x> <y>           その位置の設備の中身を見るだけ（取り出さない）
-  act.py save <name>            サーバーで <name>.zip にセーブする
+  act.py save <name>            サーバーで <name>.zip にセーブし、書き終えるまで待つ
+  act.py stop                   作業用の写しにセーブしてからサーバーを止める（/quit を直に打たない）
   act.py cut <from> <to>        その tick の区間を動画では 1 秒に縮める
   act.py resume                 敵の割り込み（interrupted）で棚上げした作業を積み直して続ける
   act.py research [name ...]    研究を予約の列に積み、列を表示する（名前なしなら表示だけ）
@@ -216,6 +217,23 @@ def _do(r, tasks, timeout):
     return st
 
 
+def save(r, name, timeout=60):
+    """セーブを書き終えるまで待つ（/server-save は書き始めた時点で返る）。"""
+    path = LOGS.parent / "server" / "write" / "saves" / f"{name}.zip"
+    before = path.stat().st_mtime if path.exists() else 0
+    r.cmd(f"/server-save {name}")
+    t0, last = time.time(), None
+    while time.time() - t0 < timeout:
+        time.sleep(0.5)
+        if path.exists() and path.stat().st_mtime > before:
+            size = path.stat().st_size
+            if size == last:
+                print(f"セーブした: {path.name}（{size // 1024} KB）")
+                return
+            last = size
+    sys.exit(f"{timeout} 秒待っても {path.name} のセーブが終わらない")
+
+
 def show(st):
     inv = ", ".join(f'{i["name"]}:{i["count"]}' for i in st.get("inventory", []))
     print(f'tick={st["tick"]} pos=({st["position"]["x"]:.1f},{st["position"]["y"]:.1f}) queue={st["queue"]} crafting={st["crafting"]}')
@@ -359,6 +377,11 @@ if __name__ == "__main__":
         record("cut", tick=b, **{"from": a, "to": b})
         print(f"cut {a}-{b}")
     elif cmd == "save":
-        print(r.cmd(f"/server-save {sys.argv[2]}"))
+        save(r, sys.argv[2])
+    elif cmd == "stop":
+        # 止める前に必ず作業用の写しへセーブする。/quit だけではセーブが残らないことがあった。
+        save(r, "_work")
+        r.cmd("/quit")
+        print("サーバーを止めた")
     elif cmd == "lua":
         print(r.lua(sys.argv[2]))
