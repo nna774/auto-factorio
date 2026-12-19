@@ -3,6 +3,7 @@
 #   tools/youtube-upload ep01 [--public]
 #   tools/youtube-upload ep01 --update-description   上げ済みの話の説明欄を description.md から書き直す
 #   tools/youtube-upload ep01 --replace [--public]    上げ済みの動画を消して（再生リストからも外して）上げ直す
+#   tools/youtube-upload ep01 --publish               上げ済みの非公開の話を公開にする（ユーザーが確かめてから）
 # video/out/<ep>/ の final.mp4・thumbnail.png・description.md を使い、記録を logs/uploads/<ep>.json に残す。
 # 上げた後、再生リスト「factorio」に入れる。上げ済みで再生リストに入っていない話は、入れるだけ行う。
 require_relative "youtube"
@@ -19,6 +20,11 @@ if File.exist?(record) && ARGV.include?("--replace")
 end
 if File.exist?(record)
   done = JSON.parse(File.read(record))
+  if ARGV.include?("--publish")
+    set_privacy(google_auth.access_token, done["id"], "public")
+    File.write(record, JSON.generate(done.merge("privacy" => "public")) + "\n")
+    abort "#{ep} を公開にした: #{done["url"]}"
+  end
   if ARGV.include?("--update-description")
     token = google_auth.access_token
     update_description(token, done["id"], title_and_description("#{out}/description.md", token)[1])

@@ -60,6 +60,13 @@ def update_description(token, video_id, description)
       { id: video_id, snippet: snippet.slice("title", "categoryId", "tags", "defaultLanguage").merge("description" => description) })
 end
 
+# status は PUT で丸ごと置き換わるので、今の値に公開範囲だけ重ねて送る。
+def set_privacy(token, video_id, privacy)
+  status = api(token, "Get", "videos?part=status&id=#{video_id}")["items"].first["status"]
+  keep = status.slice("embeddable", "license", "publicStatsViewable", "selfDeclaredMadeForKids", "containsSyntheticMedia")
+  api(token, "Put", "videos?part=status", { id: video_id, status: keep.merge("privacyStatus" => privacy) })
+end
+
 # 動画を消し、再生リストに残る「利用できない動画」の項目も外す。
 def delete_video(token, video_id)
   pid = playlist_id(token, PLAYLIST)
