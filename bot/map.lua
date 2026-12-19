@@ -27,7 +27,8 @@ for _, e in pairs(s.find_entities_filtered{force = "player"}) do
       unit = e.unit_number, position = pos(e.position), direction = e.direction, type = e.type,
       outputs = (function() local n = {} for _, o in pairs(e.belt_neighbours.outputs) do n[#n + 1] = o.unit_number end return n end)(),
       inputs = #e.belt_neighbours.inputs,
-      items = (function() local t = {} for i = 1, e.get_max_transport_line_index() do for _, it in pairs(e.get_transport_line(i).get_contents()) do t[it.name] = (t[it.name] or 0) + it.count end end return t end)()}
+      items = (function() local t = {} for i = 1, e.get_max_transport_line_index() do for _, it in pairs(e.get_transport_line(i).get_contents()) do t[it.name] = (t[it.name] or 0) + it.count end end return t end)(),
+      lanes = (function() local l = {} for i = 1, 2 do local t = {} for _, it in pairs(e.get_transport_line(i).get_contents()) do t[it.name] = (t[it.name] or 0) + it.count end l[i] = t end return l end)()}
   elseif e.type ~= "character" and e.type ~= "electric-pole" then
     local d = {name = e.name, type = e.type, position = pos(e.position), direction = e.direction,
                status = e.status and status[e.status] or nil}
@@ -35,6 +36,11 @@ for _, e in pairs(s.find_entities_filtered{force = "player"}) do
     if e.type == "mining-drill" then
       d.mining = e.mining_target and e.mining_target.name or nil
       d.drop = target_name(e.drop_position)
+      local b = s.find_entities_filtered{position = e.drop_position, type = {"transport-belt", "underground-belt", "splitter"}, limit = 1}[1]
+      if b then
+        d.drop_lanes = {}
+        for i = 1, 2 do local t = {} for _, it in pairs(b.get_transport_line(i).get_contents()) do t[it.name] = (t[it.name] or 0) + it.count end d.drop_lanes[i] = t end
+      end
     elseif e.type == "furnace" then
       d.output = contents(e.get_output_inventory())
       local src = defines.inventory.crafter_input or defines.inventory.furnace_source

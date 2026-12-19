@@ -27,6 +27,27 @@ def at(p):
     return f"({p[0]:g}, {p[1]:g})"
 
 
+def drop_lanes(e):
+    """置き場がなくて止まった採掘機なら、落とし先のベルトの車線の中身を添える（片方の車線が別の物で埋まっていることが多い）。"""
+    lanes = e.get("drop_lanes")
+    if e.get("status") != "waiting_for_space_in_destination" or not isinstance(lanes, list):
+        return ""
+    return "（落とし先のベルト: " + " / ".join(f"{side} {items(t) if t else '空'}" for side, t in zip(("左", "右"), lanes)) + "）"
+
+
+LANE_FULL = 4  # 普通のベルト 1 本の 1 車線に載る数
+
+
+def lane_jam(lane):
+    """車線の終わりから続けて満杯のベルトの本数。3 本以上なら詰まりとみなす。"""
+    n = 0
+    for t in reversed(lane):
+        if sum(t.values()) < LANE_FULL:
+            break
+        n += 1
+    return n if n >= 3 else 0
+
+
 def belt_paths(belts):
     """つながったベルトを、始点から終点までの経路にまとめる。"""
     by_unit = {b["unit"]: b for b in belts}
@@ -91,7 +112,7 @@ def render(m):
     trouble = [e for e in ents if e.get("status") in TROUBLE
                and not (e["type"] == "inserter" and e["status"] == "waiting_for_space_in_destination")]
     lines += ["", "## 止まっている・詰まっている設備", ""]
-    lines += [f"- {e['name']} {at(e['position'])}: {e['status']}" for e in trouble] or ["- なし"]
+    lines += [f"- {e['name']} {at(e['position'])}: {e['status']}" + drop_lanes(e) for e in trouble] or ["- なし"]
 
     lines += ["", "## 採掘機", ""]
     drills = sorted(by_type["mining-drill"], key=lambda e: (e.get("mining") or "", e["position"][0], e["position"][1]))
@@ -134,6 +155,15 @@ def render(m):
         for b in path:
             carried.update(b["items"])
         lines.append(f"- {at(path[0]['position'])} → {at(path[-1]['position'])}（{len(path)} 本）: 載っている物 {items(dict(carried))}")
+        for side, k in (("左", 0), ("右", 1)):
+            lane = [b["lanes"][k] if isinstance(b.get("lanes"), list) and len(b["lanes"]) > k else {} for b in path]
+            got = Counter()
+            for t in lane:
+                got.update(t)
+            if not got:
+                continue
+            jam = lane_jam(lane)
+            lines.append(f"  - {side}の車線: {items(dict(got))}" + (f"、終わりから {jam} 本が満杯（詰まり）" if jam else ""))
     if not m["belts"]:
         lines.append("- なし")
 

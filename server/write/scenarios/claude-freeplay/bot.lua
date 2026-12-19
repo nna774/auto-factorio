@@ -218,6 +218,21 @@ handlers.mine = function(c, task)
   c.mining_state = { mining = true, position = e.position }
 end
 
+-- repair: {type="repair", position={x,y}, name?}  手持ちの修理パックで設備を直す
+handlers.repair = function(c, task)
+  local e = find_target_entity(c, task)
+  if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
+  if not c.can_reach_entity(e) then return finish(task, false, "out of reach: " .. e.name) end
+  if not e.max_health or e.health >= e.max_health then return finish(task, true, "repaired to " .. math.floor(e.health or 0)) end
+  local inv = c.get_main_inventory()
+  local pack = inv.find_item_stack("repair-pack")
+  if not pack then return finish(task, false, "no repair-pack (" .. math.floor(e.health) .. "/" .. e.max_health .. ")") end
+  -- 修理パックの speed は 1 tick に直す体力。耐久も同じだけ減る
+  local heal = math.min(pack.prototype.speed, e.max_health - e.health, pack.durability)
+  e.health = e.health + heal
+  pack.drain_durability(heal)
+end
+
 -- craft: {type="craft", recipe=..., count=n, wait?=true}
 handlers.craft = function(c, task)
   if not task.started then
@@ -286,10 +301,30 @@ handlers.insert = function(c, task)
 end
 
 -- take: {type="take", position, name?, item?}  出力スロット（なければ全体）から回収
+local BELT_TYPES = { ["transport-belt"] = true, ["underground-belt"] = true, splitter = true }
+
 handlers.take = function(c, task)
   local e = find_target_entity(c, task)
   if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
   if not c.can_reach_entity(e) then return finish(task, false, "out of reach: " .. e.name) end
+  if BELT_TYPES[e.type] then
+    -- ベルトの上の物を拾う。count を付けるとその数まで
+    local left, got = task.count or math.huge, 0
+    for i = 1, e.get_max_transport_line_index() do
+      local line = e.get_transport_line(i)
+      for _, st in pairs(line.get_contents()) do
+        if left <= 0 then break end
+        if not task.item or st.name == task.item then
+          local n = c.insert { name = st.name, count = math.min(st.count, left), quality = st.quality }
+          if n > 0 then
+            line.remove_item { name = st.name, count = n, quality = st.quality }
+            left, got = left - n, got + n
+          end
+        end
+      end
+    end
+    return finish(task, true, "took " .. got .. " from belt")
+  end
   local inv = e.type == "character-corpse" and e.get_inventory(defines.inventory.character_corpse) or e.get_output_inventory()
   if not inv then return finish(task, false, "no output inventory") end
   local moved = {}
