@@ -11,6 +11,7 @@
 """
 import argparse
 import array
+import os
 import hashlib
 import inspect
 import json
@@ -21,6 +22,7 @@ import types
 import wave
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
@@ -333,12 +335,13 @@ def code_fingerprint(build):
     return fp
 
 
-def cached(out, key, build, inputs=()):
+def cached(out, key, build, inputs=(), jobs=None):
     """鍵が前回と同じで out が残っていれば build を飛ばす。
 
     鍵は key・build が辿るコードと定数（code_fingerprint）・build が閉じ込めた変数の値・inputs の中身からなる。
     閉じ込めた変数を全部入れるので、key に書き忘れた入力があっても古い部品は使われない。
     inputs には、前段で作り直されうる部品（wav など）を渡す。中身が変われば作り直す。
+    jobs に list を渡すと、作り直しをその場でせず list に積む（後でまとめて並列に作る）。
     """
     keyfile = out.with_name(out.name + ".key")
     closure = [c.cell_contents for c in build.__closure__ or ()]
@@ -348,8 +351,14 @@ def cached(out, key, build, inputs=()):
     if out.exists() and ((keyfile.exists() and keyfile.read_text() == digest) or (ADOPT and not keyfile.exists())):
         keyfile.write_text(digest)
         return False
-    build()
-    keyfile.write_text(digest)
+
+    def job():
+        build()
+        keyfile.write_text(digest)
+    if jobs is None:
+        job()
+    else:
+        jobs.append(job)
     return True
 
 
@@ -359,6 +368,7 @@ def main():
     ap.add_argument("--episode", default="", help="ep01 等。指定すると logs/<ep>/ と frames/<ep>/ を使う")
     ap.add_argument("--out", default=None)
     ap.add_argument("--adopt", action="store_true", help="鍵のない既存の部品を作り直さずに使う")
+    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2), help="部品を同時に作る数")
     args = ap.parse_args()
     global FRAMES, TIMELINE, ADOPT
     ADOPT = args.adopt
@@ -388,35 +398,47 @@ def main():
     base = tokens_at(curve, first_at) if first_at else (0, 0)
     clips = []
     rebuilt = {"tts": 0, "say": 0, "act": 0}
-    for i, sc in enumerate(scenes):
+    jobs = []
+
+    # 部品の作り直しは後で並列に走らせるので、lambda が掴む変数を場面ごとの関数の中に閉じ込める。
+    def scene(i, sc):
         end = scenes[i + 1]["tick"] if i + 1 < len(scenes) else (frames[-1][0] if frames else sc["tick"])
         still = next((f for f in reversed(frames) if f[0] <= sc["tick"]), frames[0])
         # その回で使った分（回の最初のイベント時点からの増加）
         now_total, now_out = tokens_at(curve, sc["at"])
         tokens = (now_total - base[0], now_out - base[1])
 
+        # 字幕の部品が鍵に wav の中身を使うので、TTS はその場で作る
         wav = work / f"s{i:03d}.wav"
         spoken = yomi.apply(sc["text"])
         rebuilt["tts"] += cached(wav, ["tts", spoken, SPEAKER], lambda: tts(sc["text"], wav))
         clip = work / f"s{i:03d}_a.mp4"
         ov = work / f"s{i:03d}_say.png"
-        built = cached(clip, ["say", spoken, sc["text"], sc["tick"], tokens, sc["goal"], str(still[1]), i],
-                       lambda: (overlay_png(ov, sc["tick"], tokens, sc["goal"], subtitle=sc["text"]),
-                                narration_clip(still[1], ov, wav, clip, seed=i * 2)), inputs=[wav])
+        rebuilt["say"] += cached(clip, ["say", spoken, sc["text"], sc["tick"], tokens, sc["goal"], str(still[1]), i],
+                                 lambda: (overlay_png(ov, sc["tick"], tokens, sc["goal"], subtitle=sc["text"]),
+                                          narration_clip(still[1], ov, wav, clip, seed=i * 2)),
+                                 inputs=[wav], jobs=jobs)
         clips.append(clip)
-        rebuilt["say"] += built
 
         moving = [f for f in frames if sc["tick"] < f[0] <= end]
         if len(moving) >= 2:
             ov2 = work / f"s{i:03d}_act.png"
             clip2 = work / f"s{i:03d}_b.mp4"
             spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
-            built = cached(clip2, ["act", sc["tick"], end, tokens, sc["goal"], [str(f[1]) for f in moving], i, spans],
-                           lambda: (overlay_png(ov2, sc["tick"], tokens, sc["goal"]),
-                                    action_clip(moving, ov2, clip2, work, seed=i * 2 + 1, idle=spans)))
+            rebuilt["act"] += cached(
+                clip2, ["act", sc["tick"], end, tokens, sc["goal"], [str(f[1]) for f in moving], i, spans],
+                lambda: (overlay_png(ov2, sc["tick"], tokens, sc["goal"]),
+                         action_clip(moving, ov2, clip2, work, seed=i * 2 + 1, idle=spans)),
+                jobs=jobs)
             clips.append(clip2)
-            rebuilt["act"] += built
         print(f"scene {i}: tick {sc['tick']}-{end}, {len(moving)} frames: {sc['text']}", flush=True)
+
+    for i, sc in enumerate(scenes):
+        scene(i, sc)
+    print(f"building {len(jobs)} clips with {args.jobs} jobs", flush=True)
+    with ThreadPoolExecutor(args.jobs) as pool:
+        for f in [pool.submit(j) for j in jobs]:
+            f.result()
 
     lst = work / "clips.txt"
     lst.write_text("".join(f"file '{c}'\n" for c in clips))
