@@ -218,16 +218,22 @@ def frame_durations(frames, idle):
     """
     durs, labels = [], {}
     t = 0.0
+    # 早送りの区間はカメラが撮れていない間もあるので、tick ではなくコマ数で等分する。
+    count = {(a, b): sum(a <= f[0] < b for f in frames) for a, b, _, label in idle if label}
     for (tick, _), nxt in zip(frames, frames[1:] + [None]):
         end = nxt[0] if nxt else tick + 12
         dt = (end - tick) / 60 / SPEED
         for a, b, secs, label in idle:
-            if a <= tick and end <= b:
+            if label and a <= tick < b:
+                dt = min(dt, secs / count[(a, b)])
+            elif a <= tick and end <= b:
                 dt *= min(1.0, secs / ((b - a) / 60 / SPEED))
-                if label:
-                    s, _, _ = labels.get((a, b), (t, 0, label))
-                    labels[(a, b)] = (s, t + dt, label)
-                break
+            else:
+                continue
+            if label:
+                s, _, _ = labels.get((a, b), (t, 0, label))
+                labels[(a, b)] = (s, t + dt, label)
+            break
         durs.append(dt)
         t += dt
     return durs, list(labels.values())
