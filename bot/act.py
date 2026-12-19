@@ -22,6 +22,7 @@ LOGS = Path(__file__).resolve().parent.parent / "logs"
 EPISODE = (LOGS / "current-episode").read_text().strip() if (LOGS / "current-episode").exists() else ""
 TIMELINE = LOGS / EPISODE / "timeline.jsonl" if EPISODE else LOGS / "timeline.jsonl"
 FRAME_DIR = f"frames/{EPISODE}" if EPISODE else "frames"
+SHOT_ROOT = Path(__file__).resolve().parent.parent / "camera" / "write" / "script-output"
 
 
 def record(event, **fields):
@@ -153,6 +154,9 @@ class Camera:
         if not force and self.last_tick is not None and tick - self.last_tick < SHOT_EVERY_TICKS:
             return
         self.last_tick = tick
+        # 止まっている間は次の do も同じ tick で撮る。同じ名前に上書きすると、短い画像の後ろに前の画像の残りが付いて壊れる。
+        if (SHOT_ROOT / FRAME_DIR / f"{tick:08d}.png").exists():
+            return
         pos = st["position"]
         r.lua(
             # 夜は「夜と分かる程度」に暗さを抑える（daytime: 0=正午, 0.5=真夜中）
