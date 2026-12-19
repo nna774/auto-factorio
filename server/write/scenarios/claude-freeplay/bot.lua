@@ -92,12 +92,18 @@ local function stop_char(c)
   c.mining_state = { mining = false }
 end
 
+-- 半径の中に候補が複数あれば、指定の位置に一番近いものを選ぶ（落ちている物を並べて拾う時に取り違えないため）
 local function find_target_entity(c, task)
   local s = c.surface
   local p = pos_of(task.position)
+  local best, bd
   for _, e in pairs(s.find_entities_filtered { position = p, radius = 0.8, name = task.name }) do
-    if e.type ~= "character" then return e end
+    if e.type ~= "character" and (not task.item or e.type ~= "item-entity" or e.stack.name == task.item) then
+      local d = dist(e.position, p)
+      if not bd or d < bd then best, bd = e, d end
+    end
   end
+  return best
 end
 
 local handlers = {}
@@ -273,6 +279,11 @@ handlers.place = function(c, task)
   local e = s.create_entity { name = task.name, position = p, direction = dir, force = c.force,
     raise_built = true, type = task.underground }
   if not e then return finish(task, false, "create failed") end
+  -- filter: フィルター付きインサーター・分配器の 1 枠目（例 "coal"）
+  if task.filter then
+    if e.type == "inserter" then e.use_filters = true end
+    e.set_filter(1, task.filter)
+  end
   c.remove_item { name = item, count = 1 }
   research_trigger("build-entity", task.name, 1)
   finish(task, true, "placed " .. task.name .. " at " .. serpent.line(e.position))

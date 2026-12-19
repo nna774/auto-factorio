@@ -45,6 +45,8 @@ for _, e in pairs(s.find_entities_filtered{force = "player"}) do
       d.output = contents(e.get_output_inventory())
       local src = defines.inventory.crafter_input or defines.inventory.furnace_source
       if src then d.source = contents(e.get_inventory(src)) end
+      local rcp = e.get_recipe() or e.previous_recipe
+      if rcp then d.recipe = rcp.name or (rcp.object_name and rcp.name) end
     elseif e.type == "assembling-machine" then
       d.recipe = e.get_recipe() and e.get_recipe().name or nil
       d.output = contents(e.get_output_inventory())
@@ -68,6 +70,25 @@ for _, e in pairs(s.find_entities_filtered{force = "player"}) do
   end
 end
 out.poles = s.count_entities_filtered{force = "player", type = "electric-pole"}
+
+out.enemies = {}
+local groups = {}
+for _, u in pairs(s.find_entities_filtered{force = "enemy", type = "unit", position = c.position, radius = 200}) do
+  if f.is_chunk_charted(s, {math.floor(u.position.x / 32), math.floor(u.position.y / 32)}) then
+  local key = math.floor(u.position.x / 32) .. ":" .. math.floor(u.position.y / 32)
+  local g = groups[key]
+  if not g then g = {n = 0, sx = 0, sy = 0, names = {}} groups[key] = g end
+  g.n = g.n + 1 g.sx = g.sx + u.position.x g.sy = g.sy + u.position.y
+  g.names[u.name] = (g.names[u.name] or 0) + 1
+  end
+end
+for _, g in pairs(groups) do out.enemies[#out.enemies + 1] = {count = g.n, position = pos({x = g.sx / g.n, y = g.sy / g.n}), names = g.names} end
+out.nests = {}
+for _, e in pairs(s.find_entities_filtered{force = "enemy", type = {"unit-spawner", "turret"}, position = c.position, radius = 200}) do
+  if f.is_chunk_charted(s, {math.floor(e.position.x / 32), math.floor(e.position.y / 32)}) then
+    out.nests[#out.nests + 1] = {name = e.name, position = pos(e.position)}
+  end
+end
 
 local cells = {}
 for _, r in pairs(s.find_entities_filtered{type = "resource", position = c.position, radius = 200}) do

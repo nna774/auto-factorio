@@ -7,6 +7,7 @@ LUA = Path(__file__).with_name("map.lua")
 # 16 方向の direction を読める名前にする（2.x は north=0, east=4, south=8, west=12）。
 DIRS = {0: "北", 4: "東", 8: "南", 12: "西"}
 # 異常として一覧に出す状態。working や、組立機の材料待ちのような平常の状態は出さない。
+ENEMY_NEAR = 30  # 建物からこのマス数（縦横の和）以内の群れを困りごとに出す
 LOW_FUEL = 3  # 燃料の残りがこれ未満なら困りごとに出す
 TROUBLE = {"no_fuel", "no_power", "low_power", "full_output", "waiting_for_space_in_destination",
            "no_minable_resources", "no_input_fluid", "no_ingredients", "disabled", "marked_for_deconstruction"}
@@ -126,6 +127,28 @@ def render(m):
         kinds = Counter(e["name"] for e in low)
         lines.append(f"- 燃料が残り {LOW_FUEL} 個未満: " + "、".join(f"{n} {c} 台" for n, c in kinds.most_common())
                      + "（" + "、".join(at(e["position"]) for e in low[:8]) + ("ほか" if len(low) > 8 else "") + "）")
+
+    # 巣のまわりでたむろする群れは平常。建物の近くまで来た群れだけを困りごとに出す。
+    near = []
+    for g in m.get("enemies") or []:
+        d = min((abs(g["position"][0] - e["position"][0]) + abs(g["position"][1] - e["position"][1]) for e in ents), default=9999)
+        if d <= ENEMY_NEAR:
+            near.append((g, d))
+    for g, d in near:
+        lines.append(f"- 敵の群れ {at(g['position'])}: {g['count']} 匹、建物から約 {d:.0f} マス（近づかず、タレットを用意する）")
+    steel = [e for e in by_type["furnace"] if e.get("recipe") == "steel-plate"]
+    if steel:
+        lines.append("- 鋼を焼いているかまど: " + "、".join(at(e["position"]) for e in steel)
+                     + "（鋼の作業場でないなら、燃料のインサーターが鉄板を入れている）")
+
+    lines += ["", "## 敵（マップに表示済みの範囲、キャラクターから 200 マス以内）", ""]
+    groups = sorted(m.get("enemies") or [], key=lambda g: -g["count"])
+    lines += [f"- 群れ {at(g['position'])}: {g['count']} 匹（{items(g['names'])}）" for g in groups] or ["- 動いている敵はいない"]
+    nests = defaultdict(Counter)
+    for n in m.get("nests") or []:
+        nests[(round(n["position"][0] / 32), round(n["position"][1] / 32))][n["name"]] += 1
+    for k, c in sorted(nests.items()):
+        lines.append(f"- 巣 ({k[0] * 32}, {k[1] * 32}) あたり: {items(dict(c))}")
 
     lines += ["", "## 採掘機", ""]
     drills = sorted(by_type["mining-drill"], key=lambda e: (e.get("mining") or "", e["position"][0], e["position"][1]))
