@@ -14,6 +14,7 @@ def main():
     bg, out, title = sys.argv[1], sys.argv[2], sys.argv[3]
     sub = sys.argv[4] if len(sys.argv) > 4 else ""
     work = Path(out).with_suffix(".text.png")
+    work.parent.mkdir(parents=True, exist_ok=True)  # 出力先が無いと textpng が落ちる
     items = [{"text": title, "x": 40, "y": 420, "size": 70, "color": [1, 0.92, 0.3, 1], "bg": [0.08, 0.04, 0.12, 0.82],
               "maxWidth": 760}]
     if sub:

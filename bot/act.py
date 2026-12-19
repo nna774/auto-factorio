@@ -9,7 +9,7 @@
   act.py peek <x> <y>           その位置の設備の中身を見るだけ（取り出さない）
   act.py save <name>            サーバーで <name>.zip にセーブする
   act.py cut <from> <to>        その tick の区間を動画では 1 秒に縮める
-  act.py research <name>        研究を始める（例 gun-turret）
+  act.py research [name ...]    研究を予約の列に積み、列を表示する（名前なしなら表示だけ）
 """
 import json
 import sys
@@ -22,6 +22,7 @@ LOGS = Path(__file__).resolve().parent.parent / "logs"
 EPISODE = (LOGS / "current-episode").read_text().strip() if (LOGS / "current-episode").exists() else ""
 TIMELINE = LOGS / EPISODE / "timeline.jsonl" if EPISODE else LOGS / "timeline.jsonl"
 FRAME_DIR = f"frames/{EPISODE}" if EPISODE else "frames"
+SHOT_ROOT = Path(__file__).resolve().parent.parent / "camera" / "write" / "script-output"
 
 
 def record(event, **fields):
@@ -56,21 +57,72 @@ def current_goal():
     return goal
 
 
+# 1 行にまとめて送るので、この中に -- のコメントを書かない（以降が全部コメントになる）。
+# 古い並びの HUD は research の要素が無いので作り直す。空きの銃・弾の枠も空の枠として見せる。
 HUD_LUA = """
 local p = game.players[1]
 if not (p and p.connected) then return end
 local data = helpers.json_to_table(%s)
 local root = p.gui.screen.claude_hud
+if root and not (root.research and root.equip.guns) then root.destroy() root = nil end
 if not root then
   root = p.gui.screen.add{type="frame", name="claude_hud", direction="vertical", caption="つむぎ"}
   root.location = {10, 80}
   root.add{type="label", name="goal"}
   root.add{type="label", name="doing"}
+  local r = root.add{type="flow", name="research", direction="vertical"}
+  r.add{type="label", name="now"}
+  r.add{type="progressbar", name="bar"}.style.horizontally_stretchable = true
+  r.add{type="label", name="next"}
+  local eq = root.add{type="table", name="equip", column_count=2}
+  eq.style.column_alignments[1] = "middle-left"
+  for _, k in ipairs{"guns", "ammo", "armor"} do
+    eq.add{type="label", caption=({guns="武器", ammo="弾", armor="防具"})[k]}
+    eq.add{type="table", name=k, column_count=3}
+  end
+  root.add{type="label", caption="持ち物"}
   root.add{type="table", name="inv", column_count=10}
 end
 root.caption = "つむぎ"
 root.goal.caption = "目標: " .. data.goal
 root.doing.caption = "今: " .. data.doing
+
+local f = p.force
+local r = root.research
+local cur = f.current_research
+if cur then
+  r.now.caption = {"", "研究: ", cur.localised_name, string.format("（%%d%%%%）", math.floor(f.research_progress * 100))}
+  r.bar.value = f.research_progress
+  r.bar.visible = true
+else
+  r.now.caption = "研究: なし（研究所が止まっている）"
+  r.bar.visible = false
+end
+local nxt = {""}
+for i, t in ipairs(f.research_queue) do
+  if i > 1 and i <= 4 then
+    nxt[#nxt + 1] = (#nxt > 1) and "、" or "次: "
+    nxt[#nxt + 1] = t.localised_name
+  end
+end
+r.next.caption = nxt
+r.next.visible = #nxt > 1
+
+local c = remote.call("claude", "character")
+for _, k in ipairs{"guns", "ammo", "armor"} do
+  local slots = root.equip[k]
+  slots.clear()
+  local inv = c and c.get_inventory(defines.inventory["character_" .. k])
+  for i = 1, inv and #inv or 0 do
+    local st = inv[i]
+    if st.valid_for_read then
+      slots.add{type="sprite-button", sprite="item/" .. st.name, number=(k == "ammo") and st.count or nil, tooltip=st.name}
+    else
+      slots.add{type="sprite-button", style="slot_button"}
+    end
+  end
+end
+
 root.inv.clear()
 for _, it in pairs(data.inv) do
   root.inv.add{type="sprite-button", sprite="item/" .. it.name, number=it.count, tooltip=it.name}
@@ -102,6 +154,9 @@ class Camera:
         if not force and self.last_tick is not None and tick - self.last_tick < SHOT_EVERY_TICKS:
             return
         self.last_tick = tick
+        # 止まっている間は次の do も同じ tick で撮る。同じ名前に上書きすると、短い画像の後ろに前の画像の残りが付いて壊れる。
+        if (SHOT_ROOT / FRAME_DIR / f"{tick:08d}.png").exists():
+            return
         pos = st["position"]
         r.lua(
             # 夜は「夜と分かる程度」に暗さを抑える（daytime: 0=正午, 0.5=真夜中）
@@ -158,6 +213,10 @@ def show(st):
     inv = ", ".join(f'{i["name"]}:{i["count"]}' for i in st.get("inventory", []))
     print(f'tick={st["tick"]} pos=({st["position"]["x"]:.1f},{st["position"]["y"]:.1f}) queue={st["queue"]} crafting={st["crafting"]}')
     print("inv:", inv)
+    research = r.lua('local f=game.forces.player local c=f.current_research '
+                     'rcon.print(c and string.format("research: %s %d%% (+%d queued)", c.name, '
+                     'math.floor(f.research_progress*100), #f.research_queue-1) or "research: NONE (labs idle)")')
+    print(research.strip())
     for f in st.get("finished", []):
         print(("  ok   " if f["ok"] else "  FAIL ") + f["type"] + ": " + str(f.get("msg", "")))
     if st.get("timeout"):
@@ -211,8 +270,13 @@ if __name__ == "__main__":
         # 目標の頭に戻れるよう、目標ごとに上書きでセーブしておく（死に方がどうにもならない時の保険）
         r.cmd(f"/server-save {EPISODE or 'trial'}-goal")
     elif cmd == "research":
-        print(r.lua(f'local f=game.forces.player local ok=f.add_research({lua_str(sys.argv[2])}) '
-                    'rcon.print(ok and ("研究を始めた: "..f.current_research.name) or "始められない（研究済み・前提が足りない・名前違い）")'))
+        # 研究所は一度に 1 つしか研究しないが、予約の列に積んでおけば終わり次第次へ進む
+        for name in sys.argv[2:]:
+            print(r.lua(f'local ok=game.forces.player.add_research({lua_str(name)}) '
+                        f'rcon.print(ok and "予約した: {name}" or "積めない: {name}（研究済み・前提が足りない・名前違い・列が一杯）")'))
+        print(r.lua('local f=game.forces.player local t={} for i,x in ipairs(f.research_queue) do '
+                    't[#t+1]=i..". "..x.name..(i==1 and string.format(" (%d%%)", math.floor(f.research_progress*100)) or "") end '
+                    'rcon.print(#t>0 and "研究の列: "..table.concat(t," / ") or "研究の列は空（研究所が止まっている）")'))
     elif cmd == "map":
         import factory_map
         text = factory_map.render(factory_map.fetch(r))
