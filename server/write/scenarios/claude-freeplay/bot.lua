@@ -243,9 +243,23 @@ end
 handlers.craft = function(c, task)
   if not task.started then
     task.started = true
+    -- first: 列の先頭に割り込む。前の列を取り消して材料を戻し、これを積んでから積み直す
+    local before = {}
+    if task.first then
+      for i = c.crafting_queue_size, 1, -1 do
+        local it = c.crafting_queue[i]
+        if not it.prerequisite then table.insert(before, 1, { recipe = it.recipe, count = it.count }) end
+        c.cancel_crafting { index = it.index, count = it.count }
+      end
+    end
     local n = c.begin_crafting { recipe = task.recipe, count = task.count or 1, silent = true }
+    for _, it in ipairs(before) do c.begin_crafting { recipe = it.recipe, count = it.count, silent = true } end
     if n == 0 then return finish(task, false, "cannot craft " .. task.recipe) end
     task.queued = n
+    task.goal = {}
+    for _, prod in pairs(prototypes.recipe[task.recipe].products) do
+      if prod.type == "item" then task.goal[prod.name] = c.get_item_count(prod.name) + (prod.amount or 1) * n end
+    end
     if task.wait == false then
       -- 完成を待たない場合は、予約した時点で条件に数える
       for _, prod in pairs(prototypes.recipe[task.recipe].products) do
@@ -255,7 +269,12 @@ handlers.craft = function(c, task)
     end
     return
   end
-  if c.crafting_queue_size == 0 then
+  -- 後ろに別のクラフトが並んでいても、これの品物がそろったら終わる
+  local got = true
+  for name, want in pairs(task.goal or {}) do
+    if c.get_item_count(name) < want then got = false end
+  end
+  if c.crafting_queue_size == 0 or (task.first and got) then
     for _, prod in pairs(prototypes.recipe[task.recipe].products) do
       if prod.type == "item" then research_trigger("craft-item", prod.name, (prod.amount or 1) * task.queued) end
     end
@@ -276,8 +295,15 @@ end
 -- repair_all: {type="repair_all", radius=20} 近くの傷んだ建物を、近い順に歩いて回って直す
 handlers.repair_all = function(c, task)
   if c.get_item_count("repair-pack") == 0 then return finish(task, false, "no repair-pack") end
-  local left = damaged_near(c, task.radius or 20)
-  if #left == 0 then return finish(task, true, "nothing to repair") end
+  local left, skipped = {}, 0
+  for _, e in pairs(damaged_near(c, task.radius or 20)) do
+    if c.surface.count_entities_filtered { force = "enemy", type = { "unit", "turret", "unit-spawner" }, position = e.position, radius = 30, limit = 1 } > 0 then
+      skipped = skipped + 1
+    else
+      left[#left + 1] = e
+    end
+  end
+  if #left == 0 then return finish(task, true, "nothing to repair" .. (skipped > 0 and (" (" .. skipped .. " near enemies skipped)") or "")) end
   local here, steps = c.position, {}
   while #left > 0 do
     local bi, bd
@@ -292,7 +318,7 @@ handlers.repair_all = function(c, task)
     here = p
   end
   for i = #steps, 1, -1 do table.insert(storage.queue, 2, steps[i]) end
-  finish(task, true, "repairing " .. (#steps / 2) .. " buildings")
+  finish(task, true, "repairing " .. (#steps / 2) .. " buildings" .. (skipped > 0 and (", " .. skipped .. " near enemies skipped") or ""))
 end
 
 -- cancel_craft: {type="cancel_craft", recipe?=...} 手作業クラフトの列を取り消し、材料を持ち物に戻す
@@ -465,6 +491,8 @@ local ATTACK_QUIET = 600
 local function on_damaged(event)
   local e = event.entity
   if not (e.valid and e.force.name == "player" and event.force and event.force.name == "enemy") then return end
+  -- 地面に残った酸の火は、虫がいなくても建物を焼く。襲撃ではないので数えない
+  if not (event.cause and event.cause.valid) or event.cause.type == "fire" then return end
   if e.type == "character" then return end
   local a = storage.attack
   if not a or game.tick - a.last > ATTACK_QUIET then
