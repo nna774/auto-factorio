@@ -242,6 +242,8 @@ def show(st):
                      'rcon.print(c and string.format("research: %s %d%% (+%d queued)", c.name, '
                      'math.floor(f.research_progress*100), #f.research_queue-1) or "research: NONE (labs idle)")')
     print(research.strip())
+    if st.get("damaged"):
+        print(f'傷んだ建物が近くに {st["damaged"]} 個ある（repair_all で直せる）')
     if st.get("under_attack"):
         a = st["under_attack"]["position"]
         print(f'ALERT: 建物が攻撃されている ({a["x"]:.1f}, {a["y"]:.1f})')

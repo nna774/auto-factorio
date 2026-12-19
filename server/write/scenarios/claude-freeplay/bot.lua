@@ -263,6 +263,38 @@ handlers.craft = function(c, task)
   end
 end
 
+local function damaged_near(c, radius)
+  local out = {}
+  for _, e in pairs(c.surface.find_entities_filtered { force = c.force, position = c.position, radius = radius }) do
+    if e.type ~= "character" and e.max_health and e.max_health > 0 and e.health and e.health < e.max_health then
+      out[#out + 1] = e
+    end
+  end
+  return out
+end
+
+-- repair_all: {type="repair_all", radius=20} 近くの傷んだ建物を、近い順に歩いて回って直す
+handlers.repair_all = function(c, task)
+  if c.get_item_count("repair-pack") == 0 then return finish(task, false, "no repair-pack") end
+  local left = damaged_near(c, task.radius or 20)
+  if #left == 0 then return finish(task, true, "nothing to repair") end
+  local here, steps = c.position, {}
+  while #left > 0 do
+    local bi, bd
+    for i, e in ipairs(left) do
+      local d = dist(e.position, here)
+      if not bd or d < bd then bi, bd = i, d end
+    end
+    local e = table.remove(left, bi)
+    local p = { x = e.position.x, y = e.position.y }
+    steps[#steps + 1] = { type = "walk", position = p, radius = 5 }
+    steps[#steps + 1] = { type = "repair", position = p, name = e.name }
+    here = p
+  end
+  for i = #steps, 1, -1 do table.insert(storage.queue, 2, steps[i]) end
+  finish(task, true, "repairing " .. (#steps / 2) .. " buildings")
+end
+
 -- cancel_craft: {type="cancel_craft", recipe?=...} 手作業クラフトの列を取り消し、材料を持ち物に戻す
 handlers.cancel_craft = function(c, task)
   local n = 0
@@ -573,6 +605,7 @@ local function status()
     deaths = storage.deaths or 0,
     last_death = storage.death,
     current = storage.queue[1] and storage.queue[1].type or nil,
+    damaged = #damaged_near(c, 30),
     under_attack = storage.attack and game.tick - storage.attack.last <= ATTACK_QUIET
       and { position = storage.attack.position, since = storage.attack.first } or nil,
     finished = done,
