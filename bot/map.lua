@@ -141,6 +141,23 @@ for _, e in pairs(s.find_entities_filtered{force = "enemy", type = {"unit-spawne
   end
 end
 
+out.base_nests = {}
+for _, e in pairs(s.find_entities_filtered{force = "enemy", type = "unit-spawner"}) do
+  local p = e.position
+  if f.is_chunk_charted(s, {math.floor(p.x / 32), math.floor(p.y / 32)}) then
+    local pol = s.get_pollution(p)
+    local near = s.find_entities_filtered{force = "player", position = p, radius = 150, type = {"mining-drill", "furnace", "assembling-machine", "lab", "ammo-turret", "radar", "boiler", "generator", "offshore-pump", "container", "solar-panel"}}
+    local d = nil
+    for _, b in pairs(near) do
+      local dd = math.sqrt((b.position.x - p.x) ^ 2 + (b.position.y - p.y) ^ 2)
+      if not d or dd < d then d = dd end
+    end
+    if pol > 0 or d then
+      out.base_nests[#out.base_nests + 1] = {name = e.name, position = pos(p), pollution = math.floor(pol), dist = d and math.floor(d) or nil}
+    end
+  end
+end
+
 local cells = {}
 for _, r in pairs(s.find_entities_filtered{type = "resource", position = c.position, radius = 200}) do
   if f.is_chunk_charted(s, {math.floor(r.position.x / 32), math.floor(r.position.y / 32)}) then
