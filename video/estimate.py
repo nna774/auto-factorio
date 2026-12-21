@@ -77,15 +77,18 @@ def main():
             how = "文字列から（VOICEVOX に届かない）"
     talk = sum(voice) + TAIL * len(says)
 
+    # make_video の既定（live）では、話している間もその後の操作を流すので、場面の長さは重ならない分だけ延びる
     action = 0.0
     for i, sc in enumerate(says):
         end = says[i + 1]["tick"] if i + 1 < len(says) else (frames[-1][0] if frames else sc["tick"])
         moving = [f for f in frames if sc["tick"] < f[0] <= end]
         if len(moving) >= 2:
             spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
-            action += sum(mv.frame_durations(moving, spans)[0])
+            act = sum(mv.frame_durations(moving, spans)[0])
+            narr = voice[i] + TAIL
+            action += act if sc.get("frame") else max(0.0, act - narr)
 
-    print(f"{ep}: 今の見込み {mmss(talk + action)}（セリフ {mmss(talk)}＋操作 {mmss(action)}）")
+    print(f"{ep}: 今の見込み {mmss(talk + action)}（セリフ {mmss(talk)}＋セリフに重ならない操作 {mmss(action)}）")
     print(f"  say {len(says)} 個・{sum(len(s['text']) for s in says)} 文字、セリフの長さは{how}見積もった")
 
 

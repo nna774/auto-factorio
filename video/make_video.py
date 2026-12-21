@@ -268,7 +268,7 @@ def action_clip(frames, overlay, out, work, seed, idle=()):
 
 
 def live_clip(frames, ov_say, ov_act, wav, out, work, seed, idle=()):
-    """話している間も、その後の操作のコマを流す（--live）。
+    """話している間も、その後の操作のコマを流す（既定。--still で静止画）。
 
     操作がセリフより短ければ、セリフの長さまで遅くして流す（実時間より遅くはしない）。足りない分は最後のコマで止める。
     """
@@ -407,7 +407,8 @@ def main():
     ap.add_argument("--episode", default="", help="ep01 等。指定すると logs/<ep>/ と frames/<ep>/ を使う")
     ap.add_argument("--out", default=None)
     ap.add_argument("--adopt", action="store_true", help="鍵のない既存の部品を作り直さずに使う")
-    ap.add_argument("--live", action="store_true", help="話している間も静止画でなく、その後の操作のコマを流す")
+    ap.add_argument("--still", dest="live", action="store_false",
+                    help="話している間は静止画にする（第 12 話までの形）。既定は、話している間もその後の操作のコマを流す")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2), help="部品を同時に作る数")
     args = ap.parse_args()
     global FRAMES, TIMELINE, ADOPT

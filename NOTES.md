@@ -79,7 +79,7 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 
 1. プレイ中: `act.py say '<ナレーション>'` で場面を区切る。ゲームが動いている間は `bot.lua` が 8 tick おきにカメラ役クライアントへ `game.take_screenshot`（show_gui つき）を撃ち、`camera/write/script-output/frames/<ep>/<tick>.jpg` に溜める（第 12 話までは `act.py` の待ちループから撃っていて、RCON の往復で 28 tick おきの PNG になっていた）。
 2. `python3 video/make_video.py` で書き出し（`video/out/episode.mp4`）。
-   - 場面ごとに「ナレーション部（場面開始の静止画＋字幕＋VOICEVOX 音声）」→「操作部（スクショを 4 倍速でつなぐ。第 12 話までは 8 倍速）」。
+   - 場面ごとに「ナレーション部（場面開始の静止画＋字幕＋VOICEVOX 音声）」→「操作部（スクショを 4 倍速でつなぐ。第 12 話までは 8 倍速）」。第 13 話からは、話している間もその後の操作のコマを流す（live。`--still` で第 12 話までの静止画の形）。
    - 字幕・右上の表示（プレイ時間・トークン・目標）・クレジットは `bin/textpng`（`video/textpng.swift` を swiftc でビルド）で透明 PNG に描いて ffmpeg で重ねる。Homebrew の ffmpeg に drawtext / subtitles が無いため。
    - トークン数はセッション記録の usage を実時刻で累計。
 - スクショの明るさ: 夜は daytime を 0.32 で頭打ちにして「少し暗い」程度に（ユーザー希望。真っ暗は見づらい）。
