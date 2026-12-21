@@ -279,6 +279,41 @@ def save(r, name, timeout=60):
     sys.exit(f"{timeout} 秒待っても {path.name} のセーブが終わらない")
 
 
+# 研究で強い武器・弾・防具が作れるようになったのに着けていない間、毎回知らせる。
+# 研究が終わった時だけにすると、見落とした時に二度と出ない。欄が空の時も出す（第 18 話はずっと丸腰だった）。
+# 1 行にまとめて送るので、この中に -- のコメントを書かない。
+GEAR_LUA = """
+local c = remote.call("claude", "character")
+if not c then return end
+local f = game.forces.player
+local tiers = {
+  {"guns", "銃", {"pistol", "submachine-gun"}},
+  {"ammo", "弾", {"firearm-magazine", "piercing-rounds-magazine", "uranium-rounds-magazine"}},
+  {"armor", "防具", {"light-armor", "heavy-armor", "modular-armor", "power-armor", "power-armor-mk2"}},
+}
+local main = c.get_main_inventory()
+local out = {}
+for _, t in ipairs(tiers) do
+  local inv = c.get_inventory(defines.inventory["character_" .. t[1]])
+  local cur, best, held = 0, 0, 0
+  for i, name in ipairs(t[3]) do
+    if inv and inv.get_item_count(name) > 0 then cur = i end
+    if main and main.get_item_count(name) > 0 then held = math.max(held, i) end
+    local rc = f.recipes[name]
+    if (rc and rc.enabled) or held == i then best = math.max(best, i) end
+  end
+  if cur == 0 and best == 0 then
+    out[#out + 1] = t[2] .. "の欄が空（作れる物もまだない）"
+  elseif cur < best then
+    local now = cur > 0 and t[3][cur] or "なし"
+    local how = held >= best and "持ち物にあるので着ける" or "作って着ける"
+    out[#out + 1] = t[2] .. ": 今は " .. now .. "、" .. t[3][best] .. " が使える（" .. how .. "）"
+  end
+end
+if #out > 0 then rcon.print("装備: " .. table.concat(out, " / ")) end
+"""
+
+
 def show(st):
     inv = ", ".join(f'{i["name"]}:{i["count"]}' for i in st.get("inventory", []))
     print(f'tick={st["tick"]} pos=({st["position"]["x"]:.1f},{st["position"]["y"]:.1f}) queue={st["queue"]} crafting={st["crafting"]}')
@@ -287,6 +322,9 @@ def show(st):
                      'rcon.print(c and string.format("research: %s %d%% (+%d queued)", c.name, '
                      'math.floor(f.research_progress*100), #f.research_queue-1) or "research: NONE (labs idle)")')
     print(research.strip())
+    gear = r.lua(GEAR_LUA).strip()
+    if gear:
+        print(gear)
     if st.get("damaged"):
         print(f'傷んだ建物が近くに {st["damaged"]} 個ある（repair_all で直せる）')
     if st.get("under_attack"):
