@@ -125,7 +125,7 @@ def render(m):
         def where(v):
             v = sorted(v, key=lambda t: -t[0])
             return "、".join(f"{n} 個 {at(p)}" for n, p in v[:3]) + ("、…" if len(v) > 3 else "")
-        lines.append("- 箱の在庫（手で作る前にここから `take` する）: "
+        lines.append("- 箱の在庫（近ければ手で作るよりここから `take` する）: "
                      + " / ".join(f"{name} 計 {sum(n for n, _ in v)}（{where(v)}）"
                                   for name, v in sorted(stock.items(), key=lambda kv: -sum(n for n, _ in kv[1]))))
 
