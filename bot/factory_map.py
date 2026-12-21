@@ -141,6 +141,14 @@ def render(m):
             near.append((g, d))
     for g, d in near:
         lines.append(f"- 敵の群れ {at(g['position'])}: {g['count']} 匹、建物から約 {d:.0f} マス（近づかず、タレットを用意する）")
+    lost = m.get("lost") or []
+    if lost:
+        def lost_one(l):
+            extra = "、".join(x for x in (l.get("direction"), l.get("recipe") and f"レシピ {l['recipe']}",
+                                          l.get("filter") and f"フィルター {l['filter']}") if x)
+            return f"{l['name']} {at(l['position'])}" + (f"（{extra}）" if extra else "")
+        lines.append(f"- 壊されたまま置き直していない建物 {len(lost)} 個: " + "、".join(lost_one(l) for l in lost[:40])
+                     + ("、…" if len(lost) > 40 else ""))
     steel = [e for e in by_type["furnace"] if e.get("recipe") == "steel-plate"]
     if steel:
         lines.append("- 鋼を焼いているかまど: " + "、".join(at(e["position"]) for e in steel)

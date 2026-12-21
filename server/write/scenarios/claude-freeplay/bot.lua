@@ -621,8 +621,24 @@ local function on_tick()
   end
 end
 
+local DIR_NAME = {}
+for k, v in pairs(defines.direction) do DIR_NAME[v] = k end
+
+-- 壊された建物を覚えておく。普通のプレイでは残骸と「破壊されました」の警告で場所が分かるので、置き直す手がかりに出す
+local function remember_lost(e)
+  if e.force.name ~= "player" or e.type == "character" or e.type == "entity-ghost" then return end
+  local lost = storage.lost or {}
+  local rec = { name = e.name, position = { x = e.position.x, y = e.position.y }, direction = DIR_NAME[e.direction], tick = game.tick }
+  if e.type == "assembling-machine" and e.get_recipe() then rec.recipe = e.get_recipe().name end
+  if e.type == "inserter" and e.use_filters then rec.filter = e.get_filter(1) and e.get_filter(1).name end
+  lost[#lost + 1] = rec
+  if #lost > 300 then table.remove(lost, 1) end
+  storage.lost = lost
+end
+
 local function on_died(event)
   local e = event.entity
+  if e.valid then remember_lost(e) end
   if not (storage.char and e == storage.char) then return end
   local by = event.cause and event.cause.valid and event.cause.name or "unknown"
   storage.death = { tick = game.tick, position = e.position, cause = by }

@@ -95,6 +95,12 @@ for _, u in pairs(s.find_entities_filtered{force = "enemy", type = "unit", posit
   end
 end
 for _, g in pairs(groups) do out.enemies[#out.enemies + 1] = {count = g.n, position = pos({x = g.sx / g.n, y = g.sy / g.n}), names = g.names} end
+out.lost = {}
+for _, l in pairs(storage.lost or {}) do
+  if not s.find_entity(l.name, l.position) and not s.find_entity("entity-ghost", l.position) then
+    out.lost[#out.lost + 1] = {name = l.name, position = pos(l.position), direction = l.direction, recipe = l.recipe, filter = l.filter}
+  end
+end
 out.nests = {}
 for _, e in pairs(s.find_entities_filtered{force = "enemy", type = {"unit-spawner", "turret"}, position = c.position, radius = 200}) do
   if f.is_chunk_charted(s, {math.floor(e.position.x / 32), math.floor(e.position.y / 32)}) then
