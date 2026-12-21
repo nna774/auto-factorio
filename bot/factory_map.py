@@ -160,6 +160,12 @@ def render(m):
         lines.append(f"- タレットの射程（18 マス）が届いていない壁 {len(bare)} 枚。あたり: "
                      + "、".join(f"({x}, {y}) {n} 枚" for (x, y), n in spots.most_common(15))
                      + "（壁の内側 2〜3 マスにタレットを足す）")
+    hand = m.get("hand_turrets") or []
+    if hand:
+        spots = Counter((round(p[0] / 32) * 32, round(p[1] / 32) * 32) for p in hand)
+        lines.append(f"- インサーターで弾が届いていない（手で入れる）タレット {len(hand)} 台。あたり: "
+                     + "、".join(f"({x}, {y}) {n} 台" for (x, y), n in spots.most_common(10))
+                     + "（弾のベルトを引いてインサーターで入れる）")
     lost = m.get("lost") or []
     if lost:
         def lost_one(l):

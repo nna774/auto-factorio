@@ -95,6 +95,15 @@ for _, u in pairs(s.find_entities_filtered{force = "enemy", type = "unit", posit
   end
 end
 for _, g in pairs(groups) do out.enemies[#out.enemies + 1] = {count = g.n, position = pos({x = g.sx / g.n, y = g.sy / g.n}), names = g.names} end
+local fed = {}
+for _, i in pairs(s.find_entities_filtered{force = "player", type = "inserter"}) do
+  local t = i.drop_target
+  if t and t.valid and t.type == "ammo-turret" then fed[t.unit_number] = true end
+end
+out.hand_turrets = {}
+for _, t in pairs(s.find_entities_filtered{force = "player", type = "ammo-turret"}) do
+  if not fed[t.unit_number] then out.hand_turrets[#out.hand_turrets + 1] = pos(t.position) end
+end
 out.bare_walls = {}
 for _, w in pairs(s.find_entities_filtered{force = "player", type = {"wall", "gate"}}) do
   if s.count_entities_filtered{force = "player", type = "ammo-turret", position = w.position, radius = 18, limit = 1} == 0 then
