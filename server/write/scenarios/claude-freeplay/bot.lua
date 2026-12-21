@@ -118,6 +118,18 @@ handlers.walk = function(c, task)
   end
   if not task.path_requested then
     task.path_requested = true
+    -- 道探しは生成されていないチャンクを通れない。時間が止まっていると生成も進まないので、道筋のチャンクを先に作る
+    local sx, sy = c.position.x, c.position.y
+    local steps = math.ceil(dist(c.position, goal) / 32)
+    local missing = false
+    for i = 0, steps do
+      local p = { x = sx + (goal.x - sx) * i / math.max(steps, 1), y = sy + (goal.y - sy) * i / math.max(steps, 1) }
+      if not c.surface.is_chunk_generated { math.floor(p.x / 32), math.floor(p.y / 32) } then
+        c.surface.request_to_generate_chunks(p, 1)
+        missing = true
+      end
+    end
+    if missing then c.surface.force_generate_chunk_requests() end
     task.path_id = c.surface.request_path {
       bounding_box = c.prototype.collision_box,
       collision_mask = c.prototype.collision_mask,
