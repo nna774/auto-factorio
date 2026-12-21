@@ -33,7 +33,7 @@
 ## 公開と次の話
 
 - 公開はユーザーが動画を見てからにする。言われたら `tools/youtube-upload epNN --publish` を実行する。これで公開になり、再生リスト「factorio」にも入る。`logs/uploads/epNN.json` が書き換わるので、commit・push する。
-- 次の話は、ユーザーが言ってから始める。`start_session` で、話ごとのセッション（名前は `factorio-epNN`）を `initiation: user_asked`・`context: fresh`・`use_worktree: false` で作る。effort は既定のまま（第 15 話で medium にしたが、動画 1 分あたりのトークンは減らず、尺が縮んだ）。伝えることは次のとおり。
+- 次の話は、ユーザーが言ってから始める。`start_session` で、話ごとのセッション（名前は `factorio-epNN`）を `initiation: user_asked`・`context: fresh`・`use_worktree: false` で作る。effort はユーザーの指示に従う（第 15 話の medium は動画 1 分あたりのトークンが減らなかった。尺が縮んだのは「トークンを抑える回」という指示の受け取り方のせいかもしれず、effort の影響かは分かっていない。第 17 話も medium）。伝えることは次のとおり。
   - 読む物: `PLAY.md`・`DIRECTION.md`・`LESSONS.md`・`EPISODES.md` の一番下・前の話の `map.md`
   - 話数と、始めるセーブ（`ep(NN-1)-end`）
   - BGM: `NOTES.md` の BGM の記録で、一番前に使った曲
