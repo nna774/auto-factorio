@@ -67,7 +67,9 @@
   - 傷んだ設備は `{"type":"repair","position":...,"name":...}` で、手持ちの修理パックを使って直す（満タンまで、またはパックが尽きるまで）。
   - 結果に「傷んだ建物が近くに N 個ある」と出たら（キャラから 30 マス以内）、手が空いた時に `{"type":"repair_all","radius":20}` で直す。近い順に歩いて回り、1 つずつ直す（30 マス以内に敵がいる建物は飛ばす）。修理パックは手作業で作れる（歯車と電子回路）ので、いくつか持ち歩く。襲撃の後は特に見る。
   - 近くで置く物を作る時は、`craft` を既定（`wait` あり）で積む。`"wait": false` で積んですぐ `place` すると、できる前に着いて `no ... in inventory` で止まる。
-  - 弾倉の山などを積んだ後で置く物が要ったら、`craft` に `"first": true` を付ける。列の先頭に割り込み、それができた時点で返る（後ろの山はそのまま続く）。
+  - 手作業クラフトの列は前から順に作る。長い列の後ろに積んだ物は、前が全部終わるまでできない（第 11 話で 6400 tick 棒立ちした）。弾倉の山などを積んだ後で置く物が要ったら、`craft` に `"first": true` を付ける。列の先頭に割り込み、それができた時点で返る（後ろの山はそのまま続く）。
+  - クラフトを待つ間は突っ立たない。`"wait": false` で積み、木を切る・板を集める・壁を取りに行く・修理するなどで埋め、置く前に `status` の持ち物で確かめる。
+  - 壁と掘削機の列の間のような狭い所にタレットや箱を置くと、自分が出られなくなる（`walk` が `no path`）。狭い所には外から置く（10 マス以内なら壁越しに置ける）。閉じ込められたら壁を 1 枚外して出て、外からはめ直す。
   - `take` は歩かない。届かない所（10 マスより遠く）から取る時は `walk` を挟む。
 - 自由に Lua を使う時は `python3 bot/act.py lua '<code>'`。`--` コメントは書けない（改行がスペースになる）。
 - 置く前に `can_place_entity`（`build_check_type=manual`）で確かめると失敗が減る。採掘機の置き場所は `act.py spot` で探せる。鉱床のどこが空いているか、ある範囲に何が建っているかは `act.py grid X1,Y1 X2,Y2` で文字の絵にして見る（Lua で毎回グリッドを書かない）。鉱床の場所と範囲・空きのマス数は `act.py map` の「見つけている資源」にある。
@@ -94,7 +96,7 @@
 - セリフを直す時は `python3 video/lines.py epNN list [検索語]` で探し、`replace` / `set` / `insert` / `delete` で直す。書き出しは変わった場面だけ作り直すので速い。
 1. 読みチェック: `python3 video/yomi.py check --episode epNN`。誤読は `logs/yomi.json` に足す（`voicevox-yomi` スキル参照）。
 2. 書き出し: `python3 video/make_video.py --episode epNN` を**裏で**実行（部品は CPU の半分の数ずつ並列に作る。`--jobs N` で変えられる。ゲームを動かしながらなら 2〜4 が目安）。出力は `video/out/epNN/episode.mp4`。8 分 30 秒を切っていたら、サーバーを止めずにプレイに戻る（上の「1 話の長さと締め」）。
-3. サムネイル: 見栄えのする場所で `game.take_screenshot{..., daytime=0, show_gui=false, show_entity_info=true, path="thumb/epNN.png"}` を撮り、
+3. サムネイル: 見栄えのする場所で `python3 bot/act.py thumb X,Y epNN [zoom]` を撮り（GUI なし・昼。`camera/write/script-output/thumb/epNN.png` に出る）、
    `python3 video/thumbnail.py camera/write/script-output/thumb/epNN.png video/out/epNN/thumbnail.png '<題>' 'AIがFactorioを実況プレイ #N'`。主役の設備が文字の帯に隠れないか目で確かめる。
 4. BGM: 曲名・作曲者・ファイルは `video/bgm-tracks.json` にある（調べに行かなくてよい）。`assets/bgm/` の曲から、`NOTES.md` の「BGM の使用履歴」にない曲を選び（全部使ったら、一番前に使った曲から順に使い回す）、`python3 video/bgm.py video/out/epNN/episode.mp4 assets/bgm/<id>.mp3 video/out/epNN/final.mp4` で重ねる。公開用はこの `final.mp4`。使った曲を履歴に足す。
 5. 概要欄: `video/out/epNN/description.md` にタイトル・今回やったこと・次回予告・クレジット（BGM の曲名と作曲者も。第 1 話の形式に揃える）。
