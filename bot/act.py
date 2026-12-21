@@ -10,6 +10,7 @@
   act.py map [--section 名前]... [--full] [out.md]
                                 工場の地図。既定は研究・困りごと・敵だけ表示（out.md には全部書く）
   act.py grid X1,Y1 X2,Y2       その範囲の資源・建物・ベルトを文字の絵で表示（置き場所を探す時に）
+  act.py rate [item ...]        その品の 1 分あたりの生産・消費（直近 10 分）。省くと板・中間品・研究パックなど
   act.py peek <x> <y>           その位置の設備の中身を見るだけ（取り出さない）
   act.py thumb X,Y epNN [zoom] サムネイル用に GUI なし・昼のスクショを thumb/epNN.png に撮る
   act.py save <name>            サーバーで <name>.zip にセーブし、書き終えるまで待つ
@@ -394,6 +395,19 @@ if __name__ == "__main__":
             print("\n## ".join(keep).rstrip())
             names = [p.split("\n", 1)[0].split("（")[0] for p in parts[1:]]
             print(f"\n（ほかの節: {'・'.join(names)}。--section 名前 で見る。--full で全部）")
+    elif cmd == "rate":
+        # 生産の統計（input が作った数、output が使った数）。2.x の時間幅は five_seconds/one_minute/ten_minutes/...
+        names = sys.argv[2:] or ["iron-plate", "copper-plate", "steel-plate", "electronic-circuit", "iron-gear-wheel",
+                                 "automation-science-pack", "logistic-science-pack", "firearm-magazine", "stone-wall"]
+        out = (r.lua('local st=game.forces.player.get_item_production_statistics(game.surfaces[1]) '
+                    'local p=defines.flow_precision_index.ten_minutes local o={} '
+                    f'for _,n in pairs(helpers.json_to_table({lua_str(json.dumps(names))})) do '
+                    'o[#o+1]=string.format("%s: 作る %.0f / 使う %.0f", n, '
+                    'st.get_flow_count{name=n,category="input",precision_index=p}, '
+                    'st.get_flow_count{name=n,category="output",precision_index=p}) end '
+                    'rcon.print(table.concat(o,"|"))'))
+        print("直近 10 分の 1 分あたり")
+        print(out.strip().replace("|", "\n"))
     elif cmd == "peek":
         x, y = float(sys.argv[2]), float(sys.argv[3])
         print(r.lua(
