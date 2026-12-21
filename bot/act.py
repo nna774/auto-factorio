@@ -56,6 +56,28 @@ def status(r):
     return st
 
 
+GOAL_NUDGE = 12
+
+
+def says_since_goal():
+    """最後の goal から後の say の数。話の頭で 1 回打ったきりになりやすい（第 16〜18 話）。"""
+    n = 0
+    if TIMELINE.exists():
+        for line in TIMELINE.read_text().splitlines():
+            ev = json.loads(line).get("event")
+            if ev == "goal":
+                n = 0
+            elif ev == "say":
+                n += 1
+    return n
+
+
+def nudge_goal():
+    n = says_since_goal()
+    if n >= GOAL_NUDGE:
+        print(f"目標を {n} 場面替えていない。今やっていることが画面の目標と違うなら、act.py goal '<今の目標>' で替える")
+
+
 def current_goal():
     goal = ""
     if TIMELINE.exists():
@@ -67,13 +89,13 @@ def current_goal():
 
 
 # 1 行にまとめて送るので、この中に -- のコメントを書かない（以降が全部コメントになる）。
-# 古い並びの HUD は research の要素が無いので作り直す。空きの銃・弾の枠も空の枠として見せる。
+# 古い並びの HUD は research・craft の要素が無いので作り直す。空きの銃・弾の枠も空の枠として見せる。
 HUD_LUA = """
 local p = game.players[1]
 if not (p and p.connected) then return end
 local data = helpers.json_to_table(%s)
 local root = p.gui.screen.claude_hud
-if root and not (root.research and root.equip.guns) then root.destroy() root = nil end
+if root and not (root.research and root.equip.guns and root.craft) then root.destroy() root = nil end
 if not root then
   root = p.gui.screen.add{type="frame", name="claude_hud", direction="vertical", caption="つむぎ"}
   root.location = {10, 80}
@@ -89,6 +111,10 @@ if not root then
     eq.add{type="label", caption=({guns="武器", ammo="弾", armor="防具"})[k]}
     eq.add{type="table", name=k, column_count=3}
   end
+  local cr = root.add{type="flow", name="craft", direction="vertical"}
+  cr.add{type="label", caption="クラフト中"}
+  cr.add{type="progressbar", name="bar"}.style.horizontally_stretchable = true
+  cr.add{type="table", name="queue", column_count=10}
   root.add{type="label", caption="持ち物"}
   root.add{type="table", name="inv", column_count=10}
 end
@@ -131,6 +157,19 @@ for _, k in ipairs{"guns", "ammo", "armor"} do
     end
   end
 end
+
+local cr = root.craft
+cr.queue.clear()
+local q = c and c.crafting_queue_size > 0 and c.crafting_queue or {}
+local shown = 0
+for _, it in ipairs(q) do
+  if shown < 10 then
+    shown = shown + 1
+    cr.queue.add{type="sprite-button", sprite="recipe/" .. it.recipe, number=it.count, tooltip=it.recipe}
+  end
+end
+cr.visible = #q > 0
+if #q > 0 then cr.bar.value = c.crafting_queue_progress end
 
 root.inv.clear()
 for _, it in pairs(data.inv) do
@@ -272,15 +311,28 @@ if __name__ == "__main__":
         show(st)
     elif cmd == "do":
         args = sys.argv[2:]
+        drop = "--drop" in args
+        args = [a for a in args if a != "--drop"]
+        say_text = None
         if args[0] == "--say":
+            say_text, tasks = args[1], json.loads(args[2])
+        else:
+            tasks = json.loads(args[0])
+        # 新しい作業を積むと、割り込みで棚上げした作業は捨てられる。結果の FAIL interrupted を
+        # 見落として捨てたことがあるので（第 18 話）、黙って捨てずに止める
+        st = status(r)
+        susp = st.get("suspended") or []
+        tl = tasks if isinstance(tasks, list) else [tasks]
+        if susp and not drop and any(t.get("type") != "wait" for t in tl):
+            sys.exit(f"割り込みで棚上げした作業が {len(susp)} 個ある（{', '.join(susp)}）。"
+                     "続けるなら先に act.py resume。捨てて新しく積むなら do に --drop を付ける")
+        if say_text is not None:
             # 話してから動く。呼び出しが 1 回で済むので、別々に打つよりトークンが減る
-            text, tasks = args[1], json.loads(args[2])
-            st = status(r)
+            text = say_text
             update_hud(r, st)
             shoot_still(r, st)
             record("say", tick=st["tick"], text=text)
-        else:
-            tasks = json.loads(args[0])
+            nudge_goal()
         show(do(r, tasks))
     elif cmd == "resume":
         # 敵の割り込みで棚上げした作業を積み直し、終わるまで待つ
@@ -348,15 +400,29 @@ if __name__ == "__main__":
         else:
             shoot_still(r, st)
             record("say", tick=st["tick"], text=sys.argv[2])
+        nudge_goal()
     elif cmd == "goal":
-        record("goal", tick=status(r)["tick"], goal=sys.argv[2])
+        st = status(r)
+        record("goal", tick=st["tick"], goal=sys.argv[2])
+        # 次の say・do を待たずに、窓の目標をすぐ替える
+        update_hud(r, st)
         # 目標の頭に戻れるよう、目標ごとに上書きでセーブしておく（死に方がどうにもならない時の保険）
         r.cmd(f"/server-save {EPISODE or 'trial'}-goal")
     elif cmd == "research":
         # 研究所は一度に 1 つしか研究しないが、予約の列に積んでおけば終わり次第次へ進む
         for name in sys.argv[2:]:
-            print(r.lua(f'local ok=game.forces.player.add_research({lua_str(name)}) '
-                        f'rcon.print(ok and "予約した: {name}" or "積めない: {name}（研究済み・前提が足りない・名前違い・列が一杯）")'))
+            # 積めない理由を分けて出す。研究所で進まない研究（trigger）を「積んだ」と話してしまったことがある（第 18 話）
+            print(r.lua(f'local f=game.forces.player local n={lua_str(name)} local t=f.technologies[n] '
+                        'if not t then rcon.print("積めない: "..n.."（その名前の研究はない）") return end '
+                        'if t.researched then rcon.print("積めない: "..n.."（研究済み）") return end '
+                        'local tr=t.prototype.research_trigger '
+                        'if tr then local what=tr.item or tr.entity or tr.fluid or "" if type(what)=="table" then what=what.name or "" end '
+                        'rcon.print("積めない: "..n.."（研究所では進まない研究。条件は "..tr.type.." "..tostring(what).." を満たすと解ける）") return end '
+                        'local miss={} for pn,p in pairs(t.prerequisites) do if not p.researched then miss[#miss+1]=pn end end '
+                        'local ok=f.add_research(n) '
+                        'if ok then rcon.print("予約した: "..n..(#miss>0 and "（前提の "..table.concat(miss,"、").." も列に入った）" or "")) return end '
+                        'if #miss>0 then rcon.print("積めない: "..n.."（前提が済んでいない: "..table.concat(miss,"、").."）") return end '
+                        'rcon.print("積めない: "..n.."（列が一杯か、ほかの理由）")'))
             print(r.lua(f'local f=game.forces.player local n={lua_str(name)} local t=f.technologies[n] if not t then return end '
                         'local made={} for _,e in pairs(game.surfaces[1].find_entities_filtered{force=f,type="assembling-machine"}) do '
                         'local rc=e.get_recipe() if rc then made[rc.name]=true end end local miss={} '

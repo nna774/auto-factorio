@@ -37,6 +37,7 @@ for _, e in pairs(s.find_entities_filtered{force = "player"}) do
   if e.type == "transport-belt" or e.type == "underground-belt" or e.type == "splitter" then
     out.belts[#out.belts + 1] = {
       unit = e.unit_number, position = pos(e.position), direction = e.direction, type = e.type,
+      ug = e.type == "underground-belt" and e.belt_to_ground_type or nil,
       outputs = (function() local n = {} for _, o in pairs(e.belt_neighbours.outputs) do n[#n + 1] = o.unit_number end return n end)(),
       inputs = #e.belt_neighbours.inputs,
       items = (function() local t = {} for i = 1, e.get_max_transport_line_index() do for _, it in pairs(e.get_transport_line(i).get_contents()) do t[it.name] = (t[it.name] or 0) + it.count end end return t end)(),

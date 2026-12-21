@@ -183,6 +183,19 @@ def render(m):
     if gaps:
         lines.append(f"- ベルトが途切れている疑い {len(gaps)} か所（終わりの 2〜3 マス先に別のベルトがある）: "
                      + "、".join(at(b["position"]) for b in gaps[:15]))
+    # 地下ベルトの入り口へ横から流し込むと、トンネル側の半分の車線には乗らず、物が入り口の手前で止まる（第 18 話）
+    ug_in = {(int(b["position"][0] // 1), int(b["position"][1] // 1)): b for b in m["belts"] if b.get("ug") == "input"}
+    side = []
+    for b in m["belts"]:
+        if b["type"] != "transport-belt" or b["direction"] not in DIRS:
+            continue
+        dx, dy = DIRS[b["direction"]]
+        u = ug_in.get((int(b["position"][0] // 1) + dx, int(b["position"][1] // 1) + dy))
+        if u and u["direction"] % 8 != b["direction"] % 8:
+            side.append(b)
+    if side:
+        lines.append(f"- 地下ベルトの入り口に横から流し込んでいる {len(side)} か所（半分の車線しか入らない。真後ろからまっすぐ入れる）: "
+                     + "、".join(at(b["position"]) for b in side[:15]))
     bare = m.get("bare_walls") or []
     if bare:
         spots = Counter((round(p[0] / 16) * 16, round(p[1] / 16) * 16) for p in bare)

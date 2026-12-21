@@ -114,10 +114,44 @@ handlers.walk = function(c, task)
   local radius = task.radius or 1
   if dist(c.position, goal) <= radius then
     stop_char(c)
-    return finish(task, true)
+    local notes = {}
+    -- 遠回りしても ok しか返らないと気づけないので、道のりが直線より大きく長い時は知らせる
+    if task.path and task.start then
+      local len, prev = 0, task.start
+      local far, far_d = nil, 0
+      local ax, ay = goal.x - task.start.x, goal.y - task.start.y
+      local straight = math.sqrt(ax * ax + ay * ay)
+      for _, w in ipairs(task.path) do
+        len = len + dist(prev, w.position)
+        prev = w.position
+        if straight > 0 then
+          local off = math.abs(ax * (w.position.y - task.start.y) - ay * (w.position.x - task.start.x)) / straight
+          if off > far_d then far, far_d = w.position, off end
+        end
+      end
+      if len > straight * 1.4 and len - straight > 20 then
+        notes[#notes + 1] = string.format("detour: walked ~%.0f tiles for %.0f straight, farthest off the line at (%.0f, %.0f); a gate in the wall on the straight line may shorten it", len, straight, far.x, far.y)
+      end
+    end
+    if task.gear_warning then notes[#notes + 1] = task.gear_warning end
+    return finish(task, true, #notes > 0 and table.concat(notes, "; ") or nil)
   end
   if not task.path_requested then
     task.path_requested = true
+    task.start = { x = c.position.x, y = c.position.y }
+    -- 遠出の前に装備を整えていないと、着いた先で襲われて死ぬ（第 17 話）。止めはせず、結果に書く
+    if dist(c.position, goal) > 100 then
+      local lack = {}
+      local armor = c.get_inventory(defines.inventory.character_armor)
+      if armor and armor.is_empty() then lack[#lack + 1] = "armor" end
+      local guns = c.get_inventory(defines.inventory.character_guns)
+      if guns and guns.is_empty() then lack[#lack + 1] = "gun" end
+      local ammo = c.get_inventory(defines.inventory.character_ammo)
+      if ammo and ammo.is_empty() then lack[#lack + 1] = "ammo" end
+      if #lack > 0 then
+        task.gear_warning = "walked far without " .. table.concat(lack, "/") .. "; equip before leaving the base"
+      end
+    end
     -- 道探しは生成されていないチャンクを通れない。時間が止まっていると生成も進まないので、道筋のチャンクを先に作る
     local sx, sy = c.position.x, c.position.y
     local steps = math.ceil(dist(c.position, goal) / 32)
@@ -157,9 +191,16 @@ handlers.walk = function(c, task)
       local p = task.path[i].position
       local w = c.surface.find_entities_filtered { position = p, radius = 30, force = "enemy", type = "turret", limit = 1 }[1]
       if w then
+        -- ワームが行き先への道の途中か、遠回りの途中かを判断できるよう、道のりと直線の長さも添える（第 18 話）
+        local total, upto, prev = 0, 0, c.position
+        for j, q in ipairs(task.path) do
+          total = total + dist(prev, q.position)
+          prev = q.position
+          if j == i then upto = total end
+        end
         task.path = nil
         stop_char(c)
-        return finish(task, false, string.format("path passes %s at (%.0f, %.0f) (range ~25); walk via a point 35+ tiles away from it, or add \"unsafe\":true", w.name, w.position.x, w.position.y))
+        return finish(task, false, string.format("path passes %s at (%.0f, %.0f) (range ~25), %.0f tiles into a %.0f-tile path (straight %.0f); walk via a point 35+ tiles away from it, or add \"unsafe\":true", w.name, w.position.x, w.position.y, upto, total, dist(c.position, goal)))
       end
     end
   end
@@ -705,6 +746,11 @@ local function status()
     inventory = inventory_table(c),
     crafting = crafting,
     queue = #storage.queue,
+    suspended = (function()
+      local t = {}
+      for _, x in ipairs(storage.suspended or {}) do t[#t + 1] = x.type end
+      return t
+    end)(),
     deaths = storage.deaths or 0,
     last_death = storage.death,
     current = storage.queue[1] and storage.queue[1].type or nil,
