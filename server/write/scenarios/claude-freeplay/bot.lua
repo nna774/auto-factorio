@@ -151,6 +151,18 @@ handlers.walk = function(c, task)
     return finish(task, false, "no path")
   end
   if not task.path then return end
+  if not task.wp and not task.unsafe then
+    -- 道探しはワームの射程を避けないので、道筋が射程に入るなら歩かずに返す
+    for i = 1, #task.path, 4 do
+      local p = task.path[i].position
+      local w = c.surface.find_entities_filtered { position = p, radius = 30, force = "enemy", type = "turret", limit = 1 }[1]
+      if w then
+        task.path = nil
+        stop_char(c)
+        return finish(task, false, string.format("path passes %s at (%.0f, %.0f) (range ~25); walk via a point 35+ tiles away from it, or add \"unsafe\":true", w.name, w.position.x, w.position.y))
+      end
+    end
+  end
   task.wp = task.wp or 1
   local wp = task.path[task.wp]
   while wp and dist(c.position, wp.position) < 0.3 do
@@ -235,7 +247,9 @@ handlers.mine = function(c, task)
     local full = c.get_main_inventory().count_empty_stacks() == 0
     return finish(task, false, "mining did not start: " .. e.name .. (full and " (inventory full)" or ""))
   end
-  c.update_selected_entity(e.position)
+  -- 位置で選ぶと、重なった木や死骸が選ばれて掘れないことがある
+  c.selected = e
+  if c.selected ~= e then c.update_selected_entity(e.position) end
   c.mining_state = { mining = true, position = e.position }
 end
 
@@ -463,8 +477,9 @@ handlers.shoot = function(c, task)
     local main = c.get_main_inventory()
     for i = 1, #main do
       local st = main[i]
-      if st.valid_for_read and st.type == "ammo" then
-        local moved = ammo.insert(st)
+      local room = 20 - ammo.get_item_count()
+      if st.valid_for_read and st.type == "ammo" and room > 0 then
+        local moved = ammo.insert { name = st.name, count = math.min(st.count, room), quality = st.quality }
         if moved > 0 then st.count = st.count - moved end
       end
     end

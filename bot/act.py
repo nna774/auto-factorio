@@ -357,6 +357,11 @@ if __name__ == "__main__":
         for name in sys.argv[2:]:
             print(r.lua(f'local ok=game.forces.player.add_research({lua_str(name)}) '
                         f'rcon.print(ok and "予約した: {name}" or "積めない: {name}（研究済み・前提が足りない・名前違い・列が一杯）")'))
+            print(r.lua(f'local f=game.forces.player local n={lua_str(name)} local t=f.technologies[n] if not t then return end '
+                        'local made={} for _,e in pairs(game.surfaces[1].find_entities_filtered{force=f,type="assembling-machine"}) do '
+                        'local rc=e.get_recipe() if rc then made[rc.name]=true end end local miss={} '
+                        'for _,i in pairs(t.research_unit_ingredients) do if not made[i.name] then miss[#miss+1]=i.name end end '
+                        f'if #miss>0 then rcon.print("  注意: {name} に要る "..table.concat(miss,"、").." を作る組立機がない（研究所が止まる）") end'))
         print(r.lua('local f=game.forces.player local t={} for i,x in ipairs(f.research_queue) do '
                     't[#t+1]=i..". "..x.name..(i==1 and string.format(" (%d%%)", math.floor(f.research_progress*100)) or "") end '
                     'rcon.print(#t>0 and "研究の列: "..table.concat(t," / ") or "研究の列は空（研究所が止まっている）")'))
