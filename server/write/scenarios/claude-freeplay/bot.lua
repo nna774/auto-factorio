@@ -579,6 +579,11 @@ local function on_tick()
     c = spawn_char(false)
     log_line("respawned at " .. serpent.line(c.position))
   end
+  -- キャラはプレイヤーにつながっていないので、普通のプレイヤーのように歩いた所のまわりを地図に記録させる
+  if game.tick % 60 == 0 then
+    local p = c.position
+    c.force.chart(c.surface, { { p.x - 96, p.y - 96 }, { p.x + 96, p.y + 96 } })
+  end
   local q = storage.queue
   -- 見張り: 操る側（act.py）から 30 秒以上問い合わせがなければ、落ちたとみなして行動を捨てて止める
   if q[1] and storage.last_contact and game.tick - storage.last_contact > 1800 then
