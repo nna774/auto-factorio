@@ -688,7 +688,10 @@ bot.add_remote_interface = function()
       local tasks = helpers.json_to_table(json)
       if tasks.type then tasks = { tasks } end
       for _, t in ipairs(tasks) do table.insert(storage.queue, t) end
-      if #tasks > 0 then storage.suspended = nil end
+      -- 新しい作業を積んだら棚上げ分は捨てる。wait だけなら戦いを見届ける間なので残す
+      local only_wait = true
+      for _, t in ipairs(tasks) do if t.type ~= "wait" then only_wait = false end end
+      if #tasks > 0 and not only_wait then storage.suspended = nil end
       storage.last_contact = game.tick
       game.tick_paused = false
       return #storage.queue

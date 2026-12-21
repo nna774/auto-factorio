@@ -110,6 +110,11 @@ def render(m):
     lines += [f"- キャラクター: {at(ch['position'])}", f"- 手持ち: {items(ch['inventory'])}"]
     if m.get("research"):
         lines.append(f"- 研究中: {m['research']['name']}（{m['research']['progress'] * 100:.0f}%）")
+        rs = m["research"]
+        if rs.get("labs"):
+            need = "、".join(f"{p['name']} {p['per_min']:.0f}" for p in rs["packs"])
+            lines.append(f"- 研究所: {rs['labs']} 台（動いている {rs['working']} 台）。全部動けば 1 分に {need} 個使う"
+                         "（パックの生産がこれより少なければパックが律速、多ければ研究所が律速）")
     lines.append(f"- 研究済み: {'、'.join(sorted(m['researched']))}")
     lines.append(f"- 電柱: {m['poles']} 本")
 

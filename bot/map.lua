@@ -18,6 +18,18 @@ local out = {tick = game.tick, entities = {}, belts = {}, resources = {}}
 local c = remote.call("claude", "character")
 out.character = {position = pos(c.position), inventory = contents(c.get_main_inventory())}
 out.research = f.current_research and {name = f.current_research.name, progress = f.research_progress} or nil
+if f.current_research then
+  local t = f.current_research
+  local labs, working, rate = 0, 0, 0
+  for _, e in pairs(s.find_entities_filtered{force = "player", type = "lab"}) do
+    labs = labs + 1
+    if e.status == defines.entity_status.working then working = working + 1 end
+    rate = rate + 3600 * e.prototype.get_researching_speed() * (1 + f.laboratory_speed_modifier) / t.research_unit_energy
+  end
+  local packs = {}
+  for _, ing in pairs(t.research_unit_ingredients) do packs[#packs + 1] = {name = ing.name, per_min = rate * ing.amount} end
+  out.research.labs, out.research.working, out.research.packs = labs, working, packs
+end
 out.researched = {}
 for name, t in pairs(f.technologies) do if t.researched and t.enabled then out.researched[#out.researched + 1] = name end end
 
