@@ -95,6 +95,12 @@ for _, u in pairs(s.find_entities_filtered{force = "enemy", type = "unit", posit
   end
 end
 for _, g in pairs(groups) do out.enemies[#out.enemies + 1] = {count = g.n, position = pos({x = g.sx / g.n, y = g.sy / g.n}), names = g.names} end
+out.bare_walls = {}
+for _, w in pairs(s.find_entities_filtered{force = "player", type = {"wall", "gate"}}) do
+  if s.count_entities_filtered{force = "player", type = "ammo-turret", position = w.position, radius = 18, limit = 1} == 0 then
+    out.bare_walls[#out.bare_walls + 1] = pos(w.position)
+  end
+end
 out.lost = {}
 for _, l in pairs(storage.lost or {}) do
   if not s.find_entity(l.name, l.position) and not s.find_entity("entity-ghost", l.position) then

@@ -141,6 +141,12 @@ def render(m):
             near.append((g, d))
     for g, d in near:
         lines.append(f"- 敵の群れ {at(g['position'])}: {g['count']} 匹、建物から約 {d:.0f} マス（近づかず、タレットを用意する）")
+    bare = m.get("bare_walls") or []
+    if bare:
+        spots = Counter((round(p[0] / 16) * 16, round(p[1] / 16) * 16) for p in bare)
+        lines.append(f"- タレットの射程（18 マス）が届いていない壁 {len(bare)} 枚。あたり: "
+                     + "、".join(f"({x}, {y}) {n} 枚" for (x, y), n in spots.most_common(15))
+                     + "（壁の内側 2〜3 マスにタレットを足す）")
     lost = m.get("lost") or []
     if lost:
         def lost_one(l):
