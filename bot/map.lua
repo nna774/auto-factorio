@@ -86,8 +86,10 @@ out.poles = s.count_entities_filtered{force = "player", type = "electric-pole"}
 
 out.enemies = {}
 local groups = {}
-for _, u in pairs(s.find_entities_filtered{force = "enemy", type = "unit", position = c.position, radius = 200}) do
-  if f.is_chunk_charted(s, {math.floor(u.position.x / 32), math.floor(u.position.y / 32)}) then
+for _, u in pairs(s.find_entities_filtered{force = "enemy", type = "unit"}) do
+  local ch = {math.floor(u.position.x / 32), math.floor(u.position.y / 32)}
+  local near_c = (u.position.x - c.position.x) ^ 2 + (u.position.y - c.position.y) ^ 2 <= 40000
+  if (near_c and f.is_chunk_charted(s, ch)) or f.is_chunk_visible(s, ch) then
   local key = math.floor(u.position.x / 32) .. ":" .. math.floor(u.position.y / 32)
   local g = groups[key]
   if not g then g = {n = 0, sx = 0, sy = 0, names = {}} groups[key] = g end
@@ -152,11 +154,17 @@ for _, e in pairs(s.find_entities_filtered{force = "enemy", type = "unit-spawner
       local dd = math.sqrt((b.position.x - p.x) ^ 2 + (b.position.y - p.y) ^ 2)
       if not d or dd < d then d = dd end
     end
+    storage.seen_nests = storage.seen_nests or {}
+    local seen = storage.seen_nests[e.unit_number]
+    local visible = f.is_chunk_visible(s, {math.floor(p.x / 32), math.floor(p.y / 32)})
+    if not seen and visible then seen = storage.seen_nests_init and game.tick or 0 storage.seen_nests[e.unit_number] = seen end
     if pol > 0 or d then
-      out.base_nests[#out.base_nests + 1] = {name = e.name, position = pos(p), pollution = math.floor(pol), dist = d and math.floor(d) or nil}
+      out.base_nests[#out.base_nests + 1] = {name = e.name, position = pos(p), pollution = math.floor(pol), dist = d and math.floor(d) or nil,
+        new = seen and seen > 0 and game.tick - seen < 216000 or nil}
     end
   end
 end
+storage.seen_nests_init = true
 
 local cells = {}
 for _, r in pairs(s.find_entities_filtered{type = "resource", position = c.position, radius = 200}) do

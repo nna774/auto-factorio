@@ -173,14 +173,15 @@ def render(m):
     for k, ns in bn.items():
         pol = sum(n["pollution"] for n in ns)
         ds = [n["dist"] for n in ns if n.get("dist") is not None]
-        spots.append((pol, min(ds) if ds else None, k, len(ns)))
-    spots.sort(key=lambda t: (-t[0], t[1] if t[1] is not None else 9999))
+        spots.append((pol, min(ds) if ds else None, k, len(ns), any(n.get("new") for n in ns)))
+    spots.sort(key=lambda t: (not t[4], -t[0], t[1] if t[1] is not None else 9999))
     if spots:
         lines.append(f"- 基地のそばの巣 {len(spots)} か所（汚染が届いている巣は襲撃の群れを出し続ける。片付けると襲撃が減る）: "
                      + "、".join(f"({k[0] * 32}, {k[1] * 32}) 巣 {n}"
+                                 + ("・新しくできた" if new else "")
                                  + (f"・汚染 {pol}" if pol else "")
                                  + (f"・建物から {d} マス" if d is not None else "")
-                                 for pol, d, k, n in spots[:10]))
+                                 for pol, d, k, n, new in spots[:10]))
     ends = m.get("wall_ends") or []
     if ends:
         lines.append(f"- 壁の端 {len(ends)} か所（壁が途切れている所。門・水辺・建物でふさがっていなければ穴）: "
@@ -249,9 +250,11 @@ def render(m):
         lines.append("- 鋼を焼いているかまど: " + "、".join(at(e["position"]) for e in steel)
                      + "（鋼の作業場でないなら、燃料のインサーターが鉄板を入れている）")
 
-    lines += ["", "## 敵（マップに表示済みの範囲、キャラクターから 200 マス以内）", ""]
+    lines += ["", "## 敵（キャラクターから 200 マス以内の表示済みの範囲と、今レーダーに映っている範囲）", ""]
     groups = sorted(m.get("enemies") or [], key=lambda g: -g["count"])
-    lines += [f"- 群れ {at(g['position'])}: {g['count']} 匹（{items(g['names'])}）" for g in groups] or ["- 動いている敵はいない"]
+    lines += [f"- 群れ {at(g['position'])}: {g['count']} 匹（{items(g['names'])}）" for g in groups[:20]] or ["- 動いている敵はいない"]
+    if len(groups) > 20:
+        lines.append(f"- ほか {len(groups) - 20} 群れ（小さい群れ）")
     nests = defaultdict(Counter)
     for n in m.get("nests") or []:
         nests[(round(n["position"][0] / 32), round(n["position"][1] / 32))][n["name"]] += 1
