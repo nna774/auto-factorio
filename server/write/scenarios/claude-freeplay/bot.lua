@@ -326,9 +326,9 @@ end
 handlers.cancel_craft = function(c, task)
   local n = 0
   for i = c.crafting_queue_size, 1, -1 do
-    -- 取り消すと中間品の項目も消えて列が縮む
+    -- 取り消すと中間品の項目も消えて列が縮む。中間品の項目（prerequisite）を取り消すと、それを使う物まで消える
     local it = i <= c.crafting_queue_size and c.crafting_queue[i]
-    if it and (not task.recipe or it.recipe == task.recipe) then
+    if it and not it.prerequisite and (not task.recipe or it.recipe == task.recipe) then
       n = n + it.count
       c.cancel_crafting { index = it.index, count = it.count }
     end
@@ -493,10 +493,8 @@ local ATTACK_QUIET = 600
 local function on_damaged(event)
   local e = event.entity
   if not (e.valid and e.force.name == "player" and event.force and event.force.name == "enemy") then return end
-  -- 地面に残った酸の火は、虫がいなくても建物を焼く。襲撃ではないので数えない
-  if not (event.cause and event.cause.valid) or event.cause.type == "fire" then return end
-  -- ワームは動かないので、射程に入れたのはこちら。巣を攻めている最中なので数えない
-  if event.cause.type == "turret" then return end
+  -- 襲撃は虫（unit）が来ること。ワームや地面に残った酸の火は、こちらが巣を攻めた跡なので数えない
+  if not (event.cause and event.cause.valid and event.cause.type == "unit") then return end
   if e.type == "character" then return end
   local a = storage.attack
   if not a or game.tick - a.last > ATTACK_QUIET then
@@ -573,7 +571,12 @@ local function on_tick()
   if not h then
     finish(task, false, "unknown task type " .. tostring(task.type))
   else
-    h(c, task)
+    -- タスクの形の誤り（position の付け忘れなど）でサーバーごと落とさず、FAIL で返す
+    local ok, err = pcall(h, c, task)
+    if not ok then
+      stop_char(c)
+      finish(task, false, "error: " .. tostring(err))
+    end
   end
   if task.done then
     table.remove(q, 1)

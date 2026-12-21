@@ -188,6 +188,9 @@ def do(r, tasks, timeout=600):
 
 def _do(r, tasks, timeout):
     cam = Camera()
+    # カメラが落ちたまま撮ると、その場面の絵が抜ける
+    if EPISODE not in ("", "none") and r.lua('rcon.print(#game.connected_players)').strip() == "0":
+        sys.exit("カメラがつながっていない。camera/start.sh を起こし、act.py camera が camera ready を返してから do を打つ")
     st0 = status(r)
     record("do", tick=st0["tick"], tasks=tasks)
     cam.shoot(r, st0, force=True)
