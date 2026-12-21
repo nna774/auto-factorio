@@ -267,6 +267,44 @@ def action_clip(frames, overlay, out, work, seed, idle=()):
         "-t", f"{max(total, 1 / FPS):.3f}", *ENCODE, str(out))
 
 
+def live_clip(frames, ov_say, ov_act, wav, out, work, seed, idle=()):
+    """話している間も、その後の操作のコマを流す（--live）。
+
+    操作がセリフより短ければ、セリフの長さまで遅くして流す（実時間より遅くはしない）。足りない分は最後のコマで止める。
+    """
+    narr = duration(wav) + 0.4
+    durs, labels = frame_durations(frames, idle)
+    total = sum(durs)
+    if total < narr:
+        k = min(narr / total, SPEED) if total > 0 else 1.0
+        durs = [d * k for d in durs]
+        labels = [(a * k, b * k, label) for a, b, label in labels]
+        total = sum(durs)
+    dur = max(narr, total)
+    lst = work / (out.stem + ".txt")
+    lines = []
+    for (tick, path), dt in zip(frames, durs):
+        lines += [f"file '{path}'", f"duration {dt:.4f}"]
+    lines += [f"file '{frames[-1][1]}'", f"duration {max(dur - total, 1 / FPS):.4f}", f"file '{frames[-1][1]}'"]
+    lst.write_text("\n".join(lines) + "\n")
+    tl = tachie_list(out.with_suffix(".tachie.txt"), dur, wav, seed)
+    inputs, graph, last = [], "", "v0"
+    for k, (a, b, label) in enumerate(labels):
+        png = work / f"{out.stem}_ff{k}.png"
+        subprocess.run([str(TEXTPNG), str(png), str(W), str(H)], check=True, input=json.dumps(
+            [{"text": f"▶▶ {label}", "x": 16, "y": 16, "size": 32, "bg": [0, 0, 0, 0.6]}]).encode())
+        inputs += ["-i", str(png)]
+        graph += f";[{last}][{5 + k}]overlay=enable='between(t,{a:.3f},{b:.3f})'[v{k + 1}]"
+        last = f"v{k + 1}"
+    # 字幕つきの重ね絵はセリフの間だけ、その後は字幕なし
+    run("ffmpeg", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-i", str(ov_say), "-i", str(wav),
+        "-f", "concat", "-safe", "0", "-i", str(tl), "-i", str(ov_act), *inputs,
+        "-filter_complex", f"[0]scale={W}:{H},fps={FPS}[b];[b][3]overlay=W-w-4:H-h[t];"
+                           f"[t][1]overlay=enable='lt(t,{narr:.3f})'[u];[u][4]overlay=enable='gte(t,{narr:.3f})'[v0]"
+                           + graph + ";[2]apad[a]",
+        "-map", f"[{last}]", "-map", "[a]", "-t", f"{dur:.3f}", *ENCODE, str(out))
+
+
 ADOPT = False  # --adopt: 鍵のない既存の部品を今の入力で作ったものとみなす
 
 _file_digests = {}
@@ -369,6 +407,7 @@ def main():
     ap.add_argument("--episode", default="", help="ep01 等。指定すると logs/<ep>/ と frames/<ep>/ を使う")
     ap.add_argument("--out", default=None)
     ap.add_argument("--adopt", action="store_true", help="鍵のない既存の部品を作り直さずに使う")
+    ap.add_argument("--live", action="store_true", help="話している間も静止画でなく、その後の操作のコマを流す")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2), help="部品を同時に作る数")
     args = ap.parse_args()
     global FRAMES, TIMELINE, ADOPT
@@ -417,19 +456,32 @@ def main():
         wav = work / f"s{i:03d}.wav"
         spoken = yomi.apply(sc["text"])
         rebuilt["tts"] += cached(wav, ["tts", spoken, SPEAKER], lambda: tts(sc["text"], wav))
-        clip = work / f"s{i:03d}_a.mp4"
+        moving = [f for f in frames if sc["tick"] < f[0] <= end]
+        spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
         ov = work / f"s{i:03d}_say.png"
+        # --at で撮った絵は、話している場所が操作の場所と違うので静止画のまま
+        if args.live and len(moving) >= 2 and not sc["frame"]:
+            ov2 = work / f"s{i:03d}_act.png"
+            clip = work / f"s{i:03d}_live.mp4"
+            rebuilt["act"] += cached(
+                clip, ["live", spoken, sc["text"], sc["tick"], end, tokens, sc["goal"], [str(f[1]) for f in moving], i, spans],
+                lambda: (overlay_png(ov, sc["tick"], tokens, sc["goal"], subtitle=sc["text"]),
+                         overlay_png(ov2, sc["tick"], tokens, sc["goal"]),
+                         live_clip(moving, ov, ov2, wav, clip, work, seed=i * 2, idle=spans)),
+                inputs=[wav], jobs=jobs)
+            clips.append(clip)
+            print(f"scene {i}: tick {sc['tick']}-{end}, {len(moving)} frames (live): {sc['text']}", flush=True)
+            return
+        clip = work / f"s{i:03d}_a.mp4"
         rebuilt["say"] += cached(clip, ["say", spoken, sc["text"], sc["tick"], tokens, sc["goal"], str(still[1]), i],
                                  lambda: (overlay_png(ov, sc["tick"], tokens, sc["goal"], subtitle=sc["text"]),
                                           narration_clip(still[1], ov, wav, clip, seed=i * 2)),
                                  inputs=[wav], jobs=jobs)
         clips.append(clip)
 
-        moving = [f for f in frames if sc["tick"] < f[0] <= end]
         if len(moving) >= 2:
             ov2 = work / f"s{i:03d}_act.png"
             clip2 = work / f"s{i:03d}_b.mp4"
-            spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
             rebuilt["act"] += cached(
                 clip2, ["act", sc["tick"], end, tokens, sc["goal"], [str(f[1]) for f in moving], i, spans],
                 lambda: (overlay_png(ov2, sc["tick"], tokens, sc["goal"]),
