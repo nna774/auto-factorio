@@ -67,13 +67,13 @@ def current_goal():
 
 
 # 1 行にまとめて送るので、この中に -- のコメントを書かない（以降が全部コメントになる）。
-# 古い並びの HUD は research の要素が無いので作り直す。空きの銃・弾の枠も空の枠として見せる。
+# 古い並びの HUD は research・craft の要素が無いので作り直す。空きの銃・弾の枠も空の枠として見せる。
 HUD_LUA = """
 local p = game.players[1]
 if not (p and p.connected) then return end
 local data = helpers.json_to_table(%s)
 local root = p.gui.screen.claude_hud
-if root and not (root.research and root.equip.guns) then root.destroy() root = nil end
+if root and not (root.research and root.equip.guns and root.craft) then root.destroy() root = nil end
 if not root then
   root = p.gui.screen.add{type="frame", name="claude_hud", direction="vertical", caption="つむぎ"}
   root.location = {10, 80}
@@ -89,6 +89,10 @@ if not root then
     eq.add{type="label", caption=({guns="武器", ammo="弾", armor="防具"})[k]}
     eq.add{type="table", name=k, column_count=3}
   end
+  local cr = root.add{type="flow", name="craft", direction="vertical"}
+  cr.add{type="label", caption="クラフト中"}
+  cr.add{type="progressbar", name="bar"}.style.horizontally_stretchable = true
+  cr.add{type="table", name="queue", column_count=10}
   root.add{type="label", caption="持ち物"}
   root.add{type="table", name="inv", column_count=10}
 end
@@ -131,6 +135,19 @@ for _, k in ipairs{"guns", "ammo", "armor"} do
     end
   end
 end
+
+local cr = root.craft
+cr.queue.clear()
+local q = c and c.crafting_queue_size > 0 and c.crafting_queue or {}
+local shown = 0
+for _, it in ipairs(q) do
+  if shown < 10 then
+    shown = shown + 1
+    cr.queue.add{type="sprite-button", sprite="recipe/" .. it.recipe, number=it.count, tooltip=it.recipe}
+  end
+end
+cr.visible = #q > 0
+if #q > 0 then cr.bar.value = c.crafting_queue_progress end
 
 root.inv.clear()
 for _, it in pairs(data.inv) do
