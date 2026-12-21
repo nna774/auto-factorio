@@ -31,17 +31,19 @@
 ## 公開と次の話
 
 - 公開はユーザーが動画を見てからにする。言われたら `tools/youtube-upload epNN --publish` を実行する。これで公開になり、再生リスト「factorio」にも入る。`logs/uploads/epNN.json` が書き換わるので、commit・push する。
-- 次の話は、ユーザーが言ってから始める。`start_session` で、話ごとのセッション（名前は `factorio-epNN`）を `use_worktree: false` で作る。伝えることは次のとおり。
+- 次の話は、ユーザーが言ってから始める。`start_session` で、話ごとのセッション（名前は `factorio-epNN`）を `initiation: user_asked`・`context: fresh`・`use_worktree: false` で作る。effort は既定のまま（第 15 話で medium にしたが、動画 1 分あたりのトークンは減らず、尺が縮んだ）。伝えることは次のとおり。
   - 読む物: `PLAY.md`・`DIRECTION.md`・`LESSONS.md`・`EPISODES.md` の一番下・前の話の `map.md`
   - 話数と、始めるセーブ（`ep(NN-1)-end`）
   - BGM: `NOTES.md` の BGM の記録で、一番前に使った曲
   - 前の話から入った道具
+  - 尺は 15 分前後を目指し、トークンを抑えるために尺を削らないこと。後始末は `tools/finish-episode epNN <BGM>` を裏で 1 回流すこと。
   - 道具は直さず報告すること。終わったら司令塔に知らせること。公開はしないこと。
+- `DIRECTION.md` と brief には、プレイヤーが知りえない情報を書かない。座標や場所は、これまでの話で地図に表示済みの物だけにする（第 16 話で、マップ生成の値から調べた原油の場所を書いてしまい、撮り直した）。不具合の切り分けで生成を調べるのはよいが、結果は「生成は正常」程度にとどめる。
 - プレイ担当から道具の相談が転送されてきたら、司令塔が作る。
 
 ## 道具を試す
 
-- サーバーが動いているか、先に確かめる（`pgrep -f "Factorio/factorio.app"`）。プレイ中なら、読むだけの確認しかしない。
+- サーバーが動いているか、先に確かめる（`pgrep -f "Factorio/factorio.app" >/dev/null && echo 動いている`。`pgrep -fl` は引数に RCON のパスワードが出るので使わない）。プレイ中なら、読むだけの確認しかしない。
 - 試す時の手順:
   1. `echo none > logs/current-episode`（話のタイムラインに書き込まないため）
   2. `cd server && ./start.sh epNN-end`（`_work.zip` に写してから読むので、元のセーブは書き換わらない）。`bot.lua` を直したなら、先に `tools/patch-save epNN-end`
@@ -50,6 +52,7 @@
   5. `rm -rf logs/none camera/write/script-output/frames/none`
   6. `git checkout logs/current-episode`
 - `--new` では起こさない（世界が消える）。
+- ゲームの時間は `do` の task が動いている間だけ進む（それ以外は止まっている）。時間が要る確かめ（地図の記録、燃料の減りなど）は `do '[{"type":"wait","ticks":180}]'` で進める。
 - `r.lua` で送る Lua（`HUD_LUA`、`map.lua` など）に `--` コメントを書かない。改行が空白に変わり、それより後ろが全部コメントになる。
 
 ## 気をつけること
