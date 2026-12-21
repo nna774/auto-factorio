@@ -10,6 +10,7 @@
   act.py map [--section 名前]... [--full] [out.md]
                                 工場の地図。既定は研究・困りごと・敵だけ表示（out.md には全部書く）
   act.py grid X1,Y1 X2,Y2       その範囲の資源・建物・ベルトを文字の絵で表示（置き場所を探す時に）
+  act.py find <資源名>          地図に表示済みの所（レーダーで見えた所も）から、その資源の場所を近い順に出す（crude-oil など）
   act.py rate [item ...]        その品の 1 分あたりの生産・消費（直近 10 分）。省くと板・中間品・研究パックなど
   act.py peek <x> <y>           その位置の設備の中身を見るだけ（取り出さない）
   act.py thumb X,Y epNN [zoom] サムネイル用に GUI なし・昼のスクショを thumb/epNN.png に撮る
@@ -395,6 +396,20 @@ if __name__ == "__main__":
             print("\n## ".join(keep).rstrip())
             names = [p.split("\n", 1)[0].split("（")[0] for p in parts[1:]]
             print(f"\n（ほかの節: {'・'.join(names)}。--section 名前 で見る。--full で全部）")
+    elif cmd == "find":
+        # 地図に表示済みの所（レーダーで見えた所を含む）から、その資源の場所をチャンクごとに、近い順に出す
+        name = sys.argv[2]
+        out = r.lua(f'local s=game.surfaces[1] local f=game.forces.player local c=remote.call("claude","character") '
+                    f'local g={{}} for _,e in pairs(s.find_entities_filtered{{name={lua_str(name)}}}) do '
+                    'local cx,cy=math.floor(e.position.x/32),math.floor(e.position.y/32) '
+                    'if f.is_chunk_charted(s,{cx,cy}) then local k=cx..","..cy local v=g[k] or {n=0,x=0,y=0,a=0} '
+                    'v.n=v.n+1 v.x=v.x+e.position.x v.y=v.y+e.position.y v.a=v.a+e.amount g[k]=v end end '
+                    'local o={} for _,v in pairs(g) do local x,y=v.x/v.n,v.y/v.n '
+                    'o[#o+1]={math.sqrt((x-c.position.x)^2+(y-c.position.y)^2),x,y,v.n,v.a} end '
+                    'table.sort(o,function(a,b) return a[1]<b[1] end) local t={} '
+                    'for i=1,math.min(10,#o) do local v=o[i] t[#t+1]=string.format("(%.0f, %.0f) %d 個 量 %d、ここから %.0f マス",v[2],v[3],v[4],v[5],v[1]) end '
+                    'rcon.print(table.concat(t,"|"))').strip()
+        print(out.replace("|", "\n") if out else f"{name} は地図に表示済みの所にない（レーダーを外へ置いて探す）")
     elif cmd == "rate":
         # 生産の統計（input が作った数、output が使った数）。2.x の時間幅は five_seconds/one_minute/ten_minutes/...
         names = sys.argv[2:] or ["iron-plate", "copper-plate", "steel-plate", "electronic-circuit", "iron-gear-wheel",
