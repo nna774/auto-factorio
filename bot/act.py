@@ -56,6 +56,28 @@ def status(r):
     return st
 
 
+GOAL_NUDGE = 12
+
+
+def says_since_goal():
+    """最後の goal から後の say の数。話の頭で 1 回打ったきりになりやすい（第 16〜18 話）。"""
+    n = 0
+    if TIMELINE.exists():
+        for line in TIMELINE.read_text().splitlines():
+            ev = json.loads(line).get("event")
+            if ev == "goal":
+                n = 0
+            elif ev == "say":
+                n += 1
+    return n
+
+
+def nudge_goal():
+    n = says_since_goal()
+    if n >= GOAL_NUDGE:
+        print(f"目標を {n} 場面替えていない。今やっていることが画面の目標と違うなら、act.py goal '<今の目標>' で替える")
+
+
 def current_goal():
     goal = ""
     if TIMELINE.exists():
@@ -296,6 +318,7 @@ if __name__ == "__main__":
             update_hud(r, st)
             shoot_still(r, st)
             record("say", tick=st["tick"], text=text)
+            nudge_goal()
         else:
             tasks = json.loads(args[0])
         show(do(r, tasks))
@@ -365,8 +388,12 @@ if __name__ == "__main__":
         else:
             shoot_still(r, st)
             record("say", tick=st["tick"], text=sys.argv[2])
+        nudge_goal()
     elif cmd == "goal":
-        record("goal", tick=status(r)["tick"], goal=sys.argv[2])
+        st = status(r)
+        record("goal", tick=st["tick"], goal=sys.argv[2])
+        # 次の say・do を待たずに、窓の目標をすぐ替える
+        update_hud(r, st)
         # 目標の頭に戻れるよう、目標ごとに上書きでセーブしておく（死に方がどうにもならない時の保険）
         r.cmd(f"/server-save {EPISODE or 'trial'}-goal")
     elif cmd == "research":
