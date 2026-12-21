@@ -540,7 +540,24 @@ local function guard(c, task)
   suspend(c, #units .. " enemies around " .. where .. ", nearest " .. math.floor(near) .. " tiles")
 end
 
+-- 録画: storage.rec = {dir=..., every=n} の間、n tick おきにカメラ役の画面を撮る。
+-- RCON の往復で撮ると間隔が 28 tick ほどに開き、早回しがカクつくので、ゲームの中で撮る。
+local function record_frame()
+  local rec = storage.rec
+  if not rec or game.tick % rec.every ~= 0 then return end
+  local p = game.connected_players[1]
+  local c = char()
+  if not (p and c) then return end
+  -- 夜は「夜と分かる程度」に暗さを抑える（daytime: 0=正午, 0.5=真夜中）
+  local d = c.surface.daytime
+  if d > 0.5 then d = 1 - d end
+  game.take_screenshot { player = p, daytime = math.min(d, 0.32), position = c.position, resolution = { 1280, 720 },
+    zoom = 1.1, show_gui = true, show_entity_info = true, quality = 85,
+    path = string.format("%s/%08d.jpg", rec.dir, game.tick) }
+end
+
 local function on_tick()
+  record_frame()
   local c = char()
   if not c then
     if not storage.death then return end

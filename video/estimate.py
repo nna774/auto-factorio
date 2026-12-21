@@ -65,7 +65,7 @@ def main():
     ep = args.episode or (mv.ROOT / "logs" / "current-episode").read_text().strip()
 
     events = [json.loads(l) for l in (mv.ROOT / "logs" / ep / "timeline.jsonl").read_text().splitlines()]
-    frames = sorted((int(p.stem), p) for p in (mv.FRAMES / ep).glob("*.png"))
+    frames = sorted((int(p.stem), p) for p in (mv.FRAMES / ep).glob("*.[pj][np]g"))
     says = [ev for ev in events if ev["event"] == "say"]
     idle = mv.idle_spans(events)
 

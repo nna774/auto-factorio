@@ -419,7 +419,7 @@ def main():
         args.out = str(ROOT / "video" / "out" / (args.episode or "trial") / "episode.mp4")
 
     events = [json.loads(l) for l in TIMELINE.read_text().splitlines()]
-    frames = sorted((int(p.stem), p) for p in FRAMES.glob("*.png"))
+    frames = sorted((int(p.stem), p) for p in FRAMES.glob("*.[pj][np]g"))
     curve = token_curve()
     out = Path(args.out).resolve()  # 部品の鍵に場所が入るので、相対・絶対の書き方で作り直しにならないようそろえる
     work = out.parent / "work"

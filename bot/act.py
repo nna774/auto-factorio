@@ -145,24 +145,24 @@ def update_hud(r, st):
     r.lua(HUD_LUA % lua_str(json.dumps(data, ensure_ascii=False)))
 
 
-SHOT_EVERY_TICKS = 12  # ゲーム内 5fps 相当
+SHOT_EVERY_TICKS = 8  # 4 倍速で動画の 1 秒に 30 コマ
 
 
-class Camera:
-    """カメラ役のクライアントにスクショを撮らせる。画像は camera/write/script-output/frames/ に溜まる。"""
+def start_recording(r, st):
+    """動いている間のコマは bot.lua が撮る。ここでは動き出す前の 1 コマを撮り、録画を入れる。
 
-    def __init__(self):
-        self.last_tick = None
+    画像は camera/write/script-output/frames/ に溜まる。
+    """
+    r.lua(f'remote.call("claude","set","rec",{{dir="{FRAME_DIR}",every={SHOT_EVERY_TICKS}}})')
+    shoot_still(r, st)
 
-    def shoot(self, r, st, force=False):
-        tick = st["tick"]
-        if not force and self.last_tick is not None and tick - self.last_tick < SHOT_EVERY_TICKS:
-            return
-        self.last_tick = tick
-        # 止まっている間は次の do も同じ tick で撮る。同じ名前に上書きすると、短い画像の後ろに前の画像の残りが付いて壊れる。
-        if (SHOT_ROOT / FRAME_DIR / f"{tick:08d}.png").exists():
-            return
-        shoot_at(r, st["position"], f"{FRAME_DIR}/{tick:08d}.png")
+
+def shoot_still(r, st):
+    tick = st["tick"]
+    # 止まっている間は次の do も同じ tick で撮る。同じ名前に上書きすると、短い画像の後ろに前の画像の残りが付いて壊れる。
+    if any((SHOT_ROOT / FRAME_DIR / f"{tick:08d}.{ext}").exists() for ext in ("png", "jpg")):
+        return
+    shoot_at(r, st["position"], f"{FRAME_DIR}/{tick:08d}.jpg")
 
 
 def shoot_at(r, pos, path, zoom=1.1):
@@ -187,13 +187,12 @@ def do(r, tasks, timeout=600):
 
 
 def _do(r, tasks, timeout):
-    cam = Camera()
     # カメラが落ちたまま撮ると、その場面の絵が抜ける
     if EPISODE not in ("", "none") and r.lua('rcon.print(#game.connected_players)').strip() == "0":
         sys.exit("カメラがつながっていない。camera/start.sh を起こし、act.py camera が camera ready を返してから do を打つ")
     st0 = status(r)
     record("do", tick=st0["tick"], tasks=tasks)
-    cam.shoot(r, st0, force=True)
+    start_recording(r, st0)
     r.lua('remote.call("claude","enqueue",' + lua_str(json.dumps(tasks)) + ')')
     t0 = time.time()
     finished = []
@@ -202,7 +201,6 @@ def _do(r, tasks, timeout):
         st = status(r)
         finished += st["finished"]
         update_hud(r, st)
-        cam.shoot(r, st)
         if st["queue"] == 0:
             # 行動が尽きたら、手作業クラフトの完成を待たずに時間を止める（立ち尽くしを防ぐ）。
             # クラフトは止まっている間は進まず、次の行動と並行して続く。
@@ -334,7 +332,7 @@ if __name__ == "__main__":
             shoot_at(r, {"x": x, "y": y}, frame, zoom)
             record("say", tick=st["tick"], text=text, frame=frame, look=[x, y])
         else:
-            Camera().shoot(r, st, force=True)
+            shoot_still(r, st)
             record("say", tick=st["tick"], text=sys.argv[2])
     elif cmd == "goal":
         record("goal", tick=status(r)["tick"], goal=sys.argv[2])
