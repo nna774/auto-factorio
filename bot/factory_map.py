@@ -117,6 +117,17 @@ def render(m):
                          "（パックの生産がこれより少なければパックが律速、多ければ研究所が律速）")
     lines.append(f"- 研究済み: {'、'.join(sorted(m['researched']))}")
     lines.append(f"- 電柱: {m['poles']} 本")
+    stock = defaultdict(list)
+    for e in by_type["container"]:
+        for name, n in (e.get("contents") or {}).items():
+            stock[name].append((n, e["position"]))
+    if stock:
+        def where(v):
+            v = sorted(v, key=lambda t: -t[0])
+            return "、".join(f"{n} 個 {at(p)}" for n, p in v[:3]) + ("、…" if len(v) > 3 else "")
+        lines.append("- 箱の在庫（手で作る前にここから `take` する）: "
+                     + " / ".join(f"{name} 計 {sum(n for n, _ in v)}（{where(v)}）"
+                                  for name, v in sorted(stock.items(), key=lambda kv: -sum(n for n, _ in kv[1]))))
 
     # 燃料や材料を満タンまで入れて待つインサーターは平常なので外す。
     trouble = [e for e in ents if e.get("status") in TROUBLE
