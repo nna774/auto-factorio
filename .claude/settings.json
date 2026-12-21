@@ -1,0 +1,15 @@
+{
+  "enabledPlugins": {
+    "slack@claude-plugins-official": false,
+    "library-update-review@shokai-agent-skills": false,
+    "codex-consultation@shokai-agent-skills": false,
+    "sanity-review@shokai-agent-skills": false,
+    "conversation-context@shokai-agent-skills": false,
+    "cosense-cli@cosense-cli": false,
+    "subagent-consultation@shokai-agent-skills": false,
+    "sorah-spec@sorah-marketplace": false,
+    "software-factory-mode@shokai-agent-skills": false,
+    "kuden@shokai-agent-skills": false,
+    "skill-creator@anthropic-plugin-directory": false
+  }
+}

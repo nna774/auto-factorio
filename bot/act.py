@@ -1,12 +1,14 @@
 """Claude 用の操作 CLI。
   act.py status                 状態を表示
-  act.py do '<json tasks>'      タスクを積み、完了（自動ポーズ）まで待って状態を表示
+  act.py do [--say '<text>'] '<json tasks>'
+                                タスクを積み、完了（自動ポーズ）まで待って状態を表示。--say で先に話す（say と同じ）
   act.py goal '<text>'          現在の目標を記録（画面表示用）
   act.py say [--at X,Y [--zoom Z] [--recap]] '<text>'
                                 実況のナレーションを記録（動画の場面の区切りにもなる）。--at でその場所の絵にする（レーダーで見えている所だけ。締めのまとめは --recap でどこでも）
   act.py camera                 カメラ役を観戦モードにしてキャラに追従させる
   act.py lua '<code>'           任意 Lua（観察用）
-  act.py map [out.md]           工場の地図を Markdown で表示（out.md を渡すとそこにも書く）
+  act.py map [--section 名前]... [--full] [out.md]
+                                工場の地図。既定は研究・困りごと・敵だけ表示（out.md には全部書く）
   act.py grid X1,Y1 X2,Y2       その範囲の資源・建物・ベルトを文字の絵で表示（置き場所を探す時に）
   act.py peek <x> <y>           その位置の設備の中身を見るだけ（取り出さない）
   act.py thumb X,Y epNN [zoom] サムネイル用に GUI なし・昼のスクショを thumb/epNN.png に撮る
@@ -267,7 +269,17 @@ if __name__ == "__main__":
         update_hud(r, st)
         show(st)
     elif cmd == "do":
-        show(do(r, json.loads(sys.argv[2])))
+        args = sys.argv[2:]
+        if args[0] == "--say":
+            # 話してから動く。呼び出しが 1 回で済むので、別々に打つよりトークンが減る
+            text, tasks = args[1], json.loads(args[2])
+            st = status(r)
+            update_hud(r, st)
+            shoot_still(r, st)
+            record("say", tick=st["tick"], text=text)
+        else:
+            tasks = json.loads(args[0])
+        show(do(r, tasks))
     elif cmd == "resume":
         # 敵の割り込みで棚上げした作業を積み直し、終わるまで待つ
         n = int(r.lua('rcon.print(remote.call("claude","resume"))').strip() or 0)
@@ -366,9 +378,22 @@ if __name__ == "__main__":
     elif cmd == "map":
         import factory_map
         text = factory_map.render(factory_map.fetch(r))
-        if len(sys.argv) > 2:
-            Path(sys.argv[2]).write_text(text)
-        print(text, end="")
+        args = sys.argv[2:]
+        full = "--full" in args
+        sections = [args[i + 1] for i, a in enumerate(args) if a == "--section"]
+        files = [a for i, a in enumerate(args) if not a.startswith("--") and (i == 0 or args[i - 1] != "--section")]
+        for f in files:
+            Path(f).write_text(text)
+        if full:
+            print(text, end="")
+        else:
+            # 全部は長く、毎回読むとトークンを食う。既定は頭（研究など）・困りごと・敵だけ
+            parts = text.split("\n## ")
+            keep = [parts[0]] + [p for p in parts[1:] if (sections and any(p.startswith(n) for n in sections))
+                                 or (not sections and p.startswith(("止まっている", "敵")))]
+            print("\n## ".join(keep).rstrip())
+            names = [p.split("\n", 1)[0].split("（")[0] for p in parts[1:]]
+            print(f"\n（ほかの節: {'・'.join(names)}。--section 名前 で見る。--full で全部）")
     elif cmd == "peek":
         x, y = float(sys.argv[2]), float(sys.argv[3])
         print(r.lua(
