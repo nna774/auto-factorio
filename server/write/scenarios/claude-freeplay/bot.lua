@@ -246,8 +246,9 @@ handlers.craft = function(c, task)
     -- first: 列の先頭に割り込む。前の列を取り消して材料を戻し、これを積んでから積み直す
     local before = {}
     if task.first then
-      for i = c.crafting_queue_size, 1, -1 do
-        local it = c.crafting_queue[i]
+      -- 取り消すと中間品の項目も一緒に消えて列が縮むので、毎回いまの末尾を取る
+      while c.crafting_queue_size > 0 do
+        local it = c.crafting_queue[c.crafting_queue_size]
         if not it.prerequisite then table.insert(before, 1, { recipe = it.recipe, count = it.count }) end
         c.cancel_crafting { index = it.index, count = it.count }
       end
@@ -274,7 +275,7 @@ handlers.craft = function(c, task)
   for name, want in pairs(task.goal or {}) do
     if c.get_item_count(name) < want then got = false end
   end
-  if c.crafting_queue_size == 0 or (task.first and got) then
+  if c.crafting_queue_size == 0 or got then
     for _, prod in pairs(prototypes.recipe[task.recipe].products) do
       if prod.type == "item" then research_trigger("craft-item", prod.name, (prod.amount or 1) * task.queued) end
     end
@@ -325,8 +326,9 @@ end
 handlers.cancel_craft = function(c, task)
   local n = 0
   for i = c.crafting_queue_size, 1, -1 do
-    local it = c.crafting_queue[i]
-    if not task.recipe or it.recipe == task.recipe then
+    -- 取り消すと中間品の項目も消えて列が縮む
+    local it = i <= c.crafting_queue_size and c.crafting_queue[i]
+    if it and (not task.recipe or it.recipe == task.recipe) then
       n = n + it.count
       c.cancel_crafting { index = it.index, count = it.count }
     end
@@ -493,6 +495,8 @@ local function on_damaged(event)
   if not (e.valid and e.force.name == "player" and event.force and event.force.name == "enemy") then return end
   -- 地面に残った酸の火は、虫がいなくても建物を焼く。襲撃ではないので数えない
   if not (event.cause and event.cause.valid) or event.cause.type == "fire" then return end
+  -- ワームは動かないので、射程に入れたのはこちら。巣を攻めている最中なので数えない
+  if event.cause.type == "turret" then return end
   if e.type == "character" then return end
   local a = storage.attack
   if not a or game.tick - a.last > ATTACK_QUIET then
@@ -635,7 +639,7 @@ local function status()
     current = storage.queue[1] and storage.queue[1].type or nil,
     damaged = #damaged_near(c, 30),
     under_attack = storage.attack and game.tick - storage.attack.last <= ATTACK_QUIET
-      and { position = storage.attack.position, since = storage.attack.first } or nil,
+      and { position = storage.attack.position, since = storage.attack.first, last = storage.attack.last } or nil,
     finished = done,
   })
 end

@@ -9,6 +9,7 @@
   act.py map [out.md]           工場の地図を Markdown で表示（out.md を渡すとそこにも書く）
   act.py grid X1,Y1 X2,Y2       その範囲の資源・建物・ベルトを文字の絵で表示（置き場所を探す時に）
   act.py peek <x> <y>           その位置の設備の中身を見るだけ（取り出さない）
+  act.py thumb X,Y epNN [zoom] サムネイル用に GUI なし・昼のスクショを thumb/epNN.png に撮る
   act.py save <name>            サーバーで <name>.zip にセーブし、書き終えるまで待つ
   act.py stop                   作業用の写しにセーブしてからサーバーを止める（/quit を直に打たない）
   act.py cut <from> <to>        その tick の区間を動画では 1 秒に縮める
@@ -245,8 +246,11 @@ def show(st):
     if st.get("damaged"):
         print(f'傷んだ建物が近くに {st["damaged"]} 個ある（repair_all で直せる）')
     if st.get("under_attack"):
-        a = st["under_attack"]["position"]
-        print(f'ALERT: 建物が攻撃されている ({a["x"]:.1f}, {a["y"]:.1f})')
+        ua = st["under_attack"]
+        a = ua["position"]
+        ago = (st["tick"] - ua.get("last", st["tick"])) / 60
+        print(f'ALERT: 建物が攻撃されている ({a["x"]:.1f}, {a["y"]:.1f})、最後の被弾は {ago:.0f} 秒前'
+              '（10 秒被弾がなければ消える）')
     for f in st.get("finished", []):
         print(("  ok   " if f["ok"] else "  FAIL ") + f["type"] + ": " + str(f.get("msg", "")))
     if st.get("timeout"):
@@ -378,6 +382,18 @@ if __name__ == "__main__":
         a, b = int(sys.argv[2]), int(sys.argv[3])
         record("cut", tick=b, **{"from": a, "to": b})
         print(f"cut {a}-{b}")
+    elif cmd == "thumb":
+        # サムネイル用。GUI なし・昼で撮る。カメラ役のプレイヤーは名前が空なので、つながっている者で撮る
+        x, y = map(float, sys.argv[2].split(","))
+        zoom = float(sys.argv[4]) if len(sys.argv) > 4 else 0.9
+        path = f"thumb/{sys.argv[3]}.png"
+        out = r.lua('local p=game.connected_players[1] if not p then rcon.print("none") else '
+                    'game.take_screenshot{player=p, daytime=0, '
+                    f'position={{{x},{y}}}, resolution={{1920,1080}}, zoom={zoom}, show_gui=false, '
+                    f'show_entity_info=true, path="{path}"}} rcon.print("ok") end')
+        if out.strip() != "ok":
+            sys.exit("カメラのクライアントがつながっていない（act.py camera の画面を開いてから撮る）")
+        print(f"撮った: camera/write/script-output/{path}（書き終わるまで数秒かかる）")
     elif cmd == "save":
         save(r, sys.argv[2])
     elif cmd == "stop":
