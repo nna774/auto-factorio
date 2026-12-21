@@ -126,6 +126,8 @@ handlers.walk = function(c, task)
       force = c.force,
       radius = radius,
       entity_to_ignore = c,
+      -- 既定では閉じた門を壁とみなす。キャラが近づけば門は開く
+      can_open_gates = true,
       pathfind_flags = { cache = false, prefer_straight_paths = true },
     }
     storage.path_waiting = storage.path_waiting or {}
@@ -218,7 +220,8 @@ handlers.mine = function(c, task)
   task.ticks = (task.ticks or 0) + 1
   if task.ticks > 600 and c.get_item_count(task.item or "wood") == task.before then
     c.mining_state = { mining = false }
-    return finish(task, false, "mining did not start: " .. e.name)
+    local full = c.get_main_inventory().count_empty_stacks() == 0
+    return finish(task, false, "mining did not start: " .. e.name .. (full and " (inventory full)" or ""))
   end
   c.update_selected_entity(e.position)
   c.mining_state = { mining = true, position = e.position }
