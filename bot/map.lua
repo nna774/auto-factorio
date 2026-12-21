@@ -104,6 +104,23 @@ out.hand_turrets = {}
 for _, t in pairs(s.find_entities_filtered{force = "player", type = "ammo-turret"}) do
   if not fed[t.unit_number] then out.hand_turrets[#out.hand_turrets + 1] = pos(t.position) end
 end
+out.wall_ends = {}
+do
+  local W = {}
+  local walls = s.find_entities_filtered{force = "player", type = {"wall", "gate"}}
+  for _, w in pairs(walls) do W[math.floor(w.position.x) .. "," .. math.floor(w.position.y)] = true end
+  for _, w in pairs(walls) do
+    local x, y = math.floor(w.position.x), math.floor(w.position.y)
+    local n, water = 0, false
+    for dx = -1, 1 do for dy = -1, 1 do
+      if (dx ~= 0 or dy ~= 0) then
+        if W[(x + dx) .. "," .. (y + dy)] then n = n + 1 end
+        if s.get_tile(x + dx, y + dy).collides_with("water_tile") then water = true end
+      end
+    end end
+    if n <= 1 and not water then out.wall_ends[#out.wall_ends + 1] = pos(w.position) end
+  end
+end
 out.bare_walls = {}
 for _, w in pairs(s.find_entities_filtered{force = "player", type = {"wall", "gate"}}) do
   if s.count_entities_filtered{force = "player", type = "ammo-turret", position = w.position, radius = 18, limit = 1} == 0 then

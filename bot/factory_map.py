@@ -154,6 +154,24 @@ def render(m):
             near.append((g, d))
     for g, d in near:
         lines.append(f"- 敵の群れ {at(g['position'])}: {g['count']} 匹、建物から約 {d:.0f} マス（近づかず、タレットを用意する）")
+    ends = m.get("wall_ends") or []
+    if ends:
+        lines.append(f"- 壁の端 {len(ends)} か所（壁が途切れている所。門・水辺・建物でふさがっていなければ穴）: "
+                     + "、".join(at(p) for p in ends[:20]) + ("、…" if len(ends) > 20 else ""))
+    # ベルトの終わりのすぐ先（2〜3 マス）に別のベルトがあれば、つなぎ忘れの疑い
+    DIRS = {0: (0, -1), 4: (1, 0), 8: (0, 1), 12: (-1, 0)}
+    at_tile = {(int(b["position"][0] // 1), int(b["position"][1] // 1)) for b in m["belts"]}
+    gaps = []
+    for b in m["belts"]:
+        if b["type"] != "transport-belt" or b["outputs"] or b["direction"] not in DIRS:
+            continue
+        dx, dy = DIRS[b["direction"]]
+        x, y = int(b["position"][0] // 1), int(b["position"][1] // 1)
+        if (x + dx, y + dy) not in at_tile and any((x + dx * k, y + dy * k) in at_tile for k in (2, 3)):
+            gaps.append(b)
+    if gaps:
+        lines.append(f"- ベルトが途切れている疑い {len(gaps)} か所（終わりの 2〜3 マス先に別のベルトがある）: "
+                     + "、".join(at(b["position"]) for b in gaps[:15]))
     bare = m.get("bare_walls") or []
     if bare:
         spots = Counter((round(p[0] / 16) * 16, round(p[1] / 16) * 16) for p in bare)
