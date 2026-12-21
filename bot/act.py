@@ -311,16 +311,28 @@ if __name__ == "__main__":
         show(st)
     elif cmd == "do":
         args = sys.argv[2:]
+        drop = "--drop" in args
+        args = [a for a in args if a != "--drop"]
+        say_text = None
         if args[0] == "--say":
+            say_text, tasks = args[1], json.loads(args[2])
+        else:
+            tasks = json.loads(args[0])
+        # 新しい作業を積むと、割り込みで棚上げした作業は捨てられる。結果の FAIL interrupted を
+        # 見落として捨てたことがあるので（第 18 話）、黙って捨てずに止める
+        st = status(r)
+        susp = st.get("suspended") or []
+        tl = tasks if isinstance(tasks, list) else [tasks]
+        if susp and not drop and any(t.get("type") != "wait" for t in tl):
+            sys.exit(f"割り込みで棚上げした作業が {len(susp)} 個ある（{', '.join(susp)}）。"
+                     "続けるなら先に act.py resume。捨てて新しく積むなら do に --drop を付ける")
+        if say_text is not None:
             # 話してから動く。呼び出しが 1 回で済むので、別々に打つよりトークンが減る
-            text, tasks = args[1], json.loads(args[2])
-            st = status(r)
+            text = say_text
             update_hud(r, st)
             shoot_still(r, st)
             record("say", tick=st["tick"], text=text)
             nudge_goal()
-        else:
-            tasks = json.loads(args[0])
         show(do(r, tasks))
     elif cmd == "resume":
         # 敵の割り込みで棚上げした作業を積み直し、終わるまで待つ
@@ -399,8 +411,18 @@ if __name__ == "__main__":
     elif cmd == "research":
         # 研究所は一度に 1 つしか研究しないが、予約の列に積んでおけば終わり次第次へ進む
         for name in sys.argv[2:]:
-            print(r.lua(f'local ok=game.forces.player.add_research({lua_str(name)}) '
-                        f'rcon.print(ok and "予約した: {name}" or "積めない: {name}（研究済み・前提が足りない・名前違い・列が一杯）")'))
+            # 積めない理由を分けて出す。研究所で進まない研究（trigger）を「積んだ」と話してしまったことがある（第 18 話）
+            print(r.lua(f'local f=game.forces.player local n={lua_str(name)} local t=f.technologies[n] '
+                        'if not t then rcon.print("積めない: "..n.."（その名前の研究はない）") return end '
+                        'if t.researched then rcon.print("積めない: "..n.."（研究済み）") return end '
+                        'local tr=t.prototype.research_trigger '
+                        'if tr then local what=tr.item or tr.entity or tr.fluid or "" if type(what)=="table" then what=what.name or "" end '
+                        'rcon.print("積めない: "..n.."（研究所では進まない研究。条件は "..tr.type.." "..tostring(what).." を満たすと解ける）") return end '
+                        'local miss={} for pn,p in pairs(t.prerequisites) do if not p.researched then miss[#miss+1]=pn end end '
+                        'local ok=f.add_research(n) '
+                        'if ok then rcon.print("予約した: "..n..(#miss>0 and "（前提の "..table.concat(miss,"、").." も列に入った）" or "")) return end '
+                        'if #miss>0 then rcon.print("積めない: "..n.."（前提が済んでいない: "..table.concat(miss,"、").."）") return end '
+                        'rcon.print("積めない: "..n.."（列が一杯か、ほかの理由）")'))
             print(r.lua(f'local f=game.forces.player local n={lua_str(name)} local t=f.technologies[n] if not t then return end '
                         'local made={} for _,e in pairs(game.surfaces[1].find_entities_filtered{force=f,type="assembling-machine"}) do '
                         'local rc=e.get_recipe() if rc then made[rc.name]=true end end local miss={} '

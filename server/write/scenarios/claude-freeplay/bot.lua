@@ -191,9 +191,16 @@ handlers.walk = function(c, task)
       local p = task.path[i].position
       local w = c.surface.find_entities_filtered { position = p, radius = 30, force = "enemy", type = "turret", limit = 1 }[1]
       if w then
+        -- ワームが行き先への道の途中か、遠回りの途中かを判断できるよう、道のりと直線の長さも添える（第 18 話）
+        local total, upto, prev = 0, 0, c.position
+        for j, q in ipairs(task.path) do
+          total = total + dist(prev, q.position)
+          prev = q.position
+          if j == i then upto = total end
+        end
         task.path = nil
         stop_char(c)
-        return finish(task, false, string.format("path passes %s at (%.0f, %.0f) (range ~25); walk via a point 35+ tiles away from it, or add \"unsafe\":true", w.name, w.position.x, w.position.y))
+        return finish(task, false, string.format("path passes %s at (%.0f, %.0f) (range ~25), %.0f tiles into a %.0f-tile path (straight %.0f); walk via a point 35+ tiles away from it, or add \"unsafe\":true", w.name, w.position.x, w.position.y, upto, total, dist(c.position, goal)))
       end
     end
   end
@@ -739,6 +746,11 @@ local function status()
     inventory = inventory_table(c),
     crafting = crafting,
     queue = #storage.queue,
+    suspended = (function()
+      local t = {}
+      for _, x in ipairs(storage.suspended or {}) do t[#t + 1] = x.type end
+      return t
+    end)(),
     deaths = storage.deaths or 0,
     last_death = storage.death,
     current = storage.queue[1] and storage.queue[1].type or nil,
