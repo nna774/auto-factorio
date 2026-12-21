@@ -122,7 +122,20 @@ def render(m):
     trouble = [e for e in ents if e.get("status") in TROUBLE
                and not (e["type"] == "inserter" and e["status"] == "waiting_for_space_in_destination")]
     lines += ["", "## 止まっている・詰まっている設備", ""]
-    lines += [f"- {e['name']} {at(e['position'])}: {e['status']}" + drop_lanes(e) for e in trouble] or ["- なし"]
+    weak = sum(e["status"] in ("low_power", "no_power") for e in trouble)
+    if weak >= 5:
+        lines.append(f"- 電気が足りない・来ていない設備が {weak} 台。発電（ボイラー・蒸気機関）が足りているか、電柱がつながっているか見る")
+    # 同じ名前・同じ状態が並ぶ時は 1 行にまとめる（全部並べると長く、読むたびにトークンを食う）
+    groups = defaultdict(list)
+    for e in trouble:
+        groups[(e["name"], e["status"])].append(e)
+    for (name, status), es in groups.items():
+        if len(es) > 3 and not any(drop_lanes(e) for e in es):
+            lines.append(f"- {name}: {status} {len(es)} 台 " + "、".join(at(e["position"]) for e in es[:4]) + "、…")
+        else:
+            lines += [f"- {e['name']} {at(e['position'])}: {e['status']}" + drop_lanes(e) for e in es]
+    if not trouble:
+        lines.append("- なし")
     # 燃料の通り道が途切れると、止まる前に燃料の残りが一斉に減る
     # インサーターが補う設備は普段 5 個で落ち着く。燃料式インサーター自身は普段 1 個なので外す。
     low = [e for e in ents if isinstance(e.get("fuel"), dict) and e.get("status") not in TROUBLE
