@@ -15,6 +15,8 @@
   act.py trace X,Y [深さ]       その建物か車線の上流と下流をたどる
   act.py rail_path X,Y X,Y [--from-dir 向き] [--to-dir 向き] [--landfill] [--out ファイル]
                                 線路の道筋を探し、do に渡せる task を出す
+  act.py belt_path X,Y X,Y [--from-dir 向き] [--to-dir 向き] [--name fast-transport-belt] [--margin N] [--out ファイル]
+                                ベルトの道筋を探し（ふさがっている所は地下でくぐる）、do に渡せる task を出す
   act.py trains                 列車の状態・時刻表・出発までの見積もり・駅まで歩く時間
   act.py guard on|off           敵が来た時の割り込みを入れる・切る
   act.py spot turret X Y [数] [safe|attack]
@@ -609,6 +611,34 @@ if __name__ == "__main__":
             f'if #types>0 then for _,e in pairs(s.find_entities_filtered{{area={box},type=types,force=ff(types)}}) do es[#es+1]=e end end end '
             'local o={#es.." entities"} for i,e in ipairs(es) do if i>80 then o[#o+1]="..." break end '
             'o[#o+1]=describe(e) end rcon.print(table.concat(o,"\\n"))'))
+    elif cmd == "belt_path":
+        import belt_path
+        args, opts = [], {}
+        rest = sys.argv[2:]
+        while rest:
+            a = rest.pop(0)
+            if a.startswith("--"):
+                opts[a[2:]] = rest.pop(0)
+            else:
+                args.append([float(v) for v in a.split(",")])
+        try:
+            path, tasks = belt_path.run(r, args[0], args[1], opts.get("from-dir"), opts.get("to-dir"),
+                                        opts.get("name", "transport-belt"), int(opts.get("margin", 20)))
+        except belt_path.NoPath as e:
+            sys.exit(f"引けない: {e}")
+        dives = sum(k == "input" for k, *_ in path)
+        print(f"道筋: ベルト {len(path) - 2 * dives}、地下 {dives} 組")
+        last = None
+        for i, (kind, x, y, d) in enumerate(path):
+            if kind != "belt" or d != last or i == len(path) - 1:
+                print(f"  {i:4d}: {({'belt': 'ベルト', 'input': '地下の入口', 'output': '地下の出口'})[kind]} {d} ({x + 0.5:g}, {y + 0.5:g})")
+            last = d
+        text = json.dumps(tasks)
+        if "out" in opts:
+            Path(opts["out"]).write_text(text)
+            print(f"task を {opts['out']} に書いた: act.py check \"$(cat {opts['out']})\" で確かめてから do に渡す")
+        else:
+            print(text)
     elif cmd == "rail_path":
         # rail_path <始点 x,y> <終点 x,y> [--from-dir 向き] [--to-dir 向き] [--landfill] [--out ファイル]
         # 線路の道筋（直線・斜め・曲がり）を、建物と崖を避けて探す。--from-dir を省くと、始点のそばの線路の空いた端から延ばす。

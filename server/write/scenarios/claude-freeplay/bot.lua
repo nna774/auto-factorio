@@ -129,6 +129,18 @@ local function on_rail(surface, p)
   return #surface.find_entities_filtered { type = RAIL_TYPES, position = p, radius = 1.5, limit = 1 } > 0
 end
 
+-- 線路から離れて立てる、一番近い所
+local function off_rail_point(c)
+  local s = c.surface
+  for r = 2, 6 do
+    for k = 0, 7 do
+      local p = { x = c.position.x + r * math.cos(k * math.pi / 4), y = c.position.y + r * math.sin(k * math.pi / 4) }
+      if #s.find_entities_filtered { type = RAIL_TYPES, position = p, radius = 2.5, limit = 1 } == 0
+        and s.can_place_entity { name = "character", position = p, force = c.force } then return p end
+    end
+  end
+end
+
 local function approach_point(c, target, keep)
   local td = dist(c.position, target)
   if td <= keep then return { c.position.x, c.position.y } end
@@ -246,6 +258,11 @@ handlers.walk = function(c, task)
     request_walk_path(c, task, goal, radius)
     return
   end
+  if task.path_failed and task.fallback then
+    task.position, task.radius = task.fallback.position, task.fallback.radius
+    task.fallback, task.path_failed, task.path_requested = nil, nil, nil
+    return
+  end
   if task.path_failed then
     stop_char(c)
     return finish(task, false, "no path")
@@ -275,6 +292,25 @@ handlers.walk = function(c, task)
   while wp and dist(c.position, wp.position) < 0.3 do
     task.wp = task.wp + 1
     wp = task.path[task.wp]
+  end
+  -- 線路に沿って歩いている時に列車が来たら、脇へよけて、通り過ぎてから道を探し直す（第 26 話）
+  if game.tick % 5 == 0 and not task.dodge and on_rail(c.surface, c.position) and train_near(c.surface, c.position, 90) then
+    task.dodge = off_rail_point(c)
+  end
+  if task.dodge then
+    task.dodge_ticks = (task.dodge_ticks or 0) + 1
+    local dx, dy = task.dodge.x - c.position.x, task.dodge.y - c.position.y
+    if math.abs(dx) + math.abs(dy) > 0.5 and task.dodge_ticks < 120 then
+      c.walking_state = { walking = true, direction = DIRS[math.floor(math.atan2(dy, dx) / (math.pi / 4) + 0.5) % 8 + 1] }
+      return
+    end
+    stop_char(c)
+    task.train_wait = (task.train_wait or 0) + 1
+    if game.tick % 5 == 0 and not train_near(c.surface, c.position, 90) then
+      task.dodge, task.dodge_ticks, task.path, task.wp, task.last_pos = nil, nil, nil, nil, nil
+      request_walk_path(c, task, goal, radius)
+    end
+    return
   end
   -- 線路の上を歩くと列車にひかれる（第 22 話、川の橋）。レールに乗る手前で、近くを列車が走っていれば通り過ぎるまで待つ。
   -- 橋のように長くレールの上を歩く時は、その長さの分（列車はキャラの約 8 倍速い）遠くの列車まで見る。レールの上では止まらない
@@ -583,7 +619,8 @@ handlers.place = function(c, task)
     if task.approached then return finish(task, false, "too far to place") end
     task.approached = true
     -- 置く所が水（埋め立てながら線路を延ばす時など）でも歩けるよう、置く所へ向かって置ける距離の手前の点まで歩く
-    table.insert(storage.queue, 1, { type = "walk", position = approach_point(c, p, math.max(1, c.build_distance - 3)), radius = 1, unsafe = task.unsafe })
+    table.insert(storage.queue, 1, { type = "walk", position = approach_point(c, p, math.max(1, c.build_distance - 3)), radius = 1, unsafe = task.unsafe,
+      fallback = { position = { p.x, p.y }, radius = math.max(1, c.build_distance - 2) } })
     return
   end
   local dir = task.direction and defines.direction[task.direction] or defines.direction.north
@@ -592,9 +629,17 @@ handlers.place = function(c, task)
         build_check_type = defines.build_check_type.manual } then
     return finish(task, false, "cannot place " .. name .. " at " .. serpent.line(p))
   end
+  -- 同じ所の旧い設備（石のかまど・遅いベルトなど）は、普通のプレイと同じく置き換える。しないと重なって建つ（第 26 話）
+  local group = prototypes.entity[name].fast_replaceable_group
+  local old
+  if group then
+    for _, o in pairs(s.find_entities_filtered { position = p, radius = 0.4, force = c.force }) do
+      if o.name ~= name and o.prototype.fast_replaceable_group == group then old = o.name end
+    end
+  end
   -- 地下ベルトは underground = "input"/"output" で入口・出口を決める
   local e = s.create_entity { name = name, position = p, direction = dir, force = c.force,
-    raise_built = true, type = task.underground }
+    raise_built = true, type = task.underground, fast_replace = old ~= nil, character = old and c or nil }
   if not e then return finish(task, false, "create failed") end
   -- filter: フィルター付きインサーター・分配器の 1 枠目（例 "coal"）
   if e.type == "splitter" then
@@ -606,7 +651,7 @@ handlers.place = function(c, task)
   if task.recipe and e.type == "assembling-machine" then e.set_recipe(task.recipe) end
   c.remove_item { name = item, count = need }
   research_trigger("build-entity", name, 1)
-  finish(task, true, "placed " .. name .. " at " .. serpent.line(e.position))
+  finish(task, true, "placed " .. name .. " at " .. serpent.line(e.position) .. (old and (" (replaced " .. old .. ")") or ""))
 end
 
 -- 分配器の設定。filter: 絞り込む品（その品は priority の側の出口へ、ほかは反対側へ）。
