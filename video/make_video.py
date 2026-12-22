@@ -26,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
+import pace
 import yomi
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -272,19 +273,16 @@ def action_clip(frames, overlay, out, work, seed, idle=()):
         "-t", f"{max(total, 1 / FPS):.3f}", *ENCODE, str(out))
 
 
-def live_clip(frames, ov_say, ov_act, wav, out, work, seed, idle=()):
-    """話している間も、その後の操作のコマを流す（既定。--still で静止画）。
-
-    操作がセリフより短ければ、セリフの長さまで遅くして流す（実時間より遅くはしない）。足りない分は最後のコマで止める。
-    """
+def live_clip(still, frames, head, marked, ov_say, ov_act, wav, out, work, seed, idle=()):
+    """head 秒までは操作前の絵 still で話し、そこから操作のコマを流す（既定。--still で静止画）。"""
     narr = duration(wav) + 0.4
     durs, labels = frame_durations(frames, idle)
+    hold, k = pace.schedule(head, marked, narr, sum(durs), SPEED)
+    durs = [d * k for d in durs]
+    labels = [(hold + a * k, hold + b * k, label) for a, b, label in labels]
+    if hold >= 1 / FPS:
+        frames, durs = [still, *frames], [hold, *durs]
     total = sum(durs)
-    if total < narr:
-        k = min(narr / total, SPEED) if total > 0 else 1.0
-        durs = [d * k for d in durs]
-        labels = [(a * k, b * k, label) for a, b, label in labels]
-        total = sum(durs)
     dur = max(narr, total)
     lst = work / (out.stem + ".txt")
     lines = []
@@ -474,11 +472,13 @@ def main():
         if args.live and len(moving) >= 2 and not sc["frame"]:
             ov2 = work / f"s{i:03d}_act.png"
             clip = work / f"s{i:03d}_live.mp4"
+            head = pace.head_seconds(sc["raw"], duration(wav), wav)
+            marked = pace.split(sc["raw"])[2]
             rebuilt["act"] += cached(
                 clip, ["live", spoken, sc["text"], sc["tick"], end, tokens, sc["goal"], [str(f[1]) for f in moving], i, spans],
                 lambda: (overlay_png(ov, sc["tick"], tokens, sc["goal"], subtitle=sc["text"]),
                          overlay_png(ov2, sc["tick"], tokens, sc["goal"]),
-                         live_clip(moving, ov, ov2, wav, clip, work, seed=i * 2, idle=spans)),
+                         live_clip(still, moving, head, marked, ov, ov2, wav, clip, work, seed=i * 2, idle=spans)),
                 inputs=[wav], jobs=jobs)
             clips.append(clip)
             print(f"scene {i}: tick {sc['tick']}-{end}, {len(moving)} frames (live): {sc['text']}", flush=True)

@@ -31,13 +31,18 @@ def load_dict():
 RUBY = re.compile(r"[\u3005\u4e00-\u9fff]+《([^》]+)》")
 
 
+# 操作の絵を流し始める所の印。1 本に 1 つ、字幕にも読み上げにも出さない（pace.py）。
+MARK = re.compile(r"[｜|]")
+
+
 def display(text):
-    """字幕に出す文にする。読みの指定《…》を外す。"""
-    return re.sub(r"《[^》]*》", "", text)
+    """字幕に出す文にする。読みの指定《…》と操作の始まりの印を外す。"""
+    return MARK.sub("", re.sub(r"《[^》]*》", "", text))
 
 
 def apply(text, d=None):
     """読み上げ用の文にする。読みの指定を先に当て、残りを長い表記から順に置き換える。"""
+    text = MARK.sub("", text)
     # ひらがなのまま渡すと前の助詞とつながって区切りを誤る（「中に・はいれる」が「中には・いれる」）ので、カタカナにする
     text = RUBY.sub(lambda mt: "".join(chr(ord(ch) + 0x60) if "ぁ" <= ch <= "ゖ" else ch for ch in mt.group(1)), text)
     # 数の後の「話」は「わ」。「22話かけて」を「ニジュウニ・ハナシカケテ」と読んだ（第 22 話）
