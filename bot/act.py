@@ -14,6 +14,7 @@
   act.py rate [item ...]        その品の 1 分あたりの生産・消費（直近 10 分）。省くと板・中間品・研究パックなど
   act.py peek <x> <y> | peek X,Y [X,Y ...]
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
+  act.py fluid X,Y [上限]       液体の建物の口ごとに何用か・中身・口の位置と、管をたどった行き先（管を指せばその流れ）
   act.py thumb X,Y epNN [zoom] サムネイル用に GUI なし・昼のスクショを thumb/epNN.png に撮る
   act.py save <name>            サーバーで <name>.zip にセーブし、書き終えるまで待つ
   act.py stop                   作業用の写しにセーブしてからサーバーを止める（/quit を直に打たない）
@@ -735,6 +736,12 @@ if __name__ == "__main__":
             'if e.type~="resource" and e.type~="character" then o[#o+1]=describe(e) found=true end end '
             'if not found then o[#o+1]=string.format("(%g,%g) 何もない",q[1],q[2]) end end '
             'rcon.print(table.concat(o,"\\n"))'))
+    elif cmd == "fluid":
+        # fluid <x,y> [上限]: 液体の建物の口ごとに、何用か・中身・口の位置と、そこから管をたどった行き先を出す。管を指せばその流れの行き先
+        x, y = (float(v) for v in sys.argv[2].split(","))
+        limit = int(sys.argv[3]) if len(sys.argv) > 3 else 400
+        code = (Path(__file__).with_name("fluid.lua")).read_text()
+        print(r.lua(f"local ARG={{x={x},y={y},limit={limit}}} " + code))
     elif cmd == "cut":
         # 動画で縮める区間を記録する（道具が固まって時間だけ進んだ間など）
         a, b = int(sys.argv[2]), int(sys.argv[3])

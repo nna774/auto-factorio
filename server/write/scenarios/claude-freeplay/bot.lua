@@ -94,6 +94,41 @@ end
 
 -- 半径の中に候補が複数あれば、指定の位置に一番近いものを選ぶ（落ちている物を並べて拾う時に取り違えないため）
 -- target へ向かう線の上で、target から keep マス以内の、歩ける升（水でない）の点を、なるべく遠くから探す
+local function request_walk_path(c, task, goal, radius)
+  task.path_id = c.surface.request_path {
+    bounding_box = c.prototype.collision_box,
+    collision_mask = c.prototype.collision_mask,
+    start = c.position,
+    goal = goal,
+    force = c.force,
+    radius = radius,
+    entity_to_ignore = c,
+    -- 既定では閉じた門を壁とみなす。キャラが近づけば門は開く
+    can_open_gates = true,
+    pathfind_flags = { cache = false, prefer_straight_paths = true },
+  }
+  storage.path_waiting = storage.path_waiting or {}
+  storage.path_waiting[task.path_id] = task
+end
+
+local RAIL_TYPES = { "straight-rail", "curved-rail-a", "curved-rail-b", "half-diagonal-rail" }
+
+-- p から within マス以内に、走っている（走り出す）列車があるか
+local function train_near(surface, p, within)
+  for _, t in pairs(game.train_manager.get_trains { surface = surface }) do
+    if math.abs(t.speed) > 0.01 or t.state == defines.train_state.on_the_path then
+      for _, loco in pairs({ t.front_stock, t.back_stock }) do
+        if loco and loco.valid and dist(loco.position, p) < within then return true end
+      end
+    end
+  end
+  return false
+end
+
+local function on_rail(surface, p)
+  return #surface.find_entities_filtered { type = RAIL_TYPES, position = p, radius = 1.5, limit = 1 } > 0
+end
+
 local function approach_point(c, target, keep)
   local td = dist(c.position, target)
   if td <= keep then return { c.position.x, c.position.y } end
@@ -154,6 +189,9 @@ handlers.walk = function(c, task)
         notes[#notes + 1] = string.format("detour: walked ~%.0f tiles for %.0f straight, farthest off the line at (%.0f, %.0f); a gate in the wall on the straight line may shorten it", len, straight, far.x, far.y)
       end
     end
+    if task.train_wait then
+      notes[#notes + 1] = string.format("waited %.0f s before the rails for a train to pass", task.train_wait / 60)
+    end
     if task.gear_warning then notes[#notes + 1] = task.gear_warning end
     -- ベルトの上で止まると、その後の wait の間に運ばれる（第 19 話）
     if c.surface.find_entities_filtered { position = c.position, type = { "transport-belt", "underground-belt", "splitter" }, limit = 1 }[1] then
@@ -189,20 +227,7 @@ handlers.walk = function(c, task)
       end
     end
     if missing then c.surface.force_generate_chunk_requests() end
-    task.path_id = c.surface.request_path {
-      bounding_box = c.prototype.collision_box,
-      collision_mask = c.prototype.collision_mask,
-      start = c.position,
-      goal = goal,
-      force = c.force,
-      radius = radius,
-      entity_to_ignore = c,
-      -- 既定では閉じた門を壁とみなす。キャラが近づけば門は開く
-      can_open_gates = true,
-      pathfind_flags = { cache = false, prefer_straight_paths = true },
-    }
-    storage.path_waiting = storage.path_waiting or {}
-    storage.path_waiting[task.path_id] = task
+    request_walk_path(c, task, goal, radius)
     return
   end
   if task.path_failed then
@@ -234,6 +259,35 @@ handlers.walk = function(c, task)
   while wp and dist(c.position, wp.position) < 0.3 do
     task.wp = task.wp + 1
     wp = task.path[task.wp]
+  end
+  -- 線路の上を歩くと列車にひかれる（第 22 話、川の橋）。レールに乗る手前で、近くを列車が走っていれば通り過ぎるまで待つ。
+  -- 橋のように長くレールの上を歩く時は、その長さの分（列車はキャラの約 8 倍速い）遠くの列車まで見る。レールの上では止まらない
+  if game.tick % 5 == 0 then
+    local s = c.surface
+    task.hold = nil
+    if (task.train_wait or 0) < 3600 and not on_rail(s, c.position) then
+      for k = task.wp, math.min(task.wp + 4, #task.path) do
+        local q = task.path[k].position
+        if dist(q, c.position) > 3 then break end
+        if on_rail(s, q) then
+          local run, prev = 0, q
+          for j = k + 1, #task.path do
+            local w = task.path[j].position
+            if not on_rail(s, w) then break end
+            run = run + dist(prev, w)
+            prev = w
+            if run > 200 then break end
+          end
+          if train_near(s, q, 45 + run * 8) then task.hold = true end
+          break
+        end
+      end
+    end
+  end
+  if task.hold then
+    c.walking_state = { walking = false, direction = defines.direction.north }
+    task.train_wait = (task.train_wait or 0) + 1
+    return
   end
   local target = wp and wp.position or goal
   local dx, dy = target.x - c.position.x, target.y - c.position.y
