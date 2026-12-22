@@ -696,6 +696,72 @@ handlers.train = function(c, task)
     ok and "" or " (no path to the next station: check the rails and the station name)"))
 end
 
+-- ride: {type="ride", station="油田", position?={x,y}, max_wait?=秒}  駅で待っている列車まで歩いて乗り、その駅に着いたら降りる。
+-- position を省くと、時刻表にその駅がある列車のうち一番近い物に乗る。出発まで max_wait 秒（既定 60）を過ぎたら降りて FAIL
+local function train_goes_to(t, name)
+  local sc = t.schedule
+  for _, r in ipairs(sc and sc.records or {}) do if r.station == name then return true end end
+  return false
+end
+
+handlers.ride = function(c, task)
+  local name = task.station
+  if not name then return finish(task, false, "ride needs a station name") end
+  if not task.loco then
+    local best, bd
+    local area = task.position and { position = pos_of(task.position), radius = 8 } or { position = c.position, radius = 80 }
+    for _, e in pairs(c.surface.find_entities_filtered { position = area.position, radius = area.radius, type = "locomotive", force = c.force }) do
+      if train_goes_to(e.train, name) and not e.train.manual_mode then
+        local d = dist(e.position, c.position)
+        if not bd or d < bd then best, bd = e, d end
+      end
+    end
+    if not best then return finish(task, false, "no automatic train going to " .. name .. " within " .. area.radius .. " tiles") end
+    task.loco = best
+    task.start_tick = game.tick
+  end
+  local loco = task.loco
+  if not loco.valid then
+    if c.vehicle then c.driving = false end
+    return finish(task, false, "the train is gone")
+  end
+  local t = loco.train
+  if c.vehicle ~= loco then
+    if task.boarded then return finish(task, false, "left the train before " .. name) end
+    if dist(c.position, loco.position) > 4 then
+      if task.approached then return finish(task, false, "could not reach the train at " .. serpent.line(loco.position)) end
+      task.approached = true
+      table.insert(storage.queue, 1, { type = "walk", position = { x = loco.position.x, y = loco.position.y }, radius = 3 })
+      return
+    end
+    if t.state ~= defines.train_state.wait_station and math.abs(t.speed) > 0.01 then
+      return finish(task, false, "the train left before you got on")
+    end
+    if not pcall(function() loco.set_passenger(c) end) or c.vehicle ~= loco then loco.set_driver(c) end
+    if c.vehicle ~= loco then return finish(task, false, "could not get on the train") end
+    task.boarded, task.board_tick = true, game.tick
+    log_line("got on train " .. t.id .. " to " .. name)
+    return
+  end
+  local at = t.state == defines.train_state.wait_station and t.station
+  if at and at.valid and at.backer_name == name and task.departed then
+    c.driving = false
+    return finish(task, true, string.format("rode train %d to %s: waited %.0f s to leave, %.0f s on the way; got off at (%.1f, %.1f)",
+      t.id, name, (task.departed - task.board_tick) / 60, (game.tick - task.departed) / 60, c.position.x, c.position.y))
+  end
+  if not task.departed then
+    if math.abs(t.speed) > 0.01 then
+      task.departed = game.tick
+    elseif game.tick - task.board_tick > (task.max_wait or 60) * 60 then
+      c.driving = false
+      return finish(task, false, string.format("the train did not leave within %d s; got off", task.max_wait or 60))
+    end
+  elseif game.tick - task.departed > 36000 then
+    c.driving = false
+    return finish(task, false, "did not arrive at " .. name .. " within 10 min; got off")
+  end
+end
+
 -- rail_line: {type="rail_line", position, direction="north"|"east", length}  まっすぐの線路を敷く。
 -- straight-rail は 2 マスずつ置く。曲がりは place で curved-rail-a / curved-rail-b を置く
 handlers.rail_line = function(c, task)
@@ -874,7 +940,7 @@ local function attack_alert(c, task)
 end
 
 local function guard(c, task)
-  if game.tick % 15 ~= 0 or storage.guard == false then return end
+  if game.tick % 15 ~= 0 or storage.guard == false or c.vehicle then return end
   attack_alert(c, task)
   task = storage.queue[1]
   local units = c.surface.find_entities_filtered { type = "unit", force = "enemy", position = c.position, radius = GUARD_RADIUS }
@@ -899,7 +965,7 @@ end
 -- 酸よけ: 止まってする作業（置く・入れる・撃つ・待つなど）の途中で足元に酸（ワームの酸の火）があれば、火のない近くへずれる。
 -- 立ち止まったまま酸を浴び続けていた（第 22 話の後でユーザーから）。歩いている間は歩き終われば抜けるので見ない
 local function dodge_acid(c, task)
-  if game.tick % 15 ~= 0 or not task or task.type == "walk" then return end
+  if game.tick % 15 ~= 0 or not task or task.type == "walk" or c.vehicle then return end
   local s = c.surface
   local fires = s.find_entities_filtered { type = "fire", position = c.position, radius = 1.5 }
   if #fires == 0 then return end
@@ -944,8 +1010,40 @@ local function record_frame()
     path = string.format("%s/%08d.jpg", rec.dir, game.tick) }
 end
 
+-- 列車の記録: 駅に着いた時刻・積み荷の量の移り変わり・駅から駅までかかった時間。act.py trains が出発までの見積もりと片道の時間に使う
+local function cargo_total(t)
+  local n = 0
+  for _, v in pairs(t.get_fluid_contents()) do n = n + v end
+  for _, v in pairs(t.get_contents()) do n = n + (v.count or 0) end
+  return n
+end
+
+local function sample_trains()
+  if game.tick % 60 ~= 0 then return end
+  local rec = storage.train_rec or {}
+  storage.train_rec = rec
+  storage.trips = storage.trips or {}
+  for _, t in pairs(game.train_manager.get_trains { surface = game.surfaces[1] }) do
+    local key = tostring(t.id)
+    local r = rec[key] or {}
+    rec[key] = r
+    local st = t.state == defines.train_state.wait_station and t.station and t.station.valid and t.station.backer_name or nil
+    if st and r.at ~= st then
+      if r.left_from and r.left_tick then storage.trips[r.left_from .. "→" .. st] = math.floor((game.tick - r.left_tick) / 60) end
+      r.at, r.arrived, r.samples = st, game.tick, {}
+    elseif not st and r.at then
+      r.left_from, r.left_tick, r.at = r.at, game.tick, nil
+    end
+    if st then
+      table.insert(r.samples, { game.tick, cargo_total(t) })
+      if #r.samples > 20 then table.remove(r.samples, 1) end
+    end
+  end
+end
+
 local function on_tick()
   record_frame()
+  sample_trains()
   local c = char()
   if not c then
     if not storage.death then return end
@@ -1125,6 +1223,7 @@ bot.add_remote_interface = function()
       return #back
     end,
     set = function(key, value) storage[key] = value end,
+    train_info = function() return helpers.table_to_json({ rec = storage.train_rec or {}, trips = storage.trips or {}, tick = game.tick }) end,
   })
 end
 

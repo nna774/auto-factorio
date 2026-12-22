@@ -524,20 +524,8 @@ if __name__ == "__main__":
         if rails > 0:
             print(f"レールは {rails} 本要る。手持ちと箱を先に見る")
     elif cmd == "trains":
-        # trains: 列車ごとに、状態・手動か自動か・時刻表・車両の燃料と積み荷を出す
-        print(r.lua(
-            'local ts={} for k,v in pairs(defines.train_state) do ts[v]=k end local o={} '
-            'for _,t in pairs(game.train_manager.get_trains{surface=game.surfaces[1]}) do '
-            'local c=t.front_stock local l=string.format("train %d at (%.0f,%.0f): %s, %s, speed %.2f",t.id,c.position.x,c.position.y,t.manual_mode and "manual" or "automatic",ts[t.state] or t.state,t.speed) '
-            'local sc=t.schedule if sc and sc.records then local st={} for i,r in ipairs(sc.records) do local w={} for _,wc in ipairs(r.wait_conditions or {}) do local cd=wc.condition local cs=(cd and cd.first_signal) and (" "..cd.first_signal.name..(cd.comparator or "")..tostring(cd.constant or "")) or "" w[#w+1]=wc.type..cs..(wc.ticks and (" "..math.floor(wc.ticks/60).."s") or "") end '
-            'st[#st+1]=(i==sc.current and ">" or "")..(r.station or "?").."["..table.concat(w," ").."]" end l=l.."\\n  schedule: "..table.concat(st," → ") else l=l.."\\n  schedule: none" end '
-            'for _,car in ipairs(t.carriages) do local d="  "..car.name..string.format(" (%.0f,%.0f)",car.position.x,car.position.y) '
-            'local fi=car.get_fuel_inventory and car.get_fuel_inventory() if fi then local f={} for _,it in pairs(fi.get_contents()) do f[#f+1]=it.name.."x"..it.count end d=d.." fuel="..(#f>0 and table.concat(f,",") or "EMPTY") end '
-            'if car.type=="fluid-wagon" then local f={} for k,v in pairs(car.get_fluid_contents()) do f[#f+1]=string.format("%s %.0f",k,v) end d=d.." fluid="..(#f>0 and table.concat(f,",") or "empty") end '
-            'if car.type=="cargo-wagon" then local f={} for _,it in pairs(car.get_inventory(defines.inventory.cargo_wagon).get_contents()) do f[#f+1]=it.name.."x"..it.count end d=d.." cargo="..(#f>0 and table.concat(f,",") or "empty") end '
-            'l=l.."\\n"..d end o[#o+1]=l end '
-            'local stops={} for _,e in pairs(game.surfaces[1].find_entities_filtered{type="train-stop"}) do stops[#stops+1]=string.format("%s (%.0f,%.0f)",e.backer_name,e.position.x,e.position.y) end '
-            'o[#o+1]="stations: "..(#stops>0 and table.concat(stops,", ") or "none") rcon.print(#o>1 and table.concat(o,"\\n") or ("no trains. "..o[1]))'))
+        # trains: 列車ごとに、状態・時刻表・駅で待っている列車の出発までの見積もり・車両の燃料と積み荷、駅までの距離、片道にかかった時間を出す
+        print(r.lua((Path(__file__).with_name("trains.lua")).read_text()))
     elif cmd == "guard":
         # guard on|off: 敵が来た時の割り込みを入れる・切る（巣を攻める間は off にし、終わったら on に戻す）
         on = {"on": "true", "off": "false"}.get(sys.argv[2] if len(sys.argv) > 2 else "")
