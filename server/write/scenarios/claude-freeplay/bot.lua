@@ -708,8 +708,13 @@ handlers.train = function(c, task)
   for k, v in pairs(defines.train_state) do sn[v] = k end
   local state = sn[t.state] or tostring(t.state)
   local ok = t.state ~= defines.train_state.no_path and t.state ~= defines.train_state.path_lost
-  finish(task, ok, string.format("train %d: %s, %s%s", t.id, t.manual_mode and "manual" or "automatic", state,
-    ok and "" or " (no path to the next station: check the rails and the station name)"))
+  -- 燃料を入れ忘れた機関車は、自動にしても動かない（第 24 話）
+  local dry = {}
+  for _, l in pairs(t.locomotives.front_movers) do if l.get_fuel_inventory().is_empty() then dry[#dry + 1] = string.format("(%.0f, %.0f)", l.position.x, l.position.y) end end
+  for _, l in pairs(t.locomotives.back_movers) do if l.get_fuel_inventory().is_empty() then dry[#dry + 1] = string.format("(%.0f, %.0f)", l.position.x, l.position.y) end end
+  finish(task, ok, string.format("train %d: %s, %s%s%s", t.id, t.manual_mode and "manual" or "automatic", state,
+    ok and "" or " (no path to the next station: check the rails and the station name)",
+    #dry > 0 and ("; NO FUEL in the locomotive at " .. table.concat(dry, ", ") .. ": insert coal, or it will not move") or ""))
 end
 
 -- ride: {type="ride", station="油田", position?={x,y}, max_wait?=秒}  駅で待っている列車まで歩いて乗り、その駅に着いたら降りる。

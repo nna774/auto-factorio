@@ -10,6 +10,16 @@
   act.py map [--section 名前]... [--full] [out.md]
                                 工場の地図。既定は研究・困りごと・敵だけ表示（out.md には全部書く）
   act.py grid X1,Y1 X2,Y2       その範囲の資源・建物・ベルトを文字の絵で表示（置き場所を探す時に）
+  act.py area X1,Y1 X2,Y2 [種類 ...] [--enemy]
+                                範囲の建物を 1 行ずつ（状態・レシピ・中身・向き・インサーターの from/to・ベルトの車線など）
+  act.py trace X,Y [深さ]       その建物か車線の上流と下流をたどる
+  act.py rail_path X,Y X,Y [--from-dir 向き] [--to-dir 向き] [--landfill] [--out ファイル]
+                                線路の道筋を探し、do に渡せる task を出す
+  act.py trains                 列車の状態・時刻表・出発までの見積もり・駅まで歩く時間
+  act.py guard on|off           敵が来た時の割り込みを入れる・切る
+  act.py spot turret X Y [数] [safe|attack]
+                                ワームの射程を見て、タレットを置ける所を出す
+  act.py recipe <名前>          レシピの材料・できる物・時間と、作っている組立機の数
   act.py find <資源名>          地図に表示済みの所（レーダーで見えた所も）から、その資源の場所を近い順に出す（crude-oil など）
   act.py rate [item ...]        その品の 1 分あたりの生産・消費（直近 10 分）。省くと板・中間品・研究パックなど
   act.py peek <x> <y> | peek X,Y [X,Y ...]
@@ -389,7 +399,32 @@ def show(st):
         print("  (timeout: still running)")
 
 
+def bad_args(kind, value, tb):
+    # 引数の誤りで例外の山を見せない。spot・rail_path などが ValueError で落ちていた（第 24 話）
+    if kind in (ValueError, IndexError, json.JSONDecodeError) and len(sys.argv) > 1:
+        print(f"引数が違う（{kind.__name__}: {value}）。使い方は python3 bot/act.py --help")
+        sys.exit(2)
+    sys.__excepthook__(kind, value, tb)
+
+
+# 1 話のスクショは約 3.5GB、書き出しは約 2GB 要る。満杯になると、ゲームは進むのにスクショが書けず抜ける（第 24 話）
+DISK_STOP_GB = 1.5
+DISK_WARN_GB = 5
+
+
+def disk_free_gb():
+    import shutil
+    return shutil.disk_usage(SHOT_ROOT if SHOT_ROOT.exists() else LOGS).free / 2**30
+
+
 if __name__ == "__main__":
+    if len(sys.argv) < 2 or sys.argv[1] in ("--help", "-h", "help") or (sys.argv[1] != "say" and "--help" in sys.argv):
+        print(__doc__)
+        sys.exit(0)
+    if sys.argv[1] == "say" and sys.argv[2:] in (["--help"], ["-h"]):
+        print(__doc__)
+        sys.exit(0)
+    sys.excepthook = bad_args
     r = RCON()
     r.lua("rcon.print(1)")  # 初回の実績無効化警告を吸収
     cmd = sys.argv[1]
@@ -406,6 +441,11 @@ if __name__ == "__main__":
             say_text, tasks = args[1], json.loads(args[2])
         else:
             tasks = json.loads(args[0])
+        free = disk_free_gb()
+        if free < DISK_STOP_GB:
+            sys.exit(f"ディスクの空きが {free:.1f}GB しかない。スクショが書けず抜けるので積まなかった。司令塔に空けてもらう")
+        if free < DISK_WARN_GB:
+            print(f"注意: ディスクの空きが {free:.1f}GB。書き出しに約 2GB 要るので、司令塔に知らせる")
         # 新しい作業を積むと、割り込みで棚上げした作業は捨てられる。結果の FAIL interrupted を
         # 見落として捨てたことがあるので（第 18 話）、黙って捨てずに止める
         st = status(r)
@@ -725,6 +765,16 @@ if __name__ == "__main__":
             'if e.type~="resource" and e.type~="character" then o[#o+1]=describe(e) found=true end end '
             'if not found then o[#o+1]=string.format("(%g,%g) 何もない",q[1],q[2]) end end '
             'rcon.print(table.concat(o,"\\n"))'))
+    elif cmd == "recipe":
+        # recipe <名前>: 材料・できる物・時間、研究で解けているか、その品を作る組立機の数（Lua で引いていた。第 24 話）
+        name = sys.argv[2]
+        print(r.lua(
+            f'local n={lua_str(name)} local rc=game.forces.player.recipes[n] '
+            'if not rc then local alt={} for k,v in pairs(game.forces.player.recipes) do for _,pr in pairs(v.products) do if pr.name==n then alt[#alt+1]=k end end end '
+            'rcon.print(n.." というレシピはない"..(#alt>0 and ("。"..n.." ができるレシピ: "..table.concat(alt,"、")) or "")) return end '
+            'local function list(t) local o={} for _,x in pairs(t) do o[#o+1]=x.name.."x"..(x.amount or ((x.amount_min or 0).."-"..(x.amount_max or 0))) end return table.concat(o,"、") end '
+            'local made=0 for _,e in pairs(game.surfaces[1].find_entities_filtered{force="player",type={"assembling-machine","furnace"}}) do local r=e.get_recipe() if r and r.name==n then made=made+1 end end '
+            'rcon.print(string.format("%s: 材料 %s → %s、%.1f 秒、%s。作っている設備 %d 台",n,list(rc.ingredients),list(rc.products),rc.energy,rc.enabled and "研究で解けている" or "まだ解けていない",made))'))
     elif cmd == "check":
         # check '<json tasks>': do に渡す予定の task のうち place を、置かずに確かめる。置けない物はふさいでいる物を出し、要る数と手持ちを比べる
         tasks = json.loads(sys.argv[2])
@@ -733,7 +783,7 @@ if __name__ == "__main__":
         places = [t for t in tasks if t.get("type") == "place"]
         print(r.lua(
             f'local ts=helpers.json_to_table({lua_str(json.dumps(places))}) local s=game.surfaces[1] '
-            'local c=remote.call("claude","character") local o={} local need={} local bad=0 '
+            'local c=remote.call("claude","character") local o={} local need={} local bad=0 local done_n=0 '
             'for i,t in ipairs(ts) do local name=t.name local item=nil '
             'if not prototypes.entity[name] and prototypes.item[name] and prototypes.item[name].place_result then item=name name=prototypes.item[name].place_result.name end '
             'local pe=prototypes.entity[name] '
@@ -742,14 +792,24 @@ if __name__ == "__main__":
             'if item then need[item]=(need[item] or 0)+((its and its[1] and its[1].count) or 1) end '
             'local d=t.direction and defines.direction[t.direction] or defines.direction.north '
             'local pos={x=t.position[1] or t.position.x,y=t.position[2] or t.position.y} '
-            'if not s.can_place_entity{name=name,position=pos,direction=d,force="player",build_check_type=defines.build_check_type.manual} then bad=bad+1 '
+            # 途中で止まった工事の続きで、もう置いた物とまだの物を分けられるように（第 24 話は Lua で判定していた）
+            'local same=s.find_entities_filtered{name=name,position=pos,limit=1}[1] '
+            'if same and (not t.direction or same.direction==d) then done_n=done_n+1 if item then need[item]=need[item]-((its and its[1] and its[1].count) or 1) end '
+            'elseif not s.can_place_entity{name=name,position=pos,direction=d,force="player",build_check_type=defines.build_check_type.manual} then bad=bad+1 '
             'local bb=pe.collision_box local box={{pos.x+bb.left_top.x,pos.y+bb.left_top.y},{pos.x+bb.right_bottom.x,pos.y+bb.right_bottom.y}} '
             'local w={} for _,e in pairs(s.find_entities_filtered{area=box}) do if e.type~="resource" and e.type~="character" then w[#w+1]=string.format("%s (%g,%g)",e.name,e.position.x,e.position.y) end end '
             'local water=s.count_tiles_filtered{area=box,collision_mask="water_tile"} if water>0 then w[#w+1]="水 "..water.." 升" end '
             'if #w==0 then w[#w+1]="ふさぐ物は見えない（電柱の線・地面の種類・すでに同じ物がある、など）" end '
             'o[#o+1]=string.format("%d. %s (%g,%g) %s: 置けない。%s",i,name,pos.x,pos.y,t.direction or "north",table.concat(w,"、")) end end end '
+            # ベルトの終わりの 1 マス先に、この束にない既存のベルトがあれば、流れ込むと注意する（第 24 話で、石炭が鋼のベルトへ混ざった）
+            'local planned={} for _,t in ipairs(ts) do local x=t.position[1] or t.position.x local y=t.position[2] or t.position.y planned[x..","..y]=true end '
+            'local V={north={0,-1},east={1,0},south={0,1},west={-1,0}} '
+            'for i,t in ipairs(ts) do local nm=t.name if nm=="transport-belt" or nm=="fast-transport-belt" or nm=="express-transport-belt" or ((nm or ""):find("underground%-belt") and t.belt_to_ground_type=="output") then '
+            'local v=V[t.direction or "north"] if v then local x=(t.position[1] or t.position.x)+v[1] local y=(t.position[2] or t.position.y)+v[2] '
+            'if not planned[x..","..y] and not s.find_entities_filtered{name=nm,position={x-v[1],y-v[2]},limit=1}[1] then local b=s.find_entities_filtered{position={x,y},type={"transport-belt","underground-belt","splitter"},limit=1}[1] '
+            'if b then o[#o+1]=string.format("%d. %s (%g,%g) %s: 注意。先の (%g,%g) の %s へ流れ込む（終わりにするなら向きか場所を変える）",i,nm,x-v[1],y-v[2],t.direction or "north",x,y,b.name) end end end end end '
             'local lack={} for it,n in pairs(need) do local h=c.get_item_count(it) if h<n then lack[#lack+1]=it.." "..n.." 要る・手持ち "..h end end '
-            'o[#o+1]=string.format("place %d 個のうち置けない %d 個",#ts,bad) '
+            'o[#o+1]=string.format("place %d 個のうち置けない %d 個%s",#ts,bad,done_n>0 and ("、もう置いてある "..done_n.." 個（task から外してよい）") or "") '
             'o[#o+1]=#lack>0 and ("足りない: "..table.concat(lack,"、")) or "手持ちは足りている" '
             'rcon.print(table.concat(o,"\\n"))'))
     elif cmd == "fluid":

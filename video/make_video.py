@@ -425,7 +425,11 @@ def main():
         args.out = str(ROOT / "video" / "out" / (args.episode or "trial") / "episode.mp4")
 
     events = [json.loads(l) for l in TIMELINE.read_text().splitlines()]
-    frames = sorted((int(p.stem), p) for p in FRAMES.glob("*.[pj][np]g"))
+    # ディスクが満杯の間は 0 バイトの画像ができる。読むと書き出しが壊れるので飛ばす（第 24 話）
+    empty = [p for p in FRAMES.glob("*.[pj][np]g") if p.stat().st_size == 0]
+    if empty:
+        print(f"0 バイトの画像 {len(empty)} 枚を飛ばす（ディスクが満杯だった間の物）")
+    frames = sorted((int(p.stem), p) for p in FRAMES.glob("*.[pj][np]g") if p.stat().st_size > 0)
     curve = token_curve()
     out = Path(args.out).resolve()  # 部品の鍵に場所が入るので、相対・絶対の書き方で作り直しにならないようそろえる
     work = out.parent / "work"
