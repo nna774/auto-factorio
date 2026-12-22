@@ -4,6 +4,7 @@
 途中の確認でプレイ担当が何度も呼び出すとトークンを食うので、裏で 1 回走らせて結果だけ見る。
 先に読みチェック・サムネイル・概要欄を済ませておく。
   tools/finish-episode ep14 <BGM の id>
+  tools/finish-episode ep14 <BGM の id> --no-upload   YouTube の上限で上がらない時。final.mp4 まで作り、上げるのは司令塔に任せる
 """
 import subprocess
 import sys
@@ -12,9 +13,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MIN_SECONDS = 510  # 8 分 30 秒
 
-if len(sys.argv) != 3:
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+no_upload = "--no-upload" in sys.argv
+if len(args) != 2:
     sys.exit(__doc__)
-ep, bgm = sys.argv[1], sys.argv[2]
+ep, bgm = args
 out = ROOT / "video" / "out" / ep
 need = [out / "thumbnail.png", out / "description.md", ROOT / "assets" / "bgm" / f"{bgm}.mp3"]
 missing = [str(p.relative_to(ROOT)) for p in need if not p.exists()]
@@ -48,9 +51,12 @@ length = seconds(out / "episode.mp4")
 if length < MIN_SECONDS:
     sys.exit(f"書き出しは {length // 60:.0f} 分 {length % 60:02.0f} 秒で、8 分 30 秒に届かない。プレイに戻って目標を足す")
 run("python3", "video/bgm.py", str(out / "episode.mp4"), str(ROOT / "assets" / "bgm" / f"{bgm}.mp3"), str(out / "final.mp4"))
+size = (out / "final.mp4").stat().st_size // 2**20
+if no_upload:
+    print(f"結果: {ep} {length // 60:.0f} 分 {length % 60:02.0f} 秒、final.mp4 {size}MB、アップロードは飛ばした（司令塔が tools/youtube-upload {ep} で上げる）")
+    sys.exit(0)
 up = subprocess.run(["tools/youtube-upload", ep], cwd=ROOT, capture_output=True, text=True)
 print(up.stdout + up.stderr, flush=True)
-size = (out / "final.mp4").stat().st_size // 2**20
 print(f"結果: {ep} {length // 60:.0f} 分 {length % 60:02.0f} 秒、final.mp4 {size}MB、"
       + ("アップロードした" if up.returncode == 0 else f"アップロードに失敗した（終了コード {up.returncode}。上の出力を見る）"))
 sys.exit(up.returncode)
