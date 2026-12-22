@@ -14,6 +14,7 @@
   act.py rate [item ...]        その品の 1 分あたりの生産・消費（直近 10 分）。省くと板・中間品・研究パックなど
   act.py peek <x> <y> | peek X,Y [X,Y ...]
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
+  act.py check '<json tasks>'   do に渡す予定の place を置かずに確かめる（置けない物とふさいでいる物、足りない材料）
   act.py fluid X,Y [上限]       液体の建物の口ごとに何用か・中身・口の位置と、管をたどった行き先（管を指せばその流れ）
   act.py thumb X,Y epNN [zoom] サムネイル用に GUI なし・昼のスクショを thumb/epNN.png に撮る
   act.py save <name>            サーバーで <name>.zip にセーブし、書き終えるまで待つ
@@ -465,8 +466,8 @@ if __name__ == "__main__":
             # 種類は型名（ammo-turret）でも建物の名前（gun-turret）でもよい。inserter のように両方にある名前は型として扱い、高速・長い手も出す
             f'local kinds=helpers.json_to_table({lua_str(json.dumps(kinds))}) local names, types = {{}}, {{}} '
             'for _,k in ipairs(kinds) do if #prototypes.get_entity_filtered{{filter="type",type=k}}>0 then types[#types+1]=k elseif prototypes.entity[k] then names[#names+1]=k else types[#types+1]=k end end '
-            # 死体は player の物ではないので、力で絞らない
-            f'local function ff(t) for _,k in ipairs(t) do if k=="character-corpse" then return nil end end return "{force}" end '
+            # 死体・木・岩・崖・落ちている物は player の物ではないので、力で絞らない
+            f'local function ff(t) for _,k in ipairs(t) do if k=="character-corpse" or k=="tree" or k=="simple-entity" or k=="cliff" or k=="item-entity" then return nil end end return "{force}" end '
             f'local es if #kinds==0 then es=s.find_entities_filtered{{area={box},force="{force}"}} else es={{}} '
             f'if #names>0 then for _,e in pairs(s.find_entities_filtered{{area={box},name=names,force=ff(names)}}) do es[#es+1]=e end end '
             f'if #types>0 then for _,e in pairs(s.find_entities_filtered{{area={box},type=types,force=ff(types)}}) do es[#es+1]=e end end end '
@@ -723,6 +724,33 @@ if __name__ == "__main__":
             'for _,e in pairs(s.find_entities_filtered{position={q[1],q[2]},radius=0.8}) do '
             'if e.type~="resource" and e.type~="character" then o[#o+1]=describe(e) found=true end end '
             'if not found then o[#o+1]=string.format("(%g,%g) 何もない",q[1],q[2]) end end '
+            'rcon.print(table.concat(o,"\\n"))'))
+    elif cmd == "check":
+        # check '<json tasks>': do に渡す予定の task のうち place を、置かずに確かめる。置けない物はふさいでいる物を出し、要る数と手持ちを比べる
+        tasks = json.loads(sys.argv[2])
+        if isinstance(tasks, dict):
+            tasks = [tasks]
+        places = [t for t in tasks if t.get("type") == "place"]
+        print(r.lua(
+            f'local ts=helpers.json_to_table({lua_str(json.dumps(places))}) local s=game.surfaces[1] '
+            'local c=remote.call("claude","character") local o={} local need={} local bad=0 '
+            'for i,t in ipairs(ts) do local name=t.name local item=nil '
+            'if not prototypes.entity[name] and prototypes.item[name] and prototypes.item[name].place_result then item=name name=prototypes.item[name].place_result.name end '
+            'local pe=prototypes.entity[name] '
+            'if not pe then o[#o+1]=i..". "..tostring(t.name).." その名前の建物はない" bad=bad+1 else '
+            'local its=pe.items_to_place_this if not item and its and its[1] then item=its[1].name end '
+            'if item then need[item]=(need[item] or 0)+((its and its[1] and its[1].count) or 1) end '
+            'local d=t.direction and defines.direction[t.direction] or defines.direction.north '
+            'local pos={x=t.position[1] or t.position.x,y=t.position[2] or t.position.y} '
+            'if not s.can_place_entity{name=name,position=pos,direction=d,force="player",build_check_type=defines.build_check_type.manual} then bad=bad+1 '
+            'local bb=pe.collision_box local box={{pos.x+bb.left_top.x,pos.y+bb.left_top.y},{pos.x+bb.right_bottom.x,pos.y+bb.right_bottom.y}} '
+            'local w={} for _,e in pairs(s.find_entities_filtered{area=box}) do if e.type~="resource" and e.type~="character" then w[#w+1]=string.format("%s (%g,%g)",e.name,e.position.x,e.position.y) end end '
+            'local water=s.count_tiles_filtered{area=box,collision_mask="water_tile"} if water>0 then w[#w+1]="水 "..water.." 升" end '
+            'if #w==0 then w[#w+1]="ふさぐ物は見えない（電柱の線・地面の種類・すでに同じ物がある、など）" end '
+            'o[#o+1]=string.format("%d. %s (%g,%g) %s: 置けない。%s",i,name,pos.x,pos.y,t.direction or "north",table.concat(w,"、")) end end end '
+            'local lack={} for it,n in pairs(need) do local h=c.get_item_count(it) if h<n then lack[#lack+1]=it.." "..n.." 要る・手持ち "..h end end '
+            'o[#o+1]=string.format("place %d 個のうち置けない %d 個",#ts,bad) '
+            'o[#o+1]=#lack>0 and ("足りない: "..table.concat(lack,"、")) or "手持ちは足りている" '
             'rcon.print(table.concat(o,"\\n"))'))
     elif cmd == "fluid":
         # fluid <x,y> [上限]: 液体の建物の口ごとに、何用か・中身・口の位置と、そこから管をたどった行き先を出す。管を指せばその流れの行き先

@@ -162,6 +162,22 @@ local function find_target_entity(c, task)
   return best
 end
 
+-- 手の届かない建物には、一度だけ自分で近づいてから続ける（place と同じ）。届けば true。
+-- mine・take・insert が歩かず、採掘場の工事が途中で止まった（第 23 話）
+local function reach_or_walk(c, task, e)
+  if c.can_reach_entity(e) then return true end
+  if task.approached then
+    finish(task, false, "out of reach: " .. e.name)
+    return false
+  end
+  task.approached = true
+  -- 資源・木・岩は、手の届く距離が短い（約 2.7 マス）
+  local short = e.type == "resource" or e.type == "tree" or e.type == "simple-entity"
+  local keep = short and math.max(0.5, c.resource_reach_distance - 1.2) or math.max(1, c.reach_distance - 2)
+  table.insert(storage.queue, 1, { type = "walk", position = approach_point(c, e.position, keep), radius = short and 0.4 or 1, unsafe = task.unsafe })
+  return false
+end
+
 local handlers = {}
 
 -- walk: {type="walk", position={x,y}, radius?}
@@ -343,9 +359,9 @@ handlers.mine = function(c, task)
     if task.started then return finish(task, true, "target gone") end
     return finish(task, false, "nothing to mine at " .. serpent.line(p))
   end
-  if not c.can_reach_entity(e) then
+  if not reach_or_walk(c, task, e) then
     c.mining_state = { mining = false }
-    return finish(task, false, "out of reach: " .. e.name)
+    return
   end
   if not task.started then
     task.started = true
@@ -377,7 +393,7 @@ end
 handlers.repair = function(c, task)
   local e = find_target_entity(c, task)
   if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
-  if not c.can_reach_entity(e) then return finish(task, false, "out of reach: " .. e.name) end
+  if not reach_or_walk(c, task, e) then return end
   if not e.max_health or e.health >= e.max_health then return finish(task, true, "repaired to " .. math.floor(e.health or 0)) end
   local inv = c.get_main_inventory()
   local pack = inv.find_item_stack("repair-pack")
@@ -784,7 +800,7 @@ end
 handlers.recipe = function(c, task)
   local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 0.8, type = "assembling-machine", limit = 1 }[1]
   if not e then return finish(task, false, "no assembling machine at " .. serpent.line(task.position)) end
-  if not c.can_reach_entity(e) then return finish(task, false, "out of reach: " .. e.name) end
+  if not reach_or_walk(c, task, e) then return end
   e.set_recipe(task.recipe)
   finish(task, true, "recipe " .. task.recipe)
 end
@@ -792,7 +808,7 @@ end
 handlers.insert = function(c, task)
   local e = find_target_entity(c, task)
   if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
-  if not c.can_reach_entity(e) then return finish(task, false, "out of reach: " .. e.name) end
+  if not reach_or_walk(c, task, e) then return end
   local have = c.get_item_count(task.item)
   local n = math.min(have, task.count or have)
   if n <= 0 then return finish(task, false, "no " .. task.item) end
@@ -807,7 +823,7 @@ local BELT_TYPES = { ["transport-belt"] = true, ["underground-belt"] = true, spl
 handlers.take = function(c, task)
   local e = find_target_entity(c, task)
   if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
-  if not c.can_reach_entity(e) then return finish(task, false, "out of reach: " .. e.name) end
+  if not reach_or_walk(c, task, e) then return end
   if BELT_TYPES[e.type] then
     -- ベルトの上の物を拾う。count を付けるとその数まで
     local left, got = task.count or math.huge, 0
