@@ -12,10 +12,10 @@ if (x1 - x0) * (y1 - y0) > 160000 then rcon.print(helpers.table_to_json{error = 
 local area = {{x0, y0}, {x1 + 1, y1 + 1}}
 local out = {box = {x0, y0, x1, y1}, reach = ug.max_underground_distance, underground = ug.name, enabled = f.recipes[ug.name] ~= nil and f.recipes[ug.name].enabled, blocked = {}, ore = {}, fed = {}, under = {}}
 local taken = {}
-local skip = {resource = true, character = true, corpse = true, ["character-corpse"] = true, unit = true, ["item-entity"] = true, smoke = true, ["entity-ghost"] = true, decorative = true, fish = true, projectile = true, locomotive = true, ["cargo-wagon"] = true, ["fluid-wagon"] = true}
+local skip = {resource = true, character = true, corpse = true, ["character-corpse"] = true, unit = true, ["item-entity"] = true, smoke = true, decorative = true, fish = true, projectile = true, locomotive = true, ["cargo-wagon"] = true, ["fluid-wagon"] = true}
 local VEC = {[0] = {0, -1}, [4] = {1, 0}, [8] = {0, 1}, [12] = {-1, 0}}
 for _, e in pairs(s.find_entities_filtered{area = area}) do
-  if not skip[e.type] and e.prototype.collision_mask.layers.object ~= nil or e.type == "transport-belt" or e.type == "underground-belt" or e.type == "splitter" or e.type:find("rail") then
+  if e.type == "entity-ghost" or not skip[e.type] and e.prototype.collision_mask.layers.object ~= nil or e.type == "transport-belt" or e.type == "underground-belt" or e.type == "splitter" or e.type:find("rail") then
     local b = e.bounding_box
     for x = math.floor(b.left_top.x + 0.05), math.ceil(b.right_bottom.x - 0.05) - 1 do
       for y = math.floor(b.left_top.y + 0.05), math.ceil(b.right_bottom.y - 0.05) - 1 do taken[x .. "," .. y] = {x, y} end

@@ -16,7 +16,7 @@ for _, t in ipairs(helpers.json_to_table(ARGS)) do
       for k = 1, b.get_max_transport_line_index() do
         for _, st in pairs(b.get_transport_line(k).get_contents()) do if not seen[st.name] then seen[st.name] = true n = n + 1 kinds[n] = st.name end end
       end
-      for _, up in pairs(b.belt_neighbours.inputs) do todo[#todo + 1] = up end
+      for _, up in pairs(b.belt_neighbours.inputs) do if up.type ~= "entity-ghost" then todo[#todo + 1] = up end end
     end
     if n > 1 then out[#out + 1] = string.format("フィルターなし: インサーター (%g, %g) は %s の流れるベルトから箱へ取る。要る物だけなら filter を付ける", e.position.x, e.position.y, table.concat(kinds, "・")) end
   end

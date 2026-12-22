@@ -231,6 +231,29 @@ def delivery(plant, item, starving):
     return "。".join(out)
 
 
+def thin_arms(plant, item, who):
+    """すぐ手前に物が詰まっているのに待っている時の、細い受け渡しのインサーター"""
+    out, seen, todo = {}, set(), list(who)
+    while todo:
+        p = todo.pop()
+        if p in seen:
+            continue
+        seen.add(p)
+        for l, lanes, src in plant.feeders(p, item):
+            x = plant.machines.get(src) if src else None
+            if x and x["type"] == "lab":
+                have = x["have"] if isinstance(x["have"], dict) else {}
+                if have.get(item, 0) >= 2:
+                    out[tuple(l["position"])] = f"研究所 {at(src)} が持っている"
+                else:
+                    todo.append(src)
+            full = [plant.lanes[f] for f in lanes if plant.lanes[f]["n"] >= LANE_FULL and item in plant.lanes[f]["items"]]
+            if full:
+                mixed = "。ほかの品も混ざる車線なので、先頭が別の品で止まっていないかも見る" if len(full[0]["items"]) > 1 else ""
+                out[tuple(l["position"])] = f"手前のベルト {at(full[0]['position'])} は詰まっている{mixed}"
+    return out
+
+
 def explain(plant, item, points, depth, out, seen):
     """1 か所の状態と、止まっている理由。材料待ちなら上流へ進む"""
     pad = "  " * depth
@@ -276,11 +299,14 @@ def supply(plant, item, who, fluid, depth, out, seen):
     takers = rivals(plant, item, who, fluid)
     if takers:
         out.append(f"{pad}  使っている相手: {takers}")
+    if not fluid and (arms := thin_arms(plant, item, who)):
+        out.append(f"{pad}  => 【受け渡しが細い】物はすぐ手前まで来ている。インサーターを速くするか足す: "
+                   + "、".join(f"{at(p)}（{why}）" for p, why in list(arms.items())[:3]) + (f" ほか {len(arms) - 3} か所" if len(arms) > 3 else ""))
     if not makers and not chests:
         out.append(f"{pad}  => 【つながっていない】{item} の元が見つからない。手で入れているか、途中が切れている")
         return
     full = plant.total(makers, FULL) if makers else 0
-    if stock >= STOCK or full >= 0.3:
+    if stock >= STOCK or full >= 0.15:
         why = f"途中の箱に {stock} 個ある" if stock >= STOCK else f"作り手は{full:.0%} の間、出口が一杯"
         how = "管のつながりを fluid で見る" if fluid else delivery(plant, item, who)
         out.append(f"{pad}  => 【届いていない】{why}。{how}")

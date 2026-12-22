@@ -22,6 +22,19 @@ def fetch(r, params):
     return json.loads(r.lua(code))
 
 
+def trail(back, node):
+    """ここまでの道が使った升と、地下ベルトの口（升と軸）"""
+    mine, dives = set(), set()
+    while True:
+        for kind, x, y, d in [node] + back.get(node, [])[:-1]:
+            mine.add((x, y))
+            if kind != "belt":
+                dives.add((x, y, DIRS[d][0] != 0))
+        if node not in back:
+            return mine, dives
+        node = back[node][-1]
+
+
 def search(grid, start, goals, from_dir=None, to_dir=None):
     """[(kind, x, y, 向き)] を返す。kind は belt・input・output。
 
@@ -63,7 +76,8 @@ def search(grid, start, goals, from_dir=None, to_dir=None):
         dx, dy = DIRS[d]
         n = (x + dx, y + dy)
         steps = []
-        if free(n) and n not in fed:
+        mine, dives = trail(back, node)
+        if free(n) and n not in fed and n not in mine:
             for d2, (ex, ey) in DIRS.items():
                 if (ex, ey) != (-dx, -dy):
                     steps.append((cost(n) + (TURN if d2 != d else 0), ("belt", *n, d2), []))
@@ -74,7 +88,9 @@ def search(grid, start, goals, from_dir=None, to_dir=None):
                     break
                 if under.get(out) == (dx != 0):
                     break
-                if free(out) and out not in fed:
+                if (n[0] + dx * (k - 1), n[1] + dy * (k - 1), dx != 0) in dives or (*out, dx != 0) in dives:
+                    break
+                if free(out) and out not in fed and out not in mine:
                     steps.append((cost(n) + cost(out) + DIVE + k * 0.5, ("output", *out, d), [("input", *n, d)]))
         for c, nxt, via in steps:
             if g + c < best.get(nxt, 1e9):

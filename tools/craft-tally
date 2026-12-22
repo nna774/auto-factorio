@@ -29,7 +29,7 @@ for line in timeline.read_text().splitlines():
     tasks = ev["tasks"] if isinstance(ev["tasks"], list) else [ev["tasks"]]
     for t in tasks:
         if t.get("type") == "craft":
-            crafted[t.get("recipe")] += t.get("count", 1)
+            crafted[t.get("recipe") or t.get("item")] += t.get("count", 1)
             times += 1
         elif t.get("type") == "cancel_craft":
             cancelled[t.get("recipe") or "（全部）"] += t.get("count", 0)

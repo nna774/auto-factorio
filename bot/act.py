@@ -506,6 +506,37 @@ PLACE_KEYS = {"type", "name", "item", "position", "direction", "underground", "f
               "unsafe", "recipe", "bar"}
 
 
+def refuse_unknown_types(tasks):
+    """知らない種類を、セリフを記録する前に断る（第 29 話は remove と書いて、セリフだけ先に流れた）"""
+    lua = LOGS.parent / "server" / "write" / "scenarios" / "claude-freeplay" / "bot.lua"
+    known = set(re.findall(r"^handlers\.(\w+) =", lua.read_text(), re.M))
+    if extra := {str(t.get("type")) for t in tasks} - known:
+        sys.exit(f"知らない種類の task: {'、'.join(sorted(extra))}。使えるのは {'・'.join(sorted(known))}。何も積んでいない")
+
+
+def nudge_side_loads(tasks):
+    """束の中のベルトの、横からの合流を知らせる。片方の車線にしか乗らず、材料の漏れもここで起きる（第 29 話）"""
+    move = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
+    belts = {tuple(t["position"]): t for t in tasks if t.get("type") in ("place", "ghost") and isinstance(t.get("position"), list)
+             and re.search(r"(transport|underground)-belt$", str(t.get("name"))) and t.get("direction", "north") in move}
+    out = []
+    for (x, y), t in belts.items():
+        if t.get("underground") == "input":
+            continue
+        d = move[t.get("direction", "north")]
+        to = (x + d[0], y + d[1])
+        nxt = belts.get(to)
+        if not nxt or nxt.get("direction", "north") == t.get("direction", "north"):
+            continue
+        v = move[nxt.get("direction", "north")]
+        behind = belts.get((to[0] - v[0], to[1] - v[1]))
+        straight = behind and behind.get("underground") != "input" and behind.get("direction", "north") == nxt.get("direction", "north")
+        if d != (-v[0], -v[1]) and (nxt.get("underground") or straight):
+            out.append(f"({x:g}, {y:g}) → ({to[0]:g}, {to[1]:g})" + ("（地下の口）" if nxt.get("underground") else ""))
+    if out:
+        print(f"横からの合流 {len(out)} か所: {'、'.join(out[:5])}。片方の車線にしか乗らない。両方に乗せるなら分配器、つなぐ気がないなら 1 マス空ける")
+
+
 def refuse_unknown_keys(tasks):
     """place が読まない鍵を断る。黙って捨てると、効いたと思い込む（第 26・27 話）。"""
     for i, t in enumerate(tasks, 1):
@@ -580,8 +611,10 @@ if __name__ == "__main__":
             tasks = [{**t, "type": "ghost"} if t.get("type") == "place" else t for t in (tasks if isinstance(tasks, list) else [tasks])]
         if TOUR and (extra := {t.get("type") for t in (tasks if isinstance(tasks, list) else [tasks])} - TOUR_TASKS):
             sys.exit(f"ツアーでは工場を変えない。使えるのは {'・'.join(sorted(TOUR_TASKS))} だけ（{'・'.join(map(str, sorted(extra)))} がある）")
+        refuse_unknown_types(tasks if isinstance(tasks, list) else [tasks])
         refuse_unknown_keys(tasks if isinstance(tasks, list) else [tasks])
         nudge_bar(tasks if isinstance(tasks, list) else [tasks])
+        nudge_side_loads(tasks if isinstance(tasks, list) else [tasks])
         free = disk_free_gb()
         if free < DISK_STOP_GB:
             sys.exit(f"ディスクの空きが {free:.1f}GB しかない。スクショが書けず抜けるので積まなかった。司令塔に空けてもらう")
@@ -986,8 +1019,10 @@ if __name__ == "__main__":
         tasks = json.loads(sys.argv[2])
         if isinstance(tasks, dict):
             tasks = [tasks]
+        refuse_unknown_types(tasks)
         refuse_unknown_keys(tasks)
         nudge_bar(tasks)
+        nudge_side_loads(tasks)
         places = [t for t in tasks if t.get("type") == "place"]
         walks = [t for t in tasks if t.get("type") == "walk"]
         if walks:

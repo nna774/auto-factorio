@@ -430,6 +430,10 @@ def render(m):
         lines.append(f"- 発電 {at(nw['at'])} のあたりの電力網: 使用 {now:.1f}MW / 出せる量 {cap:.1f}MW"
                      + (f"（{now / cap * 100:.0f}%）" if cap > 0 else "") + f"、{kind}"
                      + ("。太陽光だけなので夜は止まる" if nw["solar"] and not nw["gens"] else ""))
+    weak = sum(e.get("status") in ("low_power", "no_power") for e in m["entities"])
+    dry = len(m.get("boilers_no_fuel") or [])
+    if dry or weak:
+        lines.append(f"- 発電の注意: 燃料切れのボイラー {dry} / 全 {m.get('boilers', 0)} 台、電気が足りない設備 {weak} 台（「出せる量」は、ボイラーに燃料がある時の数）")
     stock = defaultdict(list)
     for e in by_type["container"]:
         for name, n in (e.get("contents") or {}).items():

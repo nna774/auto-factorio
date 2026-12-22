@@ -9,6 +9,11 @@ local function contents(inv)
   if inv then for _, it in pairs(inv.get_contents()) do out[it.name] = (out[it.name] or 0) + it.count end end
   return out
 end
+local function belts_of(list)
+  local t = {}
+  for _, b in pairs(list) do if b.type ~= "entity-ghost" then t[#t + 1] = b end end
+  return t
+end
 local function target_name(p)
   local e = s.find_entities_filtered{position = p, limit = 1, force = "player"}[1]
   return e and e.name or nil
@@ -38,8 +43,8 @@ for _, e in pairs(s.find_entities_filtered{force = "player"}) do
     out.belts[#out.belts + 1] = {
       unit = e.unit_number, position = pos(e.position), direction = e.direction, type = e.type,
       ug = e.type == "underground-belt" and e.belt_to_ground_type or nil,
-      outputs = (function() local n = {} for _, o in pairs(e.belt_neighbours.outputs) do n[#n + 1] = o.unit_number end return n end)(),
-      inputs = #e.belt_neighbours.inputs,
+      outputs = (function() local n = {} for _, o in pairs(belts_of(e.belt_neighbours.outputs)) do n[#n + 1] = o.unit_number end return n end)(),
+      inputs = #belts_of(e.belt_neighbours.inputs),
       items = (function() local t = {} for i = 1, e.get_max_transport_line_index() do for _, it in pairs(e.get_transport_line(i).get_contents()) do t[it.name] = (t[it.name] or 0) + it.count end end return t end)(),
       lanes = (function() local l = {} for i = 1, 2 do local t = {} for _, it in pairs(e.get_transport_line(i).get_contents()) do t[it.name] = (t[it.name] or 0) + it.count end l[i] = t end return l end)()}
   elseif e.type ~= "character" and e.type ~= "electric-pole" then
@@ -130,9 +135,10 @@ for _, e in pairs(s.find_entities_filtered{force = "player", type = BELT_TYPES})
     for _, ol in pairs(ln.output_lines) do local id = line_id(ol) if id then outs[#outs + 1] = id end end
     if e.type == "splitter" and i >= 5 then
       local v = VEC[e.direction]
-      for _, nb in pairs(e.belt_neighbours.outputs) do
+      for _, nb in pairs(belts_of(e.belt_neighbours.outputs)) do
         local cr = v[1] * (nb.position.y - e.position.y) - v[2] * (nb.position.x - e.position.x)
-        if (cr > 0) == (i >= 7) and nb.type ~= "splitter" then
+        local side = nb.type == "transport-belt" and nb.direction ~= e.direction and nb.belt_shape == "straight"
+        if (cr > 0) == (i >= 7) and nb.type ~= "splitter" and not side then
           local id2 = line_id(nb.get_transport_line((i - 1) % 2 + 1))
           local dup = false
           for _, o in ipairs(outs) do if o == id2 then dup = true end end
@@ -141,8 +147,8 @@ for _, e in pairs(s.find_entities_filtered{force = "player", type = BELT_TYPES})
       end
     end
     if i <= 2 and e.type ~= "splitter" then
-      local nx = e.belt_neighbours.outputs[1]
-      if e.type == "underground-belt" and e.belt_to_ground_type == "input" then nx = e.underground_belt_neighbour end
+      local nx = belts_of(e.belt_neighbours.outputs)[1]
+      if e.type == "underground-belt" and e.belt_to_ground_type == "input" then nx = e.underground_belt_neighbour if nx and nx.type == "entity-ghost" then nx = nil end end
       local side = nx and nx.valid and nx.type == "transport-belt" and nx.direction ~= e.direction and nx.belt_shape == "straight"
       if nx and nx.valid and nx.type ~= "splitter" and not side then
         local id2 = line_id(nx.get_transport_line(i))
@@ -347,6 +353,7 @@ for _, g in pairs(s.find_entities_filtered{force = "player", type = {"generator"
     if ok2 and eg then nw.now = nw.now + eg * 60 end
   end
 end
+out.boilers = s.count_entities_filtered{force = "player", type = "boiler"}
 for _, b in pairs(s.find_entities_filtered{force = "player", type = "boiler"}) do
   if b.status == defines.entity_status.no_fuel then
     out.boilers_no_fuel = out.boilers_no_fuel or {}
