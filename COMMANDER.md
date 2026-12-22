@@ -58,6 +58,7 @@
   4. `python3 bot/act.py stop`（セーブしてから止める。`/quit` だけではセーブが残らないことがあった）
   5. `rm -rf logs/none camera/write/script-output/frames/none`
   6. `git checkout logs/current-episode`
+- worktree の司令塔から試す時は、`server/rcon-password` を本体の物へのシンボリックリンクにし（中身は表示しない）、サーバーは本体の `server/start.sh` で起こす。worktree の `act.py stop` は worktree の `server/write/saves` を見張るのでセーブの終わりを待ちきれず、`/quit` を送らない。止める時は本体の `act.py stop` を使うか、セーブが終わったのをサーバーのログで見てから RCON で `/quit` を送る。`logs/current-episode` は、使う `act.py` の側（worktree なら worktree）で `none` にする。
 - `--new` では起こさない（世界が消える）。
 - ゲームの時間は `do` の task が動いている間だけ進む（それ以外は止まっている）。時間が要る確かめ（地図の記録、燃料の減りなど）は `do '[{"type":"wait","ticks":180}]'` で進める。
 - `r.lua` で送る Lua（`HUD_LUA`、`map.lua` など）に `--` コメントを書かない。改行が空白に変わり、それより後ろが全部コメントになる。

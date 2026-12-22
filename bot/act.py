@@ -12,13 +12,15 @@
   act.py grid X1,Y1 X2,Y2       その範囲の資源・建物・ベルトを文字の絵で表示（置き場所を探す時に）
   act.py find <資源名>          地図に表示済みの所（レーダーで見えた所も）から、その資源の場所を近い順に出す（crude-oil など）
   act.py rate [item ...]        その品の 1 分あたりの生産・消費（直近 10 分）。省くと板・中間品・研究パックなど
-  act.py peek <x> <y>           その位置の設備の中身を見るだけ（取り出さない）
+  act.py peek <x> <y> | peek X,Y [X,Y ...]
+                                その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
   act.py thumb X,Y epNN [zoom] サムネイル用に GUI なし・昼のスクショを thumb/epNN.png に撮る
   act.py save <name>            サーバーで <name>.zip にセーブし、書き終えるまで待つ
   act.py stop                   作業用の写しにセーブしてからサーバーを止める（/quit を直に打たない）
   act.py cut <from> <to>        その tick の区間を動画では 1 秒に縮める
   act.py resume                 敵の割り込み（interrupted）で棚上げした作業を積み直して続ける
-  act.py research [name ...]    研究を予約の列に積み、列を表示する（名前なしなら表示だけ）
+  act.py research [name ...] [--first] [--available]
+                                研究を予約の列に積み、列を表示する（名前なしなら表示だけ）。--available で今積める研究の一覧
 """
 import json
 from collections import defaultdict
@@ -294,6 +296,36 @@ def save(r, name, timeout=60):
 # 研究で強い武器・弾・防具が作れるようになったのに着けていない間、毎回知らせる。
 # 研究が終わった時だけにすると、見落とした時に二度と出ない。欄が空の時も出す（第 18 話はずっと丸腰だった）。
 # 1 行にまとめて送るので、この中に -- のコメントを書かない。
+# area と peek が使う、建物 1 つを 1 行にする Lua（1 行で送るので -- のコメントを書かない）。
+# 2.x では get_filter・previous_recipe が名前の文字列でなく表やプロトタイプを返すので、nm で名前にそろえる（第 22 話で area が落ちた）
+DESCRIBE_LUA = (
+    'local n={} for k,v in pairs(defines.entity_status) do n[v]=k end local s=game.surfaces[1] '
+    'local ts={} for k,v in pairs(defines.train_state) do ts[v]=k end '
+    'local function nm(v) if v==nil then return nil end if type(v)=="string" then return v end '
+    'if type(v)=="table" then return nm(v.name) end local ok,x=pcall(function() return v.name end) if ok then return x end return tostring(v) end '
+    'local D={[0]="N",[4]="E",[8]="S",[12]="W"} '
+    'local function lane(tl) local c={} for _,it in pairs(tl.get_contents()) do c[#c+1]=it.name.."x"..it.count end return #c>0 and table.concat(c,",") or "-" end '
+    'local function describe(e) '
+    'local l=string.format("%s (%g,%g)",e.name,e.position.x,e.position.y) '
+    'if e.supports_direction then l=l.." d"..e.direction end '
+    'if e.status then l=l.." "..(n[e.status] or e.status) end '
+    'if e.type=="assembling-machine" or e.type=="furnace" then local rc=e.get_recipe() if not rc and e.type=="furnace" then rc=e.previous_recipe end local rn=nm(rc) if rn then l=l.." recipe="..rn end end '
+    'if e.health and e.max_health and e.health<e.max_health then l=l..string.format(" hp=%.0f/%.0f",e.health,e.max_health) end '
+    'local c={} for k=1,(e.get_max_inventory_index and e.get_max_inventory_index() or 0) do local inv=e.get_inventory(k) '
+    'if inv then for _,it in pairs(inv.get_contents()) do c[#c+1]=it.name.."x"..it.count end end end '
+    'if #c>0 then l=l.." ["..table.concat(c,",").."]" end '
+    'if e.type=="inserter" then l=l..string.format(" from (%g,%g) to (%g,%g)",e.pickup_position.x,e.pickup_position.y,e.drop_position.x,e.drop_position.y) '
+    'if e.use_filters then local f={} for k=1,e.filter_slot_count do local fi=nm(e.get_filter(k)) if fi then f[#f+1]=fi end end l=l.." filter="..table.concat(f,"/") end end '
+    'if e.type=="transport-belt" or e.type=="underground-belt" or e.type=="splitter" then '
+    'l=l.." "..(D[e.direction] or e.direction).." L["..lane(e.get_transport_line(1)).."] R["..lane(e.get_transport_line(2)).."]" '
+    'if e.type=="underground-belt" then l=l.." "..e.belt_to_ground_type end end '
+    'if e.type=="splitter" then l=l.." out="..e.splitter_output_priority.." in="..e.splitter_input_priority..(e.splitter_filter and (" filter="..nm(e.splitter_filter)) or "") end '
+    'local okf,fc=pcall(function() return e.get_fluid_contents() end) if okf and fc then local fl={} for k,v in pairs(fc) do fl[#fl+1]=string.format("%s %.0f",nm(k),v) end if #fl>0 then l=l.." fluid("..table.concat(fl,",")..")" end end '
+    'if e.type=="train-stop" then l=l.." name="..e.backer_name end '
+    'if e.type=="locomotive" or e.type=="cargo-wagon" or e.type=="fluid-wagon" then l=l.." train="..e.train.id.." "..(e.train.manual_mode and "manual" or "auto").." "..(ts[e.train.state] or "") end '
+    'return l end '
+)
+
 GEAR_LUA = """
 local c = remote.call("claude", "character")
 if not c then return end
@@ -305,8 +337,12 @@ local tiers = {
 }
 local main = c.get_main_inventory()
 local out = {}
+local worn = {}
 for _, t in ipairs(tiers) do
   local inv = c.get_inventory(defines.inventory["character_" .. t[1]])
+  local have = {}
+  if inv then for _, it in pairs(inv.get_contents()) do have[#have + 1] = it.name .. "x" .. it.count end end
+  worn[#worn + 1] = t[2] .. " " .. (#have > 0 and table.concat(have, ",") or "なし")
   local cur, best, held = 0, 0, 0
   for i, name in ipairs(t[3]) do
     if inv and inv.get_item_count(name) > 0 then cur = i end
@@ -322,7 +358,7 @@ for _, t in ipairs(tiers) do
     out[#out + 1] = t[2] .. ": 今は " .. now .. "、" .. t[3][best] .. " が使える（" .. how .. "）"
   end
 end
-if #out > 0 then rcon.print("装備: " .. table.concat(out, " / ")) end
+rcon.print("装備: " .. table.concat(worn, " / ") .. (#out > 0 and ("\\n替えられる: " .. table.concat(out, " / ")) or ""))
 """
 
 
@@ -424,29 +460,17 @@ if __name__ == "__main__":
         kinds = [t for t in rest if not t.startswith("--")]
         box = f'{{{{{min(x1, x2)},{min(y1, y2)}}},{{{max(x1, x2)},{max(y1, y2)}}}}}'
         print(r.lua(
-            'local n={} for k,v in pairs(defines.entity_status) do n[v]=k end local s=game.surfaces[1] '
-            'local ts={} for k,v in pairs(defines.train_state) do ts[v]=k end '
-            # 種類は型名（ammo-turret）でも建物の名前（gun-turret）でもよい
+            DESCRIBE_LUA +
+            # 種類は型名（ammo-turret）でも建物の名前（gun-turret）でもよい。inserter のように両方にある名前は型として扱い、高速・長い手も出す
             f'local kinds=helpers.json_to_table({lua_str(json.dumps(kinds))}) local names, types = {{}}, {{}} '
-            'for _,k in ipairs(kinds) do if prototypes.entity[k] then names[#names+1]=k else types[#types+1]=k end end '
+            'for _,k in ipairs(kinds) do if #prototypes.get_entity_filtered{{filter="type",type=k}}>0 then types[#types+1]=k elseif prototypes.entity[k] then names[#names+1]=k else types[#types+1]=k end end '
+            # 死体は player の物ではないので、力で絞らない
+            f'local function ff(t) for _,k in ipairs(t) do if k=="character-corpse" then return nil end end return "{force}" end '
             f'local es if #kinds==0 then es=s.find_entities_filtered{{area={box},force="{force}"}} else es={{}} '
-            f'if #names>0 then for _,e in pairs(s.find_entities_filtered{{area={box},name=names,force="{force}"}}) do es[#es+1]=e end end '
-            f'if #types>0 then for _,e in pairs(s.find_entities_filtered{{area={box},type=types,force="{force}"}}) do es[#es+1]=e end end end '
+            f'if #names>0 then for _,e in pairs(s.find_entities_filtered{{area={box},name=names,force=ff(names)}}) do es[#es+1]=e end end '
+            f'if #types>0 then for _,e in pairs(s.find_entities_filtered{{area={box},type=types,force=ff(types)}}) do es[#es+1]=e end end end '
             'local o={#es.." entities"} for i,e in ipairs(es) do if i>80 then o[#o+1]="..." break end '
-            'local l=string.format("%s (%g,%g)",e.name,e.position.x,e.position.y) '
-            'if e.supports_direction then l=l.." d"..e.direction end '
-            'if e.status then l=l.." "..(n[e.status] or e.status) end '
-            'if e.type=="assembling-machine" or e.type=="furnace" then local rc=e.get_recipe() or (e.type=="furnace" and e.previous_recipe) if rc then l=l.." recipe="..(rc.name or rc) end end '
-            'if e.health and e.max_health and e.health<e.max_health then l=l..string.format(" hp=%.0f/%.0f",e.health,e.max_health) end '
-            'local c={} for k=1,(e.get_max_inventory_index and e.get_max_inventory_index() or 0) do local inv=e.get_inventory(k) '
-            'if inv then for _,it in pairs(inv.get_contents()) do c[#c+1]=it.name.."x"..it.count end end end '
-            'if #c>0 then l=l.." ["..table.concat(c,",").."]" end '
-            'if e.type=="inserter" and e.use_filters then local f={} for k=1,e.filter_slot_count do local fi=e.get_filter(k) if fi then f[#f+1]=fi.name or fi end end l=l.." filter="..table.concat(f,"/") end '
-            'if e.type=="splitter" then l=l.." out="..e.splitter_output_priority..(e.splitter_filter and (" filter="..e.splitter_filter.name) or "") end '
-            'local okf,fc=pcall(function() return e.get_fluid_contents() end) if okf and fc then local fl={} for k,v in pairs(fc) do fl[#fl+1]=string.format("%s %.0f",k,v) end if #fl>0 then l=l.." fluid("..table.concat(fl,",")..")" end end '
-            'if e.type=="train-stop" then l=l.." name="..e.backer_name end '
-            'if e.type=="locomotive" or e.type=="cargo-wagon" or e.type=="fluid-wagon" then l=l.." train="..e.train.id.." "..(e.train.manual_mode and "manual" or "auto").." "..(ts[e.train.state] or "") end '
-            'o[#o+1]=l end rcon.print(table.concat(o,"\\n"))'))
+            'o[#o+1]=describe(e) end rcon.print(table.concat(o,"\\n"))'))
     elif cmd == "rail_path":
         # rail_path <始点 x,y> <終点 x,y> [--from-dir 向き] [--to-dir 向き] [--landfill] [--out ファイル]
         # 線路の道筋（直線・斜め・曲がり）を、建物と崖を避けて探す。--from-dir を省くと、始点のそばの線路の空いた端から延ばす。
@@ -611,6 +635,15 @@ if __name__ == "__main__":
                         'local rc=e.get_recipe() if rc then made[rc.name]=true end end local miss={} '
                         'for _,i in pairs(t.research_unit_ingredients) do if not made[i.name] then miss[#miss+1]=i.name end end '
                         f'if #miss>0 then rcon.print("  注意: {name} に要る "..table.concat(miss,"、").." を作る組立機がない（研究所が止まる）") end'))
+        if "--available" in sys.argv:
+            # 前提が済んでいて、今すぐ列に積める研究（研究所で進む物だけ）。要るパックと数
+            out = r.lua('local f=game.forces.player local o={} for n,t in pairs(f.technologies) do '
+                        'if not t.researched and t.enabled and not t.prototype.research_trigger then local ok=true '
+                        'for _,q in pairs(t.prerequisites) do if not q.researched then ok=false end end '
+                        'if ok then local ing={} for _,i in pairs(t.research_unit_ingredients) do ing[#ing+1]=i.name:gsub("%-science%-pack","") end '
+                        'o[#o+1]=n.." x"..t.research_unit_count.." ("..table.concat(ing,"+")..")" end end end '
+                        'table.sort(o) rcon.print(table.concat(o,"|"))').strip()
+            print("今積める研究:\n  " + out.replace("|", "\n  "))
         if first and names:
             # --first: 名前を挙げた研究を、挙げた順で列の頭へ動かす（前提が済んでいない物は前提の後になる）
             print(r.lua('local f=game.forces.player local want=helpers.json_to_table(' + lua_str(json.dumps(names)) + ') '
@@ -690,14 +723,18 @@ if __name__ == "__main__":
         print("直近 10 分の 1 分あたり")
         print(out.strip().replace("|", "\n"))
     elif cmd == "peek":
-        x, y = float(sys.argv[2]), float(sys.argv[3])
+        # peek <x> <y> か peek <x,y> [<x,y> ...]: その位置の設備の中身・ベルトの車線・液体を見るだけ（取り出さない）
+        args = sys.argv[2:]
+        pts = [(float(args[0]), float(args[1]))] if len(args) == 2 and "," not in args[0] else \
+            [tuple(float(v) for v in a.split(",")) for a in args]
         print(r.lua(
-            f'local o={{}} for _,e in pairs(game.surfaces[1].find_entities_filtered{{position={{{x},{y}}},radius=0.8}}) do '
-            'if e.type~="character" and e.type~="resource" then local t={} '
-            'for i=1,(e.get_max_inventory_index() or 0) do local inv=e.get_inventory(i) '
-            'if inv then for _,it in pairs(inv.get_contents()) do t[#t+1]=it.name..":"..it.count end end end '
-            'o[#o+1]=e.name.." ("..e.position.x..","..e.position.y..") "..(#t>0 and table.concat(t,", ") or "空") end end '
-            'rcon.print(#o>0 and table.concat(o,"\\n") or "何もない")'))
+            DESCRIBE_LUA +
+            f'local pts=helpers.json_to_table({lua_str(json.dumps(pts))}) local o={{}} '
+            'for _,q in ipairs(pts) do local found=false '
+            'for _,e in pairs(s.find_entities_filtered{position={q[1],q[2]},radius=0.8}) do '
+            'if e.type~="resource" and e.type~="character" then o[#o+1]=describe(e) found=true end end '
+            'if not found then o[#o+1]=string.format("(%g,%g) 何もない",q[1],q[2]) end end '
+            'rcon.print(table.concat(o,"\\n"))'))
     elif cmd == "cut":
         # 動画で縮める区間を記録する（道具が固まって時間だけ進んだ間など）
         a, b = int(sys.argv[2]), int(sys.argv[3])
