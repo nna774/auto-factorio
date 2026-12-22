@@ -351,6 +351,31 @@ local function mine_resource(c, task, e)
 end
 
 -- mine: {type="mine", position={x,y}, name?, count?}  資源・木・岩・建物を手で掘る
+-- 外すと電力網が分かれる電柱なら、切り離される側の電柱を 1 本返す
+local function splits_network(pole)
+  local function neighbours(p)
+    local out = {}
+    local w = p.get_wire_connector(defines.wire_connector_id.pole_copper, false)
+    for _, con in pairs(w and w.connections or {}) do
+      local o = con.target.owner
+      if o.valid and o.type == "electric-pole" then out[#out + 1] = o end
+    end
+    return out
+  end
+  local near = neighbours(pole)
+  if #near < 2 then return nil end
+  local seen, todo = { [pole.unit_number] = true, [near[1].unit_number] = true }, { near[1] }
+  while #todo > 0 do
+    for _, o in pairs(neighbours(table.remove(todo))) do
+      if not seen[o.unit_number] then
+        seen[o.unit_number] = true
+        todo[#todo + 1] = o
+      end
+    end
+  end
+  for _, o in pairs(near) do if not seen[o.unit_number] then return o end end
+end
+
 handlers.mine = function(c, task)
   local p = pos_of(task.position)
   local e = find_target_entity(c, task)
@@ -364,6 +389,11 @@ handlers.mine = function(c, task)
     return
   end
   if not task.started then
+    local cut = e.type == "electric-pole" and not task.split_ok and splits_network(e)
+    if cut then
+      return finish(task, false, string.format("removing %s at (%g, %g) would cut the power line to the pole at (%g, %g); connect another line first, or add \"split_ok\": true",
+        e.name, e.position.x, e.position.y, cut.position.x, cut.position.y))
+    end
     task.started = true
     task.before = c.get_item_count(task.item or (e.type == "resource" and e.name or nil) or "wood")
   end
@@ -819,7 +849,8 @@ handlers.insert = function(c, task)
   if n <= 0 then return finish(task, false, "no " .. task.item) end
   local inserted = e.insert { name = task.item, count = n }
   if inserted > 0 then c.remove_item { name = task.item, count = inserted } end
-  finish(task, inserted > 0, "inserted " .. inserted .. " " .. task.item .. " into " .. e.name)
+  finish(task, inserted > 0, "inserted " .. inserted .. " " .. task.item .. " into " .. e.name
+    .. (task.count and inserted < task.count and " (asked " .. task.count .. ")" or ""))
 end
 
 -- take: {type="take", position, name?, item?}  出力スロット（なければ全体）から回収

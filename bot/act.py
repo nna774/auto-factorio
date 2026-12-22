@@ -1,6 +1,6 @@
 """Claude 用の操作 CLI。
   act.py status                 状態を表示
-  act.py do [--say '<text>'] '<json tasks>'
+  act.py do [--say '<text>'] [--all] '<json tasks>'
                                 タスクを積み、完了（自動ポーズ）まで待って状態を表示。--say で先に話す（say と同じ）
   act.py goal '<text>'          現在の目標を記録（画面表示用）
   act.py say [--at X,Y [--zoom Z] [--recap]] '<text>'
@@ -19,9 +19,10 @@
   act.py guard on|off           敵が来た時の割り込みを入れる・切る
   act.py spot turret X Y [数] [safe|attack]
                                 ワームの射程を見て、タレットを置ける所を出す
+  act.py states [名前か型 ...]  建物の種類ごとに、状態別の台数（省くと かまど・組立機・掘削機・研究所）
   act.py recipe <名前>          レシピの材料・できる物・時間と、作っている組立機の数
   act.py find <資源名>          地図に表示済みの所（レーダーで見えた所も）から、その資源の場所を近い順に出す（crude-oil など）
-  act.py rate [item ...]        その品の 1 分あたりの生産・消費（直近 10 分）。省くと板・中間品・研究パックなど
+  act.py rate [--1m] [item ...] その品の 1 分あたりの生産・消費（直近 10 分）。省くと板・中間品・研究パックなど
   act.py peek <x> <y> | peek X,Y [X,Y ...]
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
   act.py check '<json tasks>'   do に渡す予定の place を置かずに確かめる（置けない物とふさいでいる物、足りない材料）
@@ -96,6 +97,22 @@ def nudge_yomi(text):
     for k, how in AMBIGUOUS.items():
         if re.search(re.escape(k[0]) + "(?!《)" + re.escape(k[1:]), text):
             print(f"読み: {k} は{how}")
+
+
+# 操作の前の絵で止まったまま話す長さの目安（秒と、1 本の字数）
+HEAD_MAX = 6
+SAY_MAX = 90
+
+
+def nudge_length(text):
+    sys.path.insert(0, str(LOGS.parent / "video"))
+    import pace
+    import yomi
+    head = pace.split(text)[0]
+    if head and (sec := pace.text_seconds(head)) > HEAD_MAX:
+        print(f"長さ: 操作の前に約 {sec:.0f} 秒話すので、その間は絵が止まる。{HEAD_MAX} 秒以内が目安（｜ を前へ動かすか、短くする）")
+    if (n := len(yomi.display(text))) > SAY_MAX:
+        print(f"長さ: 1 本 {n} 字。{SAY_MAX} 字以内が目安。操作を分けて、セリフも 2 本に分ける")
 
 
 def nudge_goal():
@@ -374,7 +391,12 @@ rcon.print("装備: " .. table.concat(worn, " / ") .. (#out > 0 and ("\\n替え�
 """
 
 
-def show(st):
+# 読む所のない成功。do の結果では種類ごとの数にまとめ、FAIL と注意の付いた ok だけを 1 行ずつ出す
+PLAIN_OK = re.compile(r"place: placed .*|walk: |wait: .*|mine: (target gone|mined .*)|insert: inserted [^(]*|"
+                      r"craft: (crafted|queued) .*|recipe: .*|repair: repaired .*")
+
+
+def show(st, every=False):
     inv = ", ".join(f'{i["name"]}:{i["count"]}' for i in st.get("inventory", []))
     print(f'tick={st["tick"]} pos=({st["position"]["x"]:.1f},{st["position"]["y"]:.1f}) queue={st["queue"]} crafting={st["crafting"]}')
     print("inv:", inv)
@@ -393,8 +415,18 @@ def show(st):
         ago = (st["tick"] - ua.get("last", st["tick"])) / 60
         print(f'ALERT: 建物が攻撃されている ({a["x"]:.1f}, {a["y"]:.1f})、最後の被弾は {ago:.0f} 秒前'
               '（10 秒被弾がなければ消える）')
-    for f in st.get("finished", []):
-        print(("  ok   " if f["ok"] else "  FAIL ") + f["type"] + ": " + str(f.get("msg", "")))
+    finished = st.get("finished", [])
+    plain = {}
+    for f in finished:
+        msg = str(f.get("msg", ""))
+        if f["ok"] and not every and PLAIN_OK.fullmatch(f"{f['type']}: {msg}"):
+            plain[f["type"]] = plain.get(f["type"], 0) + 1
+        else:
+            print(("  ok   " if f["ok"] else "  FAIL ") + f["type"] + ": " + msg)
+    if plain:
+        print("  ok   " + "、".join(f"{k} {n}" for k, n in plain.items()))
+    if finished:
+        print(f"  結果: ok {sum(f['ok'] for f in finished)} / FAIL {sum(not f['ok'] for f in finished)}")
     if st.get("timeout"):
         print("  (timeout: still running)")
 
@@ -434,8 +466,8 @@ if __name__ == "__main__":
         show(st)
     elif cmd == "do":
         args = sys.argv[2:]
-        drop = "--drop" in args
-        args = [a for a in args if a != "--drop"]
+        drop, every = "--drop" in args, "--all" in args
+        args = [a for a in args if a not in ("--drop", "--all")]
         say_text = None
         if args[0] == "--say":
             say_text, tasks = args[1], json.loads(args[2])
@@ -463,7 +495,8 @@ if __name__ == "__main__":
             record("say", tick=st["tick"], text=text)
             nudge_goal()
             nudge_yomi(text)
-        show(do(r, tasks))
+            nudge_length(text)
+        show(do(r, tasks), every)
     elif cmd == "resume":
         # 敵の割り込みで棚上げした作業を積み直し、終わるまで待つ
         n = int(r.lua('rcon.print(remote.call("claude","resume"))').strip() or 0)
@@ -635,6 +668,7 @@ if __name__ == "__main__":
             record("say", tick=st["tick"], text=sys.argv[2])
         nudge_goal()
         nudge_yomi(text if sys.argv[2] == "--at" else sys.argv[2])
+        nudge_length(text if sys.argv[2] == "--at" else sys.argv[2])
     elif cmd == "goal":
         st = status(r)
         record("goal", tick=st["tick"], goal=sys.argv[2])
@@ -741,17 +775,33 @@ if __name__ == "__main__":
         print(out.replace("|", "\n") if out else f"{name} は地図に表示済みの所にない（レーダーを外へ置いて探す）")
     elif cmd == "rate":
         # 生産の統計（input が作った数、output が使った数）。2.x の時間幅は five_seconds/one_minute/ten_minutes/...
-        names = sys.argv[2:] or ["iron-plate", "copper-plate", "steel-plate", "electronic-circuit", "iron-gear-wheel",
-                                 "automation-science-pack", "logistic-science-pack", "firearm-magazine", "stone-wall"]
+        # rate [--1m] [品名 ...]: --1m は直近 1 分。直した効き目をすぐ見る時に使う
+        recent = "--1m" in sys.argv
+        names = [a for a in sys.argv[2:] if a != "--1m"] or [
+            "iron-plate", "copper-plate", "steel-plate", "electronic-circuit", "iron-gear-wheel", "automation-science-pack",
+            "logistic-science-pack", "chemical-science-pack", "firearm-magazine", "stone-wall"]
         out = (r.lua('local st=game.forces.player.get_item_production_statistics(game.surfaces[1]) '
-                    'local p=defines.flow_precision_index.ten_minutes local o={} '
+                    f'local p=defines.flow_precision_index.{"one_minute" if recent else "ten_minutes"} local o={{}} '
                     f'for _,n in pairs(helpers.json_to_table({lua_str(json.dumps(names))})) do '
                     'o[#o+1]=string.format("%s: 作る %.0f / 使う %.0f", n, '
                     'st.get_flow_count{name=n,category="input",precision_index=p}, '
                     'st.get_flow_count{name=n,category="output",precision_index=p}) end '
                     'rcon.print(table.concat(o,"|"))'))
-        print("直近 10 分の 1 分あたり")
+        print("直近 1 分の数" if recent else "直近 10 分の 1 分あたり")
         print(out.strip().replace("|", "\n"))
+    elif cmd == "states":
+        # states [名前か型 ...]: 建物の種類ごとに、状態別の台数（かまどの列の working / no_ingredients など）
+        kinds = sys.argv[2:] or ["furnace", "assembling-machine", "mining-drill", "lab"]
+        print(r.lua(
+            'local names={} for k,v in pairs(defines.entity_status) do names[v]=k end local o={} '
+            f'for _,k in ipairs(helpers.json_to_table({lua_str(json.dumps(kinds))})) do local q={{force="player"}} '
+            'if #prototypes.get_entity_filtered{{filter="type",type=k}}>0 then q.type=k else q.name=k end '
+            'if q.name and not prototypes.entity[k] then o[#o+1]=k..": その名前の建物はない" else local by={} '
+            'for _,e in pairs(game.surfaces[1].find_entities_filtered(q)) do local rc=e.type=="assembling-machine" and e.get_recipe() '
+            'local n=e.name..(rc and (" "..rc.name) or "") by[n]=by[n] or {} local st=names[e.status] or "-" by[n][st]=(by[n][st] or 0)+1 end '
+            'local keys={} for n in pairs(by) do keys[#keys+1]=n end table.sort(keys) '
+            'for _,n in ipairs(keys) do local t={} for st,c in pairs(by[n]) do t[#t+1]=st.." "..c end table.sort(t) o[#o+1]=n..": "..table.concat(t,"、") end end end '
+            'rcon.print(table.concat(o,"\\n"))'))
     elif cmd == "peek":
         # peek <x> <y> か peek <x,y> [<x,y> ...]: その位置の設備の中身・ベルトの車線・液体を見るだけ（取り出さない）
         args = sys.argv[2:]

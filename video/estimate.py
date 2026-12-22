@@ -19,6 +19,8 @@ import yomi
 
 SPEED_SCALE = 1.15  # make_video.tts と同じ話速
 TAIL = 0.4  # narration_clip が音声の後ろに足す秒数
+STILL_MAX = 0.4
+STILL_LONG = 10
 
 
 def voice_seconds(text):
@@ -61,9 +63,11 @@ def main():
 
     # make_video の既定（live）では、話の途中から操作を流すので、場面の長さは重ならない分だけ延びる
     action = 0.0
+    stopped = []  # (絵が止まっている秒数, セリフの番号)
     for i, sc in enumerate(says):
         end = says[i + 1]["tick"] if i + 1 < len(says) else (frames[-1][0] if frames else sc["tick"])
         moving = [f for f in frames if sc["tick"] < f[0] <= end]
+        frozen = voice[i] + TAIL
         if len(moving) >= 2:
             spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
             act = sum(mv.frame_durations(moving, spans)[0])
@@ -73,8 +77,17 @@ def main():
             else:
                 hold, k = pace.schedule(pace.head_seconds(sc["text"], voice[i]), pace.split(sc["text"])[2], narr, act, mv.SPEED)
                 action += max(0.0, hold + act * k - narr)
+                frozen = hold + max(0.0, narr - hold - act * k)
+        stopped.append((frozen, i))
 
     print(f"{ep}: 今の見込み {mmss(talk + action)}（セリフ {mmss(talk)}＋セリフに重ならない操作 {mmss(action)}）")
+    still = sum(s for s, _ in stopped)
+    print(f"  絵が止まっている時間 {mmss(still)}（{still / max(talk + action, 1):.0%}。{STILL_MAX:.0%} 以下が目安）")
+    long = [(s, i) for s, i in sorted(stopped, reverse=True) if s >= STILL_LONG]
+    if long:
+        print(f"  {STILL_LONG} 秒以上止まるセリフ {len(long)} 本。長い順:")
+        for s, i in long[:5]:
+            print(f"    {s:.0f} 秒 [{says[i]['tick']}] {says[i]['text'][:30]}…")
     print(f"  say {len(says)} 個・{sum(len(s['text']) for s in says)} 文字、セリフの長さは{how}見積もった")
 
 
