@@ -1,12 +1,12 @@
-# ../rand-shorts の認証と投稿の処理を、この repo 用の設定で使う。
+# YouTube の道具（youtube-auth・youtube-upload）の共通の処理。
 ROOT = File.expand_path("..", __dir__)
 # ロケールが C でも日本語のファイルを読めるようにする。
 Encoding.default_external = Encoding::UTF_8
 require "json"
 require "net/http"
 require "time"
-require_relative "../../rand-shorts/lib/google_auth"
-require_relative "../../rand-shorts/lib/youtube"
+require_relative "google_auth"
+require_relative "youtube_uploader"
 
 # 再生リストを編集するには、投稿より広い管理の権限が要る。
 SCOPE = "https://www.googleapis.com/auth/youtube".freeze

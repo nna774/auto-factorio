@@ -1,5 +1,5 @@
 #!/usr/bin/env ruby
-# 話を YouTube に上げる。認証と投稿は ../rand-shorts の lib をそのまま使う。
+# 話を YouTube に上げる。
 #   tools/youtube-upload ep01 [--public]             既定は限定公開（URL を知っていれば見られる。ユーザーが別アカウントで確かめるため）
 #   tools/youtube-upload ep01 --update-description   上げ済みの話の説明欄を description.md から書き直す
 #   tools/youtube-upload ep01 --replace [--public]    上げ済みの動画を消して（再生リストからも外して）上げ直す
@@ -45,8 +45,8 @@ end
 
 token = google_auth.access_token
 title, description = title_and_description("#{out}/description.md", token)
-youtube = Youtube.new(token)
-id = youtube.upload("#{out}/final.mp4", title:, description:, privacy:, category: Youtube::GAMING) { puts "送っている……" }
+youtube = YoutubeUploader.new(token)
+id = youtube.upload("#{out}/final.mp4", title:, description:, privacy:) { puts "送っている……" }
 url = "https://www.youtube.com/watch?v=#{id}"
 Dir.mkdir(File.dirname(record)) unless Dir.exist?(File.dirname(record))
 File.write(record, JSON.generate(id:, url:, privacy:, title:, at: Time.now.utc.iso8601) + "\n")

@@ -36,7 +36,7 @@ Claude が Factorio を自分でプレイし、実況動画にして YouTube に
 
 - `server/config.ini` と `camera/config.ini` の `write-data` は、自分の場所に書き換える。
 - 立ち絵と BGM は再配布できないので入っていない。用意のしかたは `NOTES.md` にある。
-- YouTube へ上げる道具（`tools/youtube.rb`）は、このリポジトリにない `../rand-shorts` の認証と投稿の処理を使う。
+- YouTube へ上げるには、Google Cloud で作った OAuth クライアントを `secrets/youtube/client_secret.json` に置き、`tools/youtube-auth` で許可する。上げた動画を公開にするには、「factorio」という名前の再生リストも要る。
 
 ## クレジット
 
