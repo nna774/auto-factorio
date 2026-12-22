@@ -32,7 +32,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SHOT_ROOT = ROOT / "camera" / "write" / "script-output"
 FRAMES = SHOT_ROOT / "frames"
 TIMELINE = ROOT / "logs" / "timeline.jsonl"
-TRANSCRIPTS = Path.home() / ".claude" / "projects" / "-Users-nana-codes-auto-factorio"
+# プレイ担当のセッション記録。worktree から起こしたセッションは worktree 名の置き場に入るので、全部の置き場から探す
+TRANSCRIPTS = Path.home() / ".claude" / "projects"
+TRANSCRIPT_DIRS = "-Users-nana-codes-auto-factorio*"
 TEXTPNG = ROOT / "bin" / "textpng"
 VOICEVOX = "http://127.0.0.1:50021"
 SPEAKER = 8  # 春日部つむぎ ノーマル
@@ -59,11 +61,14 @@ def parse_time(s):
 def token_curve():
     """セッション記録から (時刻, 累計トークン, 累計出力トークン) の列を作る。"""
     points = []
-    for path in TRANSCRIPTS.glob("*.jsonl"):
+    for path in TRANSCRIPTS.glob(f"{TRANSCRIPT_DIRS}/*.jsonl"):
         try:
             text = path.read_text()
         except OSError:
             continue  # iCloud の置き場所で一時的に読めないことがある
+        # 司令塔のセッションも同じ置き場にあり、プレイ中に動いていると数に混ざる。セリフを言ったセッションだけ数える
+        if "act.py say" not in text and "act.py do --say" not in text:
+            continue
         for line in text.splitlines():
             try:
                 d = json.loads(line)
