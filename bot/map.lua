@@ -128,6 +128,29 @@ for _, e in pairs(s.find_entities_filtered{force = "player", type = BELT_TYPES})
     local oe = ln.owner
     local outs = {}
     for _, ol in pairs(ln.output_lines) do local id = line_id(ol) if id then outs[#outs + 1] = id end end
+    if e.type == "splitter" and i >= 5 then
+      local v = VEC[e.direction]
+      for _, nb in pairs(e.belt_neighbours.outputs) do
+        local cr = v[1] * (nb.position.y - e.position.y) - v[2] * (nb.position.x - e.position.x)
+        if (cr > 0) == (i >= 7) and nb.type ~= "splitter" then
+          local id2 = line_id(nb.get_transport_line((i - 1) % 2 + 1))
+          local dup = false
+          for _, o in ipairs(outs) do if o == id2 then dup = true end end
+          if id2 and not dup then outs[#outs + 1] = id2 end
+        end
+      end
+    end
+    if i <= 2 and e.type ~= "splitter" then
+      local nx = e.belt_neighbours.outputs[1]
+      if e.type == "underground-belt" and e.belt_to_ground_type == "input" then nx = e.underground_belt_neighbour end
+      local side = nx and nx.valid and nx.type == "transport-belt" and nx.direction ~= e.direction and nx.belt_shape == "straight"
+      if nx and nx.valid and nx.type ~= "splitter" and not side then
+        local id2 = line_id(nx.get_transport_line(i))
+        local dup = false
+        for _, o in ipairs(outs) do if o == id2 then dup = true end end
+        if id2 and not dup then outs[#outs + 1] = id2 end
+      end
+    end
     local items = {}
     for _, it in pairs(ln.get_contents()) do items[#items + 1] = it.name end
     out.lanes[#out.lanes + 1] = {id = id, i = tonumber(id:match(":(%d+)$")), position = pos(oe.position), direction = oe.direction, type = oe.type, outs = outs, items = items}

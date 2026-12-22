@@ -231,7 +231,7 @@ def trace(m, x, y, depth=3):
             preds[o].append(lid)
 
     def st(s):
-        return STATUS_JA.get(s, s) if s else ""
+        return "" if not s or s == "normal" else STATUS_JA.get(s, s)
 
     def ent_label(p, name=None):
         e = ents.get(tuple(p))
@@ -268,8 +268,10 @@ def trace(m, x, y, depth=3):
         seen.add(lid)
         for l in into_lane[lid][:6]:
             if l.get("from_lanes"):
-                out.append(f"{ind}← {link_label(l)} ← " + lane_text(l["from_lanes"][0]))
-                up_lane(l["from_lanes"][0], d - 1, ind + "  ")
+                fls = [fl for fl in l["from_lanes"] if came.get(fl)] or l["from_lanes"][:1]
+                for fl in fls[:2]:
+                    out.append(f"{ind}← {link_label(l)} ← " + lane_text(fl))
+                    up_lane(fl, d - 1, ind + "  ")
             elif l.get("from_ent"):
                 out.append(f"{ind}← {link_label(l)} ← " + ent_label(l["from_ent"], l.get("from_name")))
                 up_ent(tuple(l["from_ent"]), d - 1, ind + "  ")
@@ -288,8 +290,10 @@ def trace(m, x, y, depth=3):
         ls = into_ent[p]
         for l in ls[:8]:
             if l.get("from_lanes"):
-                out.append(f"{ind}← {link_label(l)} ← " + lane_text(l["from_lanes"][0]))
-                up_lane(l["from_lanes"][0], d - 1, ind + "  ")
+                fls = [fl for fl in l["from_lanes"] if came.get(fl)] or l["from_lanes"][:1]
+                for fl in fls[:2]:
+                    out.append(f"{ind}← {link_label(l)} ← " + lane_text(fl))
+                    up_lane(fl, d - 1, ind + "  ")
             elif l.get("from_ent"):
                 out.append(f"{ind}← {link_label(l)} ← " + ent_label(l["from_ent"], l.get("from_name")))
                 up_ent(tuple(l["from_ent"]), d - 1, ind + "  ")
@@ -299,29 +303,42 @@ def trace(m, x, y, depth=3):
             out.append(f"{ind}（入れるインサーター・掘削機がない。手で入れている）")
 
     def down_lane(lid):
-        cur, n = lid, 0
-        while cur and n < 40:
+        # 分配器で分かれるので、全部の行き先をたどる。取っていくインサーターと、ベルトの終わりを出す
+        todo, done, n = [lid], set(), 0
+        start = len(out)
+        while todo and n < 400:
+            cur = todo.pop(0)
+            if cur in done:
+                continue
+            done.add(cur)
+            n += 1
             for l in out_lane[cur][:6]:
                 tgt = lane_text(l["to_lane"]) if l.get("to_lane") else ent_label(l["to_ent"], l.get("to_name")) if l.get("to_ent") else "地面"
                 out.append(f"  → {link_label(l)} → {tgt}")
             nxt = [o for o in lanes.get(cur, {}).get("outs", []) if o in lanes]
             if not nxt:
                 out.append(f"  → ここで終わり: {lane_text(cur)}")
-                return
-            cur, n = nxt[0], n + 1
+            todo += nxt
+        if len(out) - start > 15:
+            rest = len(out) - start - 15
+            del out[start + 15:]
+            out.append(f"  → ほか {rest} 件（`trace` を下流の升に打つと続きが見える）")
 
-    def supplies(p):
-        """その建物へ来うる物の集まり。"""
+    def supplies(p, d=3):
+        """その建物へ来うる物の集まり。箱なら、今の中身に加えて箱へ入れているものもたどる。"""
         got = set()
         for l in into_ent[p]:
             one = set(l.get("items") or [])
             for fl in l.get("from_lanes") or []:
                 one |= set(came.get(fl, {}))
             if l.get("from_ent"):
-                e = ents.get(tuple(l["from_ent"])) or {}
+                q = tuple(l["from_ent"])
+                e = ents.get(q) or {}
                 one |= set(e.get("output") or {}) | set(e.get("contents") or {})
                 if e.get("recipe"):
                     one.add(e["recipe"])
+                if d > 0 and e.get("type") in ("container", "logistic-container"):
+                    one |= supplies(q, d - 1)
             if l.get("filter"):
                 one &= set(l["filter"])
             got |= one
