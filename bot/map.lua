@@ -44,7 +44,7 @@ for _, e in pairs(s.find_entities_filtered{force = "player"}) do
       lanes = (function() local l = {} for i = 1, 2 do local t = {} for _, it in pairs(e.get_transport_line(i).get_contents()) do t[it.name] = (t[it.name] or 0) + it.count end l[i] = t end return l end)()}
   elseif e.type ~= "character" and e.type ~= "electric-pole" then
     local d = {name = e.name, type = e.type, position = pos(e.position), direction = e.direction,
-               status = e.status and status[e.status] or nil}
+               status = e.status and status[e.status] or nil, w = e.tile_width, h = e.tile_height}
     if e.burner and e.get_fuel_inventory() then d.fuel = contents(e.get_fuel_inventory()) end
     if e.type == "mining-drill" then
       d.mining = e.mining_target and e.mining_target.name or nil
@@ -62,6 +62,10 @@ for _, e in pairs(s.find_entities_filtered{force = "player"}) do
       if rcp then d.recipe = rcp.name or (rcp.object_name and rcp.name) end
     elseif e.type == "assembling-machine" then
       d.recipe = e.get_recipe() and e.get_recipe().name or nil
+      if e.get_recipe() then
+        d.ingredients = {}
+        for _, ing in pairs(e.get_recipe().ingredients) do if ing.type == "item" then d.ingredients[#d.ingredients + 1] = ing.name end end
+      end
       d.output = contents(e.get_output_inventory())
     elseif e.type == "inserter" then
       d.pickup = target_name(e.pickup_position)
@@ -164,6 +168,32 @@ for _, e in pairs(s.find_entities_filtered{force = "player", type = {"mining-dri
     end
     out.lane_sources[#out.lane_sources + 1] = src
   end
+end
+out.belt_tiles = {}
+for _, e in pairs(s.find_entities_filtered{force = "player", type = BELT_TYPES}) do
+  local ls = {}
+  for i = 1, e.get_max_transport_line_index() do ls[#ls + 1] = line_id(e.get_transport_line(i)) end
+  out.belt_tiles[#out.belt_tiles + 1] = {position = pos(e.position), name = e.name, direction = e.direction, lanes = ls}
+end
+out.links = {}
+for _, e in pairs(s.find_entities_filtered{force = "player", type = {"mining-drill", "inserter"}}) do
+  local l = {kind = e.type, name = e.name, position = pos(e.position), status = e.status and status[e.status] or nil}
+  l.to_lane = lane_at(e.drop_position)
+  if not l.to_lane and e.drop_target then l.to_ent, l.to_name = pos(e.drop_target.position), e.drop_target.name end
+  if e.type == "mining-drill" then
+    local mt = e.mining_target
+    l.items = {}
+    if mt then for _, pr in pairs(mt.prototype.mineable_properties.products or {}) do if pr.type == "item" then l.items[#l.items + 1] = pr.name end end end
+  else
+    l.from_lanes = belt_lanes(e.pickup_position)
+    if not l.from_lanes and e.pickup_target then l.from_ent, l.from_name = pos(e.pickup_target.position), e.pickup_target.name end
+    if e.use_filters then
+      local fl = {}
+      for k = 1, e.filter_slot_count do local f0 = e.get_filter(k) if f0 then fl[#fl + 1] = f0.name or f0 end end
+      if #fl > 0 then l.filter = fl end
+    end
+  end
+  out.links[#out.links + 1] = l
 end
 
 out.enemies = {}

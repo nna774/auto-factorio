@@ -104,9 +104,8 @@ DIR_NAME = {0: "北", 4: "東", 8: "南", 12: "西"}
 SRC_NAME = {"mining-drill": "掘削機", "inserter": "インサーター"}
 
 
-def lane_mixes(m):
-    """車線ごとに「上流から来うる物」を出し、2 種類以上が来る車線の頭（混ざり始める所）を返す。
-    今乗っている物でなく、掘削機・インサーターとベルトのつながりから見るので、物が流れる前に分かる。"""
+def lane_came(m):
+    """車線ごとに「上流から来うる物」と、その元（最大 3 つ）を出す。返り値は (車線, 来うる物, 車線の辺)。"""
     lanes = {l["id"]: l for l in m.get("lanes") or []}
     edges = defaultdict(list)  # 車線 → [(次の車線, 通す物の絞り込み)]
     for l in lanes.values():
@@ -145,6 +144,42 @@ def lane_mixes(m):
                 changed = changed or fresh or len(cur) != before
             if changed:
                 work.append(nxt)
+    return lanes, came, edges
+
+
+AMMO = {"firearm-magazine", "piercing-rounds-magazine", "uranium-rounds-magazine"}
+
+
+def dry_turrets(m):
+    """弾を入れるインサーターはあるが、上流のどこからも弾が来ないタレット。"""
+    _, came, _ = lane_came(m)
+    ents = {tuple(e["position"]): e for e in m["entities"]}
+    feed = defaultdict(set)
+    fed = set()
+    for l in m.get("links") or []:
+        if not l.get("to_ent"):
+            continue
+        p = tuple(l["to_ent"])
+        fed.add(p)
+        one = set(l.get("items") or [])
+        for fl in l.get("from_lanes") or []:
+            one |= set(came.get(fl, {}))
+        if l.get("from_ent"):
+            e = ents.get(tuple(l["from_ent"])) or {}
+            one |= set(e.get("output") or {}) | set(e.get("contents") or {})
+            if e.get("recipe"):
+                one.add(e["recipe"])
+        if l.get("filter"):
+            one &= set(l["filter"])
+        feed[p] |= one
+    return [e for e in m["entities"] if e["type"] == "ammo-turret"
+            and tuple(e["position"]) in fed and not (feed[tuple(e["position"])] & AMMO)]
+
+
+def lane_mixes(m):
+    """2 種類以上が来る車線の頭（混ざり始める所）を返す。
+    今乗っている物でなく、掘削機・インサーターとベルトのつながりから見るので、物が流れる前に分かる。"""
+    lanes, came, edges = lane_came(m)
     preds = defaultdict(list)
     for a, outs in edges.items():
         for b, _ in outs:
@@ -164,6 +199,173 @@ def lane_label(l):
     side = {1: "左", 2: "右"}.get(l["i"]) if l["type"] == "transport-belt" else None
     d = DIR_NAME.get(l["direction"], "")
     return f"{at(l['position'])} {d}向きの" + (f"{side}の車線" if side else f"車線 {l['i']}")
+
+
+STATUS_JA = {"working": "動いている", "no_ingredients": "材料待ち", "no_input_fluid": "液体待ち",
+             "full_output": "出口が一杯", "waiting_for_space_in_destination": "出口が一杯",
+             "no_power": "電気がない", "low_power": "電気が足りない", "no_fuel": "燃料切れ",
+             "waiting_for_source_items": "取る物待ち", "no_minable_resources": "掘り尽くした",
+             "item_ingredient_shortage": "材料待ち", "disabled_by_control_behavior": "回路で止めている"}
+
+
+def trace(m, x, y, depth=3):
+    """(x, y) の建物か車線について、上流（どこから何が来るか）と下流（どこへ行くか）をたどる。
+    止まっている組立機なら、材料ごとに元が見つかるかも出す。"""
+    lanes, came, _ = lane_came(m)
+    ents = {tuple(e["position"]): e for e in m["entities"]}
+    tiles = {tuple(t["position"]): t for t in m.get("belt_tiles") or []}
+    links = m.get("links") or []
+    into_ent, out_ent, into_lane, out_lane = (defaultdict(list) for _ in range(4))
+    for l in links:
+        if l.get("to_ent"):
+            into_ent[tuple(l["to_ent"])].append(l)
+        if l.get("to_lane"):
+            into_lane[l["to_lane"]].append(l)
+        if l.get("from_ent"):
+            out_ent[tuple(l["from_ent"])].append(l)
+        for fl in l.get("from_lanes") or []:
+            out_lane[fl].append(l)
+    preds = defaultdict(list)
+    for lid, ln in lanes.items():
+        for o in ln["outs"]:
+            preds[o].append(lid)
+
+    def st(s):
+        return STATUS_JA.get(s, s) if s else ""
+
+    def ent_label(p, name=None):
+        e = ents.get(tuple(p))
+        if not e:
+            return f"{name or '?'} {at(p)}"
+        bits = [st(e.get("status"))]
+        if e.get("recipe"):
+            bits.append(f"レシピ {e['recipe']}")
+        for k in ("output", "contents"):
+            if e.get(k):
+                bits.append(f"中身 {items(e[k])}")
+        return f"{e['name']} {at(p)}（{'、'.join(b for b in bits if b)}）"
+
+    def lane_text(lid):
+        ln = lanes.get(lid)
+        if not ln:
+            return f"車線 {lid}"
+        now = "、".join(ln["items"]) if ln["items"] else "空"
+        can = "、".join(sorted(came.get(lid, {}))) or "なし"
+        return f"{lane_label(ln)}（来うる物: {can} / 今: {now}）"
+
+    def link_label(l):
+        kind = SRC_NAME.get(l["kind"], l["kind"])
+        extra = f"、{'・'.join(l['items'])}を掘る" if l.get("items") else ""
+        flt = f"、絞り込み {'・'.join(l['filter'])}" if l.get("filter") else ""
+        return f"{kind} {at(l['position'])}（{st(l.get('status'))}{extra}{flt}）"
+
+    out = []
+    seen = set()
+
+    def up_lane(lid, d, ind):
+        if d <= 0 or lid in seen:
+            return
+        seen.add(lid)
+        for l in into_lane[lid][:6]:
+            if l.get("from_lanes"):
+                out.append(f"{ind}← {link_label(l)} ← " + lane_text(l["from_lanes"][0]))
+                up_lane(l["from_lanes"][0], d - 1, ind + "  ")
+            elif l.get("from_ent"):
+                out.append(f"{ind}← {link_label(l)} ← " + ent_label(l["from_ent"], l.get("from_name")))
+                up_ent(tuple(l["from_ent"]), d - 1, ind + "  ")
+            else:
+                out.append(f"{ind}← {link_label(l)}")
+        for p in preds[lid][:4]:
+            out.append(f"{ind}← ベルト " + lane_text(p))
+            up_lane(p, d - 1, ind + "  ")
+        if not into_lane[lid] and not preds[lid]:
+            out.append(f"{ind}（この車線の頭。入ってくる物がない）")
+
+    def up_ent(p, d, ind):
+        if d <= 0 or p in seen:
+            return
+        seen.add(p)
+        ls = into_ent[p]
+        for l in ls[:8]:
+            if l.get("from_lanes"):
+                out.append(f"{ind}← {link_label(l)} ← " + lane_text(l["from_lanes"][0]))
+                up_lane(l["from_lanes"][0], d - 1, ind + "  ")
+            elif l.get("from_ent"):
+                out.append(f"{ind}← {link_label(l)} ← " + ent_label(l["from_ent"], l.get("from_name")))
+                up_ent(tuple(l["from_ent"]), d - 1, ind + "  ")
+            else:
+                out.append(f"{ind}← {link_label(l)}")
+        if not ls:
+            out.append(f"{ind}（入れるインサーター・掘削機がない。手で入れている）")
+
+    def down_lane(lid):
+        cur, n = lid, 0
+        while cur and n < 40:
+            for l in out_lane[cur][:6]:
+                tgt = lane_text(l["to_lane"]) if l.get("to_lane") else ent_label(l["to_ent"], l.get("to_name")) if l.get("to_ent") else "地面"
+                out.append(f"  → {link_label(l)} → {tgt}")
+            nxt = [o for o in lanes.get(cur, {}).get("outs", []) if o in lanes]
+            if not nxt:
+                out.append(f"  → ここで終わり: {lane_text(cur)}")
+                return
+            cur, n = nxt[0], n + 1
+
+    def supplies(p):
+        """その建物へ来うる物の集まり。"""
+        got = set()
+        for l in into_ent[p]:
+            one = set(l.get("items") or [])
+            for fl in l.get("from_lanes") or []:
+                one |= set(came.get(fl, {}))
+            if l.get("from_ent"):
+                e = ents.get(tuple(l["from_ent"])) or {}
+                one |= set(e.get("output") or {}) | set(e.get("contents") or {})
+                if e.get("recipe"):
+                    one.add(e["recipe"])
+            if l.get("filter"):
+                one &= set(l["filter"])
+            got |= one
+        return got
+
+    # (x, y) を覆う建物を探す。なければその升のベルト
+    target = None
+    for e in m["entities"]:
+        w, h = e.get("w") or 1, e.get("h") or 1
+        if abs(e["position"][0] - x) <= w / 2 and abs(e["position"][1] - y) <= h / 2 and e["type"] not in ("wall", "gate"):
+            target = e
+            break
+    if target:
+        p = tuple(target["position"])
+        out.append(f"# {ent_label(p)}")
+        if target.get("ingredients"):
+            have = supplies(p)
+            miss = [i for i in target["ingredients"] if i not in have]
+            out.append("材料: " + "、".join(f"{i}（{'元が見つからない' if i in miss else '元あり'}）" for i in target["ingredients"]))
+        out.append("")
+        out.append("## 上流（どこから来るか）")
+        up_ent(p, depth, "  ")
+        out.append("")
+        out.append("## 下流（どこへ行くか）")
+        for l in out_ent[p][:8]:
+            tgt = lane_text(l["to_lane"]) if l.get("to_lane") else ent_label(l["to_ent"], l.get("to_name")) if l.get("to_ent") else "地面"
+            out.append(f"  → {link_label(l)} → {tgt}")
+        if not out_ent[p]:
+            out.append("  （取り出すインサーターがない）")
+        return "\n".join(out)
+    t = tiles.get((int(x // 1) + 0.5, int(y // 1) + 0.5))
+    if not t:
+        return f"({x}, {y}) に建物もベルトもない"
+    out.append(f"# {t['name']} {at(t['position'])}")
+    for lid in t["lanes"][:2]:
+        out.append("")
+        out.append(f"## {lane_text(lid)}")
+        for it, org in sorted(came.get(lid, {}).items()):
+            out.append(f"  {it} の元: {'・'.join(sorted(org))}")
+        out.append("  上流:")
+        up_lane(lid, depth, "    ")
+        out.append("  下流:")
+        down_lane(lid)
+    return "\n".join(out)
 
 
 def render(m):
@@ -310,6 +512,10 @@ def render(m):
         lines.append(f"- インサーターで弾が届いていない（手で入れる）タレット {len(hand)} 台。あたり: "
                      + "、".join(f"({x}, {y}) {n} 台" for (x, y), n in spots.most_common(10))
                      + "（弾のベルトを引いてインサーターで入れる）")
+    dry = dry_turrets(m)
+    if dry:
+        lines.append(f"- インサーターはあるのに、つながりの先に弾の元がないタレット {len(dry)} 台（弾のベルトの途切れ・別の物の車線から取っている）: "
+                     + "、".join(f"{at(t['position'])}" for t in dry[:15]) + "（`act.py trace x,y` でたどる）")
     lost = m.get("lost") or []
     if lost:
         def lost_one(l):

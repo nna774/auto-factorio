@@ -500,6 +500,12 @@ if __name__ == "__main__":
             'line=line..ch end rows[#rows+1]=line end '
             f'rcon.print("      x={x1}..{x2}  i鉄 c銅 k石炭 s石 o油 ~水 #建物 =ベルト +電柱 t木・岩 E敵 .空き") '
             'rcon.print(table.concat(rows,"\\n"))'))
+    elif cmd == "trace":
+        # trace <x>,<y> [深さ]: その建物か車線の上流（どこから何が来るか）と下流（どこへ行くか）をたどる
+        import factory_map
+        x, y = (float(v) for v in sys.argv[2].split(","))
+        depth = int(sys.argv[3]) if len(sys.argv) > 3 else 3
+        print(factory_map.trace(factory_map.fetch(r), x, y, depth))
     elif cmd == "map":
         import factory_map
         text = factory_map.render(factory_map.fetch(r))
