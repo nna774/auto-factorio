@@ -11,13 +11,16 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MIN_SECONDS = 510  # 8 分 30 秒
+MIN_SECONDS = 510
+TOUR_MIN_SECONDS = 300  # 工場ツアー（tourNN）は短くてよい
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 no_upload = "--no-upload" in sys.argv
 if len(args) != 2:
     sys.exit(__doc__)
 ep, bgm = args
+tour = ep.startswith("tour")
+shortest = TOUR_MIN_SECONDS if tour else MIN_SECONDS
 out = ROOT / "video" / "out" / ep
 need = [out / "thumbnail.png", out / "description.md", ROOT / "assets" / "bgm" / f"{bgm}.mp3"]
 missing = [str(p.relative_to(ROOT)) for p in need if not p.exists()]
@@ -36,7 +39,8 @@ def seconds(path):
 
 
 # 手作業クラフトの集計を残す。司令塔が、作りためる物を決める手がかりにする
-run("tools/craft-tally", ep, "--write")
+if not tour:
+    run("tools/craft-tally", ep, "--write")
 
 # 書き出しは場面ごとに行を出すので、ログに逃がして最後の行だけ見せる
 log = out / "make_video.log"
@@ -48,8 +52,8 @@ print("\n".join(tail), flush=True)
 if rc:
     sys.exit(f"書き出しに失敗した（{log.relative_to(ROOT)} を見る）")
 length = seconds(out / "episode.mp4")
-if length < MIN_SECONDS:
-    sys.exit(f"書き出しは {length // 60:.0f} 分 {length % 60:02.0f} 秒で、8 分 30 秒に届かない。プレイに戻って目標を足す")
+if length < shortest:
+    sys.exit(f"書き出しは {length // 60:.0f} 分 {length % 60:02.0f} 秒で、{shortest // 60} 分 {shortest % 60:02d} 秒に届かない。プレイに戻って場面を足す")
 run("python3", "video/bgm.py", str(out / "episode.mp4"), str(ROOT / "assets" / "bgm" / f"{bgm}.mp3"), str(out / "final.mp4"))
 size = (out / "final.mp4").stat().st_size // 2**20
 if no_upload:

@@ -19,6 +19,7 @@ Claude が Factorio を自分でプレイし、実況動画にして YouTube に
 - `EPISODES.md`: 各話でやったこと
 - `DIRECTION.md`: 次にやること（人間の要望もここに入る）
 - `PLAY.md`: プレイ担当の手順
+- `TOUR.md`: 番外編の工場ツアーの手順
 - `COMMANDER.md`: 司令塔の手順
 - `LESSONS.md`: つまずいた点のうち、まだ道具や手順に移していない物
 - `NOTES.md`: 作業の記録

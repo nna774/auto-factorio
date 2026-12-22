@@ -1,6 +1,6 @@
 """Claude 用の操作 CLI。
   act.py status                 状態を表示
-  act.py do [--say '<text>'] [--all] '<json tasks>'
+  act.py do [--say '<text>'] [--all] [--zoom Z] '<json tasks>'
                                 タスクを積み、完了（自動ポーズ）まで待って状態を表示。--say で先に話す（say と同じ）
   act.py goal '<text>'          現在の目標を記録（画面表示用）
   act.py say [--at X,Y [--zoom Z] [--recap]] '<text>'
@@ -48,6 +48,9 @@ LOGS = Path(__file__).resolve().parent.parent / "logs"
 EPISODE = (LOGS / "current-episode").read_text().strip() if (LOGS / "current-episode").exists() else ""
 TIMELINE = LOGS / EPISODE / "timeline.jsonl" if EPISODE else LOGS / "timeline.jsonl"
 FRAME_DIR = f"frames/{EPISODE}" if EPISODE else "frames"
+# 工場ツアー（TOUR.md）。画面のパネルをミニマップにし、2 倍速で流すので細かく撮る
+TOUR = EPISODE.startswith("tour")
+TOUR_TASKS = {"walk", "ride", "wait"}
 SHOT_ROOT = Path(__file__).resolve().parent.parent / "camera" / "write" / "script-output"
 
 
@@ -224,34 +227,85 @@ DOING = {"walk": "移動中", "mine": "採掘中", "craft": "クラフト中", "
          "insert": "投入中", "take": "回収中", "wait": "様子見"}
 
 
-def update_hud(r, st):
-    """カメラ役のプレイヤーの画面に、目標・行動・所持品を表示する。"""
+# 場所の名前と、キャラを追うミニマップ。look を渡すと、その場所を中心にして現在地の丸を消す
+TOUR_LUA = """
+local p = game.players[1]
+if not (p and p.connected) then return end
+local data = helpers.json_to_table(%s)
+if p.gui.screen.claude_hud then p.gui.screen.claude_hud.destroy() end
+p.show_on_map = false
+local v = p.game_view_settings
+v.show_minimap = false
+v.show_research_info = false
+v.show_side_menu = false
+v.show_controller_gui = false
+v.show_map_view_options = false
+local c = remote.call("claude", "character")
+if not c then return end
+local root = p.gui.screen.claude_tour
+if not root then
+  root = p.gui.screen.add{type="frame", name="claude_tour", direction="vertical"}
+  root.location = {10, 10}
+  root.add{type="label", name="place"}.style.font = "default-large-bold"
+  local m = root.add{type="minimap", name="map", position=c.position, surface_index=c.surface.index, force="player"}
+  m.style.width = 320
+  m.style.height = 320
+  local mid = m.add{type="flow", name="mid"}
+  mid.style.width = 320
+  mid.style.height = 320
+  mid.style.horizontal_align = "center"
+  mid.style.vertical_align = "center"
+  local dot = mid.add{type="label", name="dot", caption="●"}
+  dot.style.font = "default-large-bold"
+  dot.style.font_color = {1, 0.25, 0.2}
+end
+root.place.caption = data.place
+root.place.visible = data.place ~= ""
+root.map.zoom = data.map_zoom
+if data.look then
+  root.map.entity = nil
+  root.map.position = data.look
+else
+  root.map.entity = c
+end
+root.map.mid.dot.visible = data.look == nil
+"""
+TOUR_MAP_ZOOM = 2
+
+
+def update_hud(r, st, look=None):
+    """カメラ役のプレイヤーの画面に、目標・行動・所持品を表示する。ツアーでは場所の名前とミニマップを出す。"""
+    if TOUR:
+        data = {"place": current_goal(), "map_zoom": TOUR_MAP_ZOOM, "look": look}
+        r.lua(TOUR_LUA % lua_str(json.dumps({k: v for k, v in data.items() if v is not None}, ensure_ascii=False)))
+        return
     doing = DOING.get(st.get("current"), "考え中") if st.get("current") else "考え中"
     data = {"goal": current_goal(), "doing": doing, "inv": st.get("inventory", [])}
     r.lua(HUD_LUA % lua_str(json.dumps(data, ensure_ascii=False)))
 
 
-SHOT_EVERY_TICKS = 8  # 4 倍速で動画の 1 秒に 30 コマ
+SHOT_EVERY_TICKS = 4 if TOUR else 8  # 4 倍速（ツアーは 2 倍速）で動画の 1 秒に 30 コマ
+ZOOM = 0.8 if TOUR else 1.1
 
 
-def start_recording(r, st):
+def start_recording(r, st, zoom=ZOOM):
     """動いている間のコマは bot.lua が撮る。ここでは動き出す前の 1 コマを撮り、録画を入れる。
 
     画像は camera/write/script-output/frames/ に溜まる。
     """
-    r.lua(f'remote.call("claude","set","rec",{{dir="{FRAME_DIR}",every={SHOT_EVERY_TICKS}}})')
-    shoot_still(r, st)
+    r.lua(f'remote.call("claude","set","rec",{{dir="{FRAME_DIR}",every={SHOT_EVERY_TICKS},zoom={zoom}}})')
+    shoot_still(r, st, zoom)
 
 
-def shoot_still(r, st):
+def shoot_still(r, st, zoom=ZOOM):
     tick = st["tick"]
     # 止まっている間は次の do も同じ tick で撮る。同じ名前に上書きすると、短い画像の後ろに前の画像の残りが付いて壊れる。
     if any((SHOT_ROOT / FRAME_DIR / f"{tick:08d}.{ext}").exists() for ext in ("png", "jpg")):
         return
-    shoot_at(r, st["position"], f"{FRAME_DIR}/{tick:08d}.jpg")
+    shoot_at(r, st["position"], f"{FRAME_DIR}/{tick:08d}.jpg", zoom)
 
 
-def shoot_at(r, pos, path, zoom=1.1):
+def shoot_at(r, pos, path, zoom=ZOOM):
     """pos を中心にスクショを撮る。path は script-output からの相対。"""
     r.lua(
             # 夜は「夜と分かる程度」に暗さを抑える（daytime: 0=正午, 0.5=真夜中）
@@ -263,22 +317,22 @@ def shoot_at(r, pos, path, zoom=1.1):
     )
 
 
-def do(r, tasks, timeout=600):
+def do(r, tasks, timeout=600, zoom=ZOOM):
     """行動を積んで終わるまで待つ。途中で落ちても、ゲームを動かしたままにしない。"""
     try:
-        return _do(r, tasks, timeout)
+        return _do(r, tasks, timeout, zoom)
     except BaseException:
         r.lua('remote.call("claude","clear") game.tick_paused = true')
         raise
 
 
-def _do(r, tasks, timeout):
+def _do(r, tasks, timeout, zoom):
     # カメラが落ちたまま撮ると、その場面の絵が抜ける
     if EPISODE not in ("", "none") and r.lua('rcon.print(#game.connected_players)').strip() == "0":
         sys.exit("カメラがつながっていない。camera/start.sh を起こし、act.py camera が camera ready を返してから do を打つ")
     st0 = status(r)
     record("do", tick=st0["tick"], tasks=tasks)
-    start_recording(r, st0)
+    start_recording(r, st0, zoom)
     r.lua('remote.call("claude","enqueue",' + lua_str(json.dumps(tasks)) + ')')
     t0 = time.time()
     finished = []
@@ -468,11 +522,18 @@ if __name__ == "__main__":
         args = sys.argv[2:]
         drop, every = "--drop" in args, "--all" in args
         args = [a for a in args if a not in ("--drop", "--all")]
+        zoom = ZOOM
+        if "--zoom" in args:
+            i = args.index("--zoom")
+            zoom = float(args[i + 1])
+            del args[i:i + 2]
         say_text = None
         if args[0] == "--say":
             say_text, tasks = args[1], json.loads(args[2])
         else:
             tasks = json.loads(args[0])
+        if TOUR and (extra := {t.get("type") for t in (tasks if isinstance(tasks, list) else [tasks])} - TOUR_TASKS):
+            sys.exit(f"ツアーでは工場を変えない。使えるのは {'・'.join(sorted(TOUR_TASKS))} だけ（{'・'.join(map(str, sorted(extra)))} がある）")
         free = disk_free_gb()
         if free < DISK_STOP_GB:
             sys.exit(f"ディスクの空きが {free:.1f}GB しかない。スクショが書けず抜けるので積まなかった。司令塔に空けてもらう")
@@ -491,12 +552,12 @@ if __name__ == "__main__":
             # 話してから動く。呼び出しが 1 回で済むので、別々に打つよりトークンが減る
             text = say_text
             update_hud(r, st)
-            shoot_still(r, st)
+            shoot_still(r, st, zoom)
             record("say", tick=st["tick"], text=text)
             nudge_goal()
             nudge_yomi(text)
             nudge_length(text)
-        show(do(r, tasks), every)
+        show(do(r, tasks, zoom=zoom), every)
     elif cmd == "resume":
         # 敵の割り込みで棚上げした作業を積み直し、終わるまで待つ
         n = int(r.lua('rcon.print(remote.call("claude","resume"))').strip() or 0)
@@ -644,7 +705,7 @@ if __name__ == "__main__":
             # 攻撃されている建物のまわりは、普通のプレイでも警告から見に行けるので撮ってよい。
             args = sys.argv[3:]
             x, y = (float(v) for v in args.pop(0).split(","))
-            zoom, recap = 1.1, False
+            zoom, recap = ZOOM, False
             while args[0].startswith("--"):
                 flag = args.pop(0)
                 if flag == "--zoom":
@@ -661,6 +722,8 @@ if __name__ == "__main__":
                 sys.exit(f"({x},{y}) は今見えていない（レーダーの届く範囲の外）。歩いて行ってから話す（締めのまとめなら --recap）。")
             n = len(list((SHOT_ROOT / FRAME_DIR / "at").glob(f"{st['tick']:08d}-*.png")))
             frame = f"{FRAME_DIR}/at/{st['tick']:08d}-{n}.png"
+            if TOUR:
+                update_hud(r, st, look=[x, y])
             shoot_at(r, {"x": x, "y": y}, frame, zoom)
             record("say", tick=st["tick"], text=text, frame=frame, look=[x, y])
         else:
@@ -675,7 +738,8 @@ if __name__ == "__main__":
         # 次の say・do を待たずに、窓の目標をすぐ替える
         update_hud(r, st)
         # 目標の頭に戻れるよう、目標ごとに上書きでセーブしておく（死に方がどうにもならない時の保険）
-        r.cmd(f"/server-save {EPISODE or 'trial'}-goal")
+        if not TOUR:
+            r.cmd(f"/server-save {EPISODE or 'trial'}-goal")
     elif cmd == "research":
         # 研究所は一度に 1 つしか研究しないが、予約の列に積んでおけば終わり次第次へ進む
         first = "--first" in sys.argv
