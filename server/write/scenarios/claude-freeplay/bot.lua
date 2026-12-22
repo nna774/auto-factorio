@@ -842,6 +842,38 @@ local function guard(c, task)
   suspend(c, #units .. " enemies around " .. where .. ", nearest " .. math.floor(near) .. " tiles")
 end
 
+-- 酸よけ: 止まってする作業（置く・入れる・撃つ・待つなど）の途中で足元に酸（ワームの酸の火）があれば、火のない近くへずれる。
+-- 立ち止まったまま酸を浴び続けていた（第 22 話の後でユーザーから）。歩いている間は歩き終われば抜けるので見ない
+local function dodge_acid(c, task)
+  if game.tick % 15 ~= 0 or not task or task.type == "walk" then return end
+  local s = c.surface
+  local fires = s.find_entities_filtered { type = "fire", position = c.position, radius = 1.5 }
+  if #fires == 0 then return end
+  -- 火の真ん中から離れる向きへ 3〜6 マス、火がなく立てる升を探す
+  local fx, fy = 0, 0
+  for _, f in pairs(fires) do fx, fy = fx + f.position.x, fy + f.position.y end
+  fx, fy = fx / #fires, fy / #fires
+  local ax, ay = c.position.x - fx, c.position.y - fy
+  local base = (ax == 0 and ay == 0) and 0 or math.atan2(ay, ax)
+  local to
+  for _, step in ipairs { 3, 4.5, 6 } do
+    for k = 0, 7 do
+      local ang = base + ((k % 2 == 0) and 1 or -1) * math.floor((k + 1) / 2) * math.pi / 4
+      local q = { x = c.position.x + step * math.cos(ang), y = c.position.y + step * math.sin(ang) }
+      local ok = s.find_non_colliding_position("character", q, 1, 0.25)
+      if ok and #s.find_entities_filtered { type = "fire", position = ok, radius = 2 } == 0 then to = ok break end
+    end
+    if to then break end
+  end
+  if not to then return end
+  stop_char(c)
+  table.insert(storage.queue, 1, { type = "walk", position = to, radius = 0.5, unsafe = true })
+  storage.done = storage.done or {}
+  table.insert(storage.done, { type = "dodge", ok = true,
+    msg = string.format("standing in acid at (%.1f, %.1f) during %s; stepped to (%.1f, %.1f), then the task continues", c.position.x, c.position.y, task.type, to.x, to.y) })
+  log_line("dodge acid during " .. task.type)
+end
+
 -- 録画: storage.rec = {dir=..., every=n} の間、n tick おきにカメラ役の画面を撮る。
 -- RCON の往復で撮ると間隔が 28 tick ほどに開き、早回しがカクつくので、ゲームの中で撮る。
 local function record_frame()
@@ -882,6 +914,7 @@ local function on_tick()
   end
   local task = q[1]
   guard(c, task)
+  dodge_acid(c, storage.queue[1])
   task = storage.queue[1]
   q = storage.queue
   if not task then
