@@ -10,7 +10,7 @@ local y0 = math.floor(math.min(a.from[2], a.to[2])) - a.margin
 local y1 = math.floor(math.max(a.from[2], a.to[2])) + a.margin
 if (x1 - x0) * (y1 - y0) > 160000 then rcon.print(helpers.table_to_json{error = "範囲が広すぎる。途中の点で分けて引く"}) return end
 local area = {{x0, y0}, {x1 + 1, y1 + 1}}
-local out = {box = {x0, y0, x1, y1}, reach = ug.max_underground_distance, underground = ug.name, blocked = {}, ore = {}, fed = {}, under = {}}
+local out = {box = {x0, y0, x1, y1}, reach = ug.max_underground_distance, underground = ug.name, enabled = f.recipes[ug.name] ~= nil and f.recipes[ug.name].enabled, blocked = {}, ore = {}, fed = {}, under = {}}
 local taken = {}
 local skip = {resource = true, character = true, corpse = true, ["character-corpse"] = true, unit = true, ["item-entity"] = true, smoke = true, ["entity-ghost"] = true, decorative = true, fish = true, projectile = true, locomotive = true, ["cargo-wagon"] = true, ["fluid-wagon"] = true}
 local VEC = {[0] = {0, -1}, [4] = {1, 0}, [8] = {0, 1}, [12] = {-1, 0}}

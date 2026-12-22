@@ -107,7 +107,7 @@ def nudge_yomi(text):
 
 
 # 操作の前の絵で止まったまま話す長さの目安（秒と、1 本の字数）
-HEAD_MAX = 6
+HEAD_MAX = 3
 SAY_MAX = 90
 
 
@@ -502,6 +502,27 @@ DISK_STOP_GB = 1.5
 DISK_WARN_GB = 5
 
 
+PLACE_KEYS = {"type", "name", "item", "position", "direction", "underground", "filter", "priority", "input_priority",
+              "unsafe", "recipe", "bar"}
+
+
+def refuse_unknown_keys(tasks):
+    """place が読まない鍵を断る。黙って捨てると、効いたと思い込む（第 26・27 話）。"""
+    for i, t in enumerate(tasks, 1):
+        extra = sorted(set(t) - PLACE_KEYS) if t.get("type") == "place" else []
+        if extra:
+            sys.exit(f"{i} 番目の place に知らない鍵がある: {'、'.join(extra)}。使えるのは {'・'.join(sorted(PLACE_KEYS))}。何も積んでいない")
+
+
+def nudge_bar(tasks):
+    """箱の上限の付け忘れを知らせる。自動工場の出口の箱だと、材料を食い尽くす（第 27 話）。"""
+    limited = {tuple(t["position"]) for t in tasks if t.get("type") == "set_bar" and isinstance(t.get("position"), list)}
+    chests = [t["position"] for t in tasks if t.get("type") == "place" and str(t.get("name")).endswith("-chest")
+              and "bar" not in t and tuple(t["position"]) not in limited]
+    if chests:
+        print(f"注意: 上限のない箱 {len(chests)} 個（例 {chests[0]}）。組立機の出口に使うなら place に \"bar\": 枠の数 を付ける")
+
+
 def disk_free_gb():
     import shutil
     return shutil.disk_usage(SHOT_ROOT if SHOT_ROOT.exists() else LOGS).free / 2**30
@@ -538,6 +559,8 @@ if __name__ == "__main__":
             tasks = json.loads(args[0])
         if TOUR and (extra := {t.get("type") for t in (tasks if isinstance(tasks, list) else [tasks])} - TOUR_TASKS):
             sys.exit(f"ツアーでは工場を変えない。使えるのは {'・'.join(sorted(TOUR_TASKS))} だけ（{'・'.join(map(str, sorted(extra)))} がある）")
+        refuse_unknown_keys(tasks if isinstance(tasks, list) else [tasks])
+        nudge_bar(tasks if isinstance(tasks, list) else [tasks])
         free = disk_free_gb()
         if free < DISK_STOP_GB:
             sys.exit(f"ディスクの空きが {free:.1f}GB しかない。スクショが書けず抜けるので積まなかった。司令塔に空けてもらう")
@@ -622,12 +645,12 @@ if __name__ == "__main__":
             else:
                 args.append([float(v) for v in a.split(",")])
         try:
-            path, tasks = belt_path.run(r, args[0], args[1], opts.get("from-dir"), opts.get("to-dir"),
+            path, tasks, note = belt_path.run(r, args[0], args[1], opts.get("from-dir"), opts.get("to-dir"),
                                         opts.get("name", "transport-belt"), int(opts.get("margin", 20)))
         except belt_path.NoPath as e:
             sys.exit(f"引けない: {e}")
         dives = sum(k == "input" for k, *_ in path)
-        print(f"道筋: ベルト {len(path) - 2 * dives}、地下 {dives} 組")
+        print(f"道筋: ベルト {len(path) - 2 * dives}、地下 {dives} 組" + (f"。{note}" if note else ""))
         last = None
         for i, (kind, x, y, d) in enumerate(path):
             if kind != "belt" or d != last or i == len(path) - 1:
@@ -934,6 +957,8 @@ if __name__ == "__main__":
         tasks = json.loads(sys.argv[2])
         if isinstance(tasks, dict):
             tasks = [tasks]
+        refuse_unknown_keys(tasks)
+        nudge_bar(tasks)
         places = [t for t in tasks if t.get("type") == "place"]
         walks = [t for t in tasks if t.get("type") == "walk"]
         if walks:
@@ -960,7 +985,7 @@ if __name__ == "__main__":
             # 途中で止まった工事の続きで、もう置いた物とまだの物を分けられるように（第 24 話は Lua で判定していた）
             'local same=s.find_entities_filtered{name=name,position=pos,limit=1}[1] '
             'if same and (not t.direction or same.direction==d) then done_n=done_n+1 if item then need[item]=need[item]-((its and its[1] and its[1].count) or 1) end '
-            'elseif not s.can_place_entity{name=name,position=pos,direction=d,force="player",build_check_type=defines.build_check_type.manual} then bad=bad+1 '
+            'elseif not s.can_place_entity{name=name,position=pos,direction=t.underground=="output" and (d+8)%16 or d,force="player",build_check_type=defines.build_check_type.manual} then bad=bad+1 '
             'local bb=pe.collision_box local box={{pos.x+bb.left_top.x,pos.y+bb.left_top.y},{pos.x+bb.right_bottom.x,pos.y+bb.right_bottom.y}} '
             'local w={} for _,e in pairs(s.find_entities_filtered{area=box}) do if e.type~="resource" and e.type~="character" then w[#w+1]=string.format("%s (%g,%g)",e.name,e.position.x,e.position.y) end end '
             'local water=s.count_tiles_filtered{area=box,collision_mask="water_tile"} if water>0 then w[#w+1]="水 "..water.." 升" end '
@@ -969,7 +994,7 @@ if __name__ == "__main__":
             # ベルトの終わりの 1 マス先に、この束にない既存のベルトがあれば、流れ込むと注意する（第 24 話で、石炭が鋼のベルトへ混ざった）
             'local planned={} for _,t in ipairs(ts) do local x=t.position[1] or t.position.x local y=t.position[2] or t.position.y planned[x..","..y]=true end '
             'local V={north={0,-1},east={1,0},south={0,1},west={-1,0}} '
-            'for i,t in ipairs(ts) do local nm=t.name if nm=="transport-belt" or nm=="fast-transport-belt" or nm=="express-transport-belt" or ((nm or ""):find("underground%-belt") and t.belt_to_ground_type=="output") then '
+            'for i,t in ipairs(ts) do local nm=t.name if nm=="transport-belt" or nm=="fast-transport-belt" or nm=="express-transport-belt" or ((nm or ""):find("underground%-belt") and t.underground=="output") then '
             'local v=V[t.direction or "north"] if v then local x=(t.position[1] or t.position.x)+v[1] local y=(t.position[2] or t.position.y)+v[2] '
             'if not planned[x..","..y] and not s.find_entities_filtered{name=nm,position={x-v[1],y-v[2]},limit=1}[1] then local b=s.find_entities_filtered{position={x,y},type={"transport-belt","underground-belt","splitter"},limit=1}[1] '
             'if b then o[#o+1]=string.format("%d. %s (%g,%g) %s: 注意。先の (%g,%g) の %s へ流れ込む（終わりにするなら向きか場所を変える）",i,nm,x-v[1],y-v[2],t.direction or "north",x,y,b.name) end end end end end '

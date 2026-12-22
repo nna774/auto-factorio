@@ -178,6 +178,23 @@ def state_text(plant, points):
     return "・".join(f"{k} {v:.0%}" for k, v in sums.most_common(4) if v >= 0.03)
 
 
+def rivals(plant, item, who, fluid):
+    """その品を使っている設備を、使う量の多い順に。足りない時に、横取りしている相手を探すため"""
+    lanes = set() if fluid else plant.sources(who, item)[2]
+    use = defaultdict(lambda: [0.0, [], False])
+    for p, x in plant.machines.items():
+        n = next((n for name, n, _ in plant.needs(x) if name == item), 0)
+        if not n or x["type"] == "lab":
+            continue
+        row = use[x["recipe"]]
+        row[0] += n * x.get("speed", 0) * plant.total([p], WORK)
+        row[1].append(p)
+        if lanes and any(f in lanes for _, fl, _ in plant.feeders(p, item) for f in fl):
+            row[2] = True
+    top = sorted(use.items(), key=lambda kv: (-kv[1][2], -kv[1][0]))
+    return "、".join(f"{k} {per_min(v[0])}/分{'（同じベルト）' if v[2] else ''} {at(v[1][0])}" for k, v in top[:4] if v[0] > 0)
+
+
 def lane_cap(lane):
     return lane["speed"] * LANE_FULL * 3600
 
@@ -256,6 +273,9 @@ def supply(plant, item, who, fluid, depth, out, seen):
         makers, chests, _ = plant.sources(who, item)
     stock = plant.stock(chests, item)
     out.append(f"{pad}足りない: {item}（待っている {len(who)} 台。例 {at(who[0])}）" + (f"、途中の箱に {stock}" if stock else ""))
+    takers = rivals(plant, item, who, fluid)
+    if takers:
+        out.append(f"{pad}  使っている相手: {takers}")
     if not makers and not chests:
         out.append(f"{pad}  => 【つながっていない】{item} の元が見つからない。手で入れているか、途中が切れている")
         return

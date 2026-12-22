@@ -613,7 +613,12 @@ handlers.place = function(c, task)
     local its = prototypes.entity[name].items_to_place_this
     if its and its[1] then item, need = its[1].name, its[1].count or 1 else item = name end
   end
-  if c.get_item_count(item) < need then return finish(task, false, "need " .. need .. " " .. item .. " in inventory") end
+  local dir = task.direction and defines.direction[task.direction] or defines.direction.north
+  local s = c.surface
+  -- 中断した工事の続きで、もう置いてある物は飛ばす。失敗にすると後の task が積まれない（第 27 話）
+  local same = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
+  if same and (same.direction ~= dir or (same.type == "underground-belt" and same.belt_to_ground_type ~= (task.underground or "input"))) then same = nil end
+  if not same and c.get_item_count(item) < need then return finish(task, false, "need " .. need .. " " .. item .. " in inventory") end
   if dist(c.position, p) > c.build_distance then
     -- walk の radius の分だけ遠くで止まり、届かないことがある（第 19 話）。一度だけ近づいてから置き直す
     if task.approached then return finish(task, false, "too far to place") end
@@ -623,9 +628,13 @@ handlers.place = function(c, task)
       fallback = { position = { p.x, p.y }, radius = math.max(1, c.build_distance - 2) } })
     return
   end
-  local dir = task.direction and defines.direction[task.direction] or defines.direction.north
-  local s = c.surface
-  if not s.can_place_entity { name = name, position = p, direction = dir, force = c.force,
+  if same then
+    apply_settings(same, task)
+    return finish(task, true, "already there: " .. name .. " at " .. serpent.line(p))
+  end
+  -- 地下ベルトの出口を置き換えられるかは、逆向きで聞かないと断られる
+  local ask = task.underground == "output" and (dir + 8) % 16 or dir
+  if not s.can_place_entity { name = name, position = p, direction = ask, force = c.force,
         build_check_type = defines.build_check_type.manual } then
     return finish(task, false, "cannot place " .. name .. " at " .. serpent.line(p))
   end
@@ -633,7 +642,10 @@ handlers.place = function(c, task)
   local group = prototypes.entity[name].fast_replaceable_group
   local old
   if group then
-    for _, o in pairs(s.find_entities_filtered { position = p, radius = 0.4, force = c.force }) do
+    local b = prototypes.entity[name].collision_box
+    local wide = dir % 8 == 4
+    local w, h = wide and b.right_bottom.y or b.right_bottom.x, wide and b.right_bottom.x or b.right_bottom.y
+    for _, o in pairs(s.find_entities_filtered { area = { { p.x - w, p.y - h }, { p.x + w, p.y + h } }, force = c.force }) do
       if o.name ~= name and o.prototype.fast_replaceable_group == group then old = o.name end
     end
   end
@@ -641,6 +653,14 @@ handlers.place = function(c, task)
   local e = s.create_entity { name = name, position = p, direction = dir, force = c.force,
     raise_built = true, type = task.underground, fast_replace = old ~= nil, character = old and c or nil }
   if not e then return finish(task, false, "create failed") end
+  apply_settings(e, task)
+  c.remove_item { name = item, count = need }
+  research_trigger("build-entity", name, 1)
+  finish(task, true, "placed " .. name .. " at " .. serpent.line(e.position) .. (old and (" (replaced " .. old .. ")") or ""))
+end
+
+-- place に書いた、置いた後の設定（filter・recipe・bar など）
+function apply_settings(e, task)
   -- filter: フィルター付きインサーター・分配器の 1 枠目（例 "coal"）
   if e.type == "splitter" then
     set_splitter(e, task)
@@ -649,9 +669,7 @@ handlers.place = function(c, task)
     e.set_filter(1, task.filter)
   end
   if task.recipe and e.type == "assembling-machine" then e.set_recipe(task.recipe) end
-  c.remove_item { name = item, count = need }
-  research_trigger("build-entity", name, 1)
-  finish(task, true, "placed " .. name .. " at " .. serpent.line(e.position) .. (old and (" (replaced " .. old .. ")") or ""))
+  if task.bar and e.get_inventory(defines.inventory.chest) then e.get_inventory(defines.inventory.chest).set_bar(task.bar + 1) end
 end
 
 -- 分配器の設定。filter: 絞り込む品（その品は priority の側の出口へ、ほかは反対側へ）。

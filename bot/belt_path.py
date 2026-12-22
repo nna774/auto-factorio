@@ -5,11 +5,16 @@ from pathlib import Path
 
 LUA = Path(__file__).with_name("belt_grid.lua")
 DIRS = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
+BELTS = ["transport-belt", "fast-transport-belt", "express-transport-belt"]
 TURN, DIVE, ORE = 0.4, 3, 2  # 曲がり・地下ベルト 1 組・鉱床の上を通る分の余計な重み
 
 
 class NoPath(Exception):
     pass
+
+
+class Blocked(NoPath):
+    """始点と終点は空いているのに、つながる道がない"""
 
 
 def fetch(r, params):
@@ -76,7 +81,10 @@ def search(grid, start, goals, from_dir=None, to_dir=None):
                 best[nxt] = g + c
                 back[nxt] = via + [node]
                 heapq.heappush(heap, (g + c + left(nxt[1:3]), g + c, nxt))
-    raise NoPath("道筋が見つからない。--margin を広げるか、始点・終点・向きを見直す")
+    reached = {n[1:3] for n in best}
+    near = min(reached, key=left)
+    raise Blocked(f"道筋が見つからない。始点から行けるのは {len(reached)} 升で、終点に一番近いのは ({near[0] + 0.5:g}, {near[1] + 0.5:g})。"
+                  "そこから先をふさぐ物を grid で見て、どけるか、始点・終点を変える")
 
 
 def tasks(path, belt, underground):
@@ -94,19 +102,29 @@ def tile(p):
 
 
 def run(r, start, goal, from_dir=None, to_dir=None, belt="transport-belt", margin=20):
-    """(道筋, task の列) を返す"""
-    raw = fetch(r, {"from": start, "to": goal, "belt": belt, "margin": margin})
-    if raw.get("error"):
-        raise NoPath(raw["error"])
-
-    def pairs(k):
-        return {(a[0], a[1]) for a in raw[k] or []}
-
-    grid = {"blocked": pairs("blocked"), "ore": pairs("ore"), "fed": pairs("fed"), "reach": raw["reach"], "box": raw["box"],
-            "under": {(a[0], a[1]): a[2] == 1 for a in raw["under"] or []}}
+    """(道筋, task の列, 注意書き) を返す。地下が短くて通れない時は、作れる中で長くくぐれる地下ベルトを試す"""
     s, g = tile(start), tile(goal)
-    grid["fed"].discard(s)
-    if g in grid["blocked"]:
-        raise NoPath(f"終点 ({g[0] + 0.5:g}, {g[1] + 0.5:g}) がふさがっている（{raw.get('at_goal') or '木・水・崖など'}）。つなぎたい相手の手前の空いた升を指す")
-    path = search(grid, s, [g], from_dir, to_dir)
-    return path, tasks(path, belt, raw["underground"])
+    failed = None
+    for kind in [belt] + [b for b in BELTS[BELTS.index(belt) + 1:]]:
+        raw = fetch(r, {"from": start, "to": goal, "belt": kind, "margin": margin})
+        if raw.get("error"):
+            raise NoPath(raw["error"])
+        if failed and not raw["enabled"]:
+            break
+
+        def pairs(k):
+            return {(a[0], a[1]) for a in raw[k] or []}
+
+        grid = {"blocked": pairs("blocked"), "ore": pairs("ore"), "fed": pairs("fed"), "reach": raw["reach"], "box": raw["box"],
+                "under": {(a[0], a[1]): a[2] == 1 for a in raw["under"] or []}}
+        grid["fed"].discard(s)
+        if g in grid["blocked"]:
+            raise NoPath(f"終点 ({g[0] + 0.5:g}, {g[1] + 0.5:g}) がふさがっている（{raw.get('at_goal') or '木・水・崖など'}）。"
+                         "つなぎたい相手の手前の空いた升を指す")
+        try:
+            path = search(grid, s, [g], from_dir, to_dir)
+        except Blocked as e:
+            failed = e
+            continue
+        return path, tasks(path, belt, raw["underground"]), f"長くくぐるため、地下だけ {raw['underground']} を使う" if failed else None
+    raise failed
