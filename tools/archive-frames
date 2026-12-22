@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""公開した話の撮影素材（frames/<話>）を外のディスクへ移す。
+tar にまとめて写し、中身を全部突き合わせ、一致した時だけ手元を消す。
+  tools/archive-frames ep24
+戻す時は、手元の frames/ で tar -xf <外のディスク>/ep24.tar
+"""
+import hashlib
+import json
+import re
+import shutil
+import sys
+import tarfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FRAMES = ROOT / "camera" / "write" / "script-output" / "frames"
+DEST = Path("/Volumes/文書/auto-factorio/camera/write/script-output/frames")
+
+
+def digest(f):
+    return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def differences(src, tar):
+    """手元と tar で、片方にしかない物と中身の違う物の名前"""
+    rest = {str(p.relative_to(src.parent)): p for p in src.rglob("*") if p.is_file()}
+    bad = []
+    with tarfile.open(tar) as t:
+        for m in t:
+            if not m.isfile():
+                continue
+            p = rest.pop(m.name, None)
+            if p is None:
+                bad.append(m.name)
+                continue
+            with p.open("rb") as f:
+                if digest(f) != digest(t.extractfile(m)):
+                    bad.append(m.name)
+    return bad + list(rest)
+
+
+if len(sys.argv) != 2 or not re.fullmatch(r"(ep|tour)\d+", sys.argv[1]):
+    sys.exit(__doc__)
+ep = sys.argv[1]
+src, tar, part = FRAMES / ep, DEST / f"{ep}.tar", DEST / f"{ep}.tar.part"
+if not src.is_dir():
+    sys.exit(f"手元に {ep} の素材がない")
+if not DEST.is_dir():
+    sys.exit(f"外のディスクがつながっていない: {DEST}")
+if tar.exists():
+    sys.exit(f"{tar} が既にある。中身を確かめてから手で片付ける")
+upload = ROOT / "logs" / "uploads" / f"{ep}.json"
+if not upload.exists() or json.loads(upload.read_text()).get("privacy") != "public":
+    sys.exit(f"{ep} はまだ公開していない。書き出し直すかもしれないので移さない")
+
+with tarfile.open(part, "w") as t:
+    t.add(src, arcname=ep)
+if bad := differences(src, part):
+    sys.exit(f"写した物が手元と違う（{len(bad)} 個。例 {bad[0]}）。手元は消していない")
+part.rename(tar)
+shutil.rmtree(src)
+print(f"{ep} を {tar} へ移した。空き {shutil.disk_usage(ROOT).free / 1e9:.0f}GB")
