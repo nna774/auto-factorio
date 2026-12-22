@@ -107,7 +107,7 @@ def nudge_yomi(text):
 
 
 # 操作の前の絵で止まったまま話す長さの目安（秒と、1 本の字数）
-HEAD_MAX = 3
+HEAD_MAX = 2
 SAY_MAX = 90
 
 
