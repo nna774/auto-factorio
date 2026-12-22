@@ -450,7 +450,7 @@ rcon.print("装備: " .. table.concat(worn, " / ") .. (#out > 0 and ("\\n替え�
 
 
 # 読む所のない成功。do の結果では種類ごとの数にまとめ、FAIL と注意の付いた ok だけを 1 行ずつ出す
-PLAIN_OK = re.compile(r"place: placed .*|walk: |wait: .*|mine: (target gone|mined .*)|insert: inserted [^(]*|"
+PLAIN_OK = re.compile(r"place: placed .*|ghost: (marked|already marked|already there|upgrade marked).*|walk: |wait: .*|mine: (target gone|mined .*)|insert: inserted [^(]*|"
                       r"craft: (crafted|queued) .*|recipe: .*|repair: repaired .*")
 
 
@@ -509,9 +509,28 @@ PLACE_KEYS = {"type", "name", "item", "position", "direction", "underground", "f
 def refuse_unknown_keys(tasks):
     """place が読まない鍵を断る。黙って捨てると、効いたと思い込む（第 26・27 話）。"""
     for i, t in enumerate(tasks, 1):
-        extra = sorted(set(t) - PLACE_KEYS) if t.get("type") == "place" else []
+        extra = sorted(set(t) - PLACE_KEYS) if t.get("type") in ("place", "ghost") else []
         if extra:
             sys.exit(f"{i} 番目の place に知らない鍵がある: {'、'.join(extra)}。使えるのは {'・'.join(sorted(PLACE_KEYS))}。何も積んでいない")
+
+
+def nudge_after_place(r, tasks):
+    """置いた物に電気が来ているか、混ざったベルトから箱へ取るインサーターにフィルターがあるかを見る（第 28 話）"""
+    placed = [{"name": t["name"], "position": t["position"]} for t in tasks if t.get("type") == "place" and t.get("name")]
+    if placed:
+        out = r.lua(Path(__file__).with_name("after_place.lua").read_text().replace("ARGS", "[==[" + json.dumps(placed) + "]==]", 1)).strip()
+        if out:
+            lines = out.splitlines()
+            print("\n".join(lines[:6]) + (f"\nほか {len(lines) - 6} 件" if len(lines) > 6 else ""))
+
+
+def nudge_short_action(text, ticks):
+    """話が操作より長く、絵が止まる秒数を知らせる。say なしの do を続ければ、同じセリフの絵になる（第 28 話は止まる時間の 4 割がこれ）"""
+    import pace
+    head, tail, _ = pace.split(text)
+    spare = pace.text_seconds(tail) - ticks / 60
+    if spare > 2:
+        print(f"長さ: 操作が先に終わり、話が約 {spare:.0f} 秒余って絵が止まる。次の say の前に、次の場所への walk や次の操作を say なしの do で続ければ、その絵が埋まる")
 
 
 def nudge_bar(tasks):
@@ -545,8 +564,8 @@ if __name__ == "__main__":
         show(st)
     elif cmd == "do":
         args = sys.argv[2:]
-        drop, every = "--drop" in args, "--all" in args
-        args = [a for a in args if a not in ("--drop", "--all")]
+        drop, every, ghost = "--drop" in args, "--all" in args, "--ghost" in args
+        args = [a for a in args if a not in ("--drop", "--all", "--ghost")]
         zoom = ZOOM
         if "--zoom" in args:
             i = args.index("--zoom")
@@ -557,6 +576,8 @@ if __name__ == "__main__":
             say_text, tasks = args[1], json.loads(args[2])
         else:
             tasks = json.loads(args[0])
+        if ghost:
+            tasks = [{**t, "type": "ghost"} if t.get("type") == "place" else t for t in (tasks if isinstance(tasks, list) else [tasks])]
         if TOUR and (extra := {t.get("type") for t in (tasks if isinstance(tasks, list) else [tasks])} - TOUR_TASKS):
             sys.exit(f"ツアーでは工場を変えない。使えるのは {'・'.join(sorted(TOUR_TASKS))} だけ（{'・'.join(map(str, sorted(extra)))} がある）")
         refuse_unknown_keys(tasks if isinstance(tasks, list) else [tasks])
@@ -584,7 +605,12 @@ if __name__ == "__main__":
             nudge_goal()
             nudge_yomi(text)
             nudge_length(text)
-        show(do(r, tasks, zoom=zoom), every)
+        t0 = st["tick"]
+        st = do(r, tasks, zoom=zoom)
+        show(st, every)
+        nudge_after_place(r, tl)
+        if say_text is not None:
+            nudge_short_action(say_text, st["tick"] - t0)
     elif cmd == "resume":
         # 敵の割り込みで棚上げした作業を積み直し、終わるまで待つ
         n = int(r.lua('rcon.print(remote.call("claude","resume"))').strip() or 0)
@@ -952,6 +978,9 @@ if __name__ == "__main__":
             'local function list(t) local o={} for _,x in pairs(t) do o[#o+1]=x.name.."x"..(x.amount or ((x.amount_min or 0).."-"..(x.amount_max or 0))) end return table.concat(o,"、") end '
             'local made=0 for _,e in pairs(game.surfaces[1].find_entities_filtered{force="player",type={"assembling-machine","furnace"}}) do local r=e.get_recipe() if r and r.name==n then made=made+1 end end '
             'rcon.print(string.format("%s: 材料 %s → %s、%.1f 秒、%s。作っている設備 %d 台",n,list(rc.ingredients),list(rc.products),rc.energy,rc.enabled and "研究で解けている" or "まだ解けていない",made))'))
+    elif cmd == "ghosts":
+        # ghosts: ロボットに頼んだ印の残りと、建たない理由（範囲の外・材料・ロボット・電気）
+        print(r.lua(Path(__file__).with_name("ghosts.lua").read_text()))
     elif cmd == "check":
         # check '<json tasks>': do に渡す予定の task のうち place を、置かずに確かめる。置けない物はふさいでいる物を出し、要る数と手持ちを比べる
         tasks = json.loads(sys.argv[2])

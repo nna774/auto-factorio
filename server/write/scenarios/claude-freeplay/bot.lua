@@ -472,6 +472,8 @@ end
 
 -- craft: {type="craft", recipe=..., count=n, wait?=true}
 handlers.craft = function(c, task)
+  task.recipe = task.recipe or task.item
+  if not prototypes.recipe[task.recipe or ""] then return finish(task, false, "no such recipe: " .. tostring(task.recipe)) end
   if not task.started then
     task.started = true
     -- first: 列の先頭に割り込む。前の列を取り消して材料を戻し、これを積んでから積み直す
@@ -600,19 +602,40 @@ handlers.equip = function(c, task)
   finish(task, true, "equipped " .. n .. " " .. name .. (#back > 0 and ("; took off " .. table.concat(back, ", ")) or ""))
 end
 
-handlers.place = function(c, task)
-  local p = pos_of(task.position)
+-- place と ghost の name を、建物の名前・要る品・要る数にする
+local function resolve_place(task)
   -- 品名と建物名が違う物がある（レールは品 rail を置くと straight-rail になる）。どちらで渡されても置けるようにする
   local name, item, need = task.name, task.item, 1
   if not prototypes.entity[name] and prototypes.item[name] and prototypes.item[name].place_result then
     item = item or name
     name = prototypes.item[name].place_result.name
   end
-  if not prototypes.entity[name] then return finish(task, false, "unknown entity " .. tostring(task.name)) end
+  if not prototypes.entity[name] then return nil end
   if not item then
     local its = prototypes.entity[name].items_to_place_this
     if its and its[1] then item, need = its[1].name, its[1].count or 1 else item = name end
   end
+  return name, item, need
+end
+
+-- 同じ所にある、上から置き換えられる別の設備（石のかまど・遅いベルトなど）
+local function replaceable_at(s, force, name, p, dir)
+  local group = prototypes.entity[name].fast_replaceable_group
+  if not group then return nil end
+  local b = prototypes.entity[name].collision_box
+  local wide = dir % 8 == 4
+  local w, h = wide and b.right_bottom.y or b.right_bottom.x, wide and b.right_bottom.x or b.right_bottom.y
+  local old
+  for _, o in pairs(s.find_entities_filtered { area = { { p.x - w, p.y - h }, { p.x + w, p.y + h } }, force = force }) do
+    if o.name ~= name and o.prototype.fast_replaceable_group == group then old = o end
+  end
+  return old
+end
+
+handlers.place = function(c, task)
+  local p = pos_of(task.position)
+  local name, item, need = resolve_place(task)
+  if not name then return finish(task, false, "unknown entity " .. tostring(task.name)) end
   local dir = task.direction and defines.direction[task.direction] or defines.direction.north
   local s = c.surface
   -- 中断した工事の続きで、もう置いてある物は飛ばす。失敗にすると後の task が積まれない（第 27 話）
@@ -632,6 +655,13 @@ handlers.place = function(c, task)
     apply_settings(same, task)
     return finish(task, true, "already there: " .. name .. " at " .. serpent.line(p))
   end
+  -- 同じ物が違う向きで置いてあれば、普通のプレイと同じく向きだけ変える
+  local turn = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
+  if turn and (turn.type == "transport-belt" or turn.type == "inserter") then
+    turn.direction = dir
+    apply_settings(turn, task)
+    return finish(task, true, "turned " .. name .. " at " .. serpent.line(p))
+  end
   -- 地下ベルトの出口を置き換えられるかは、逆向きで聞かないと断られる
   local ask = task.underground == "output" and (dir + 8) % 16 or dir
   if not s.can_place_entity { name = name, position = p, direction = ask, force = c.force,
@@ -639,16 +669,8 @@ handlers.place = function(c, task)
     return finish(task, false, "cannot place " .. name .. " at " .. serpent.line(p))
   end
   -- 同じ所の旧い設備（石のかまど・遅いベルトなど）は、普通のプレイと同じく置き換える。しないと重なって建つ（第 26 話）
-  local group = prototypes.entity[name].fast_replaceable_group
-  local old
-  if group then
-    local b = prototypes.entity[name].collision_box
-    local wide = dir % 8 == 4
-    local w, h = wide and b.right_bottom.y or b.right_bottom.x, wide and b.right_bottom.x or b.right_bottom.y
-    for _, o in pairs(s.find_entities_filtered { area = { { p.x - w, p.y - h }, { p.x + w, p.y + h } }, force = c.force }) do
-      if o.name ~= name and o.prototype.fast_replaceable_group == group then old = o.name end
-    end
-  end
+  local old = replaceable_at(s, c.force, name, p, dir)
+  old = old and old.name
   -- 地下ベルトは underground = "input"/"output" で入口・出口を決める
   local e = s.create_entity { name = name, position = p, direction = dir, force = c.force,
     raise_built = true, type = task.underground, fast_replace = old ~= nil, character = old and c or nil }
@@ -661,15 +683,91 @@ end
 
 -- place に書いた、置いた後の設定（filter・recipe・bar など）
 function apply_settings(e, task)
+  local kind = e.type == "entity-ghost" and e.ghost_type or e.type
   -- filter: フィルター付きインサーター・分配器の 1 枠目（例 "coal"）
-  if e.type == "splitter" then
+  if kind == "splitter" then
     set_splitter(e, task)
   elseif task.filter then
-    if e.type == "inserter" then e.use_filters = true end
+    if kind == "inserter" then e.use_filters = true end
     e.set_filter(1, task.filter)
   end
-  if task.recipe and e.type == "assembling-machine" then e.set_recipe(task.recipe) end
+  if task.recipe and kind == "assembling-machine" then e.set_recipe(task.recipe) end
   if task.bar and e.get_inventory(defines.inventory.chest) then e.get_inventory(defines.inventory.chest).set_bar(task.bar + 1) end
+end
+
+-- ghost: place と同じ書き方で、ロボットに建ててもらう印を置く。歩かず、手持ちも減らない。遅いベルトなどの上なら置き換えを頼む
+handlers.ghost = function(c, task)
+  local p = pos_of(task.position)
+  local name = resolve_place(task)
+  if not name then return finish(task, false, "unknown entity " .. tostring(task.name)) end
+  if task.bar then return finish(task, false, "a ghost cannot hold bar; use set_bar after it is built") end
+  local s, dir = c.surface, task.direction and defines.direction[task.direction] or defines.direction.north
+  if not c.force.is_chunk_charted(s, { math.floor(p.x / 32), math.floor(p.y / 32) }) then return finish(task, false, "not charted yet: " .. serpent.line(p)) end
+  local where = name .. " at " .. serpent.line(p)
+  local same = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
+  if same and same.direction == dir then return finish(task, true, "already there: " .. where) end
+  local g = s.find_entities_filtered { ghost_name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
+  if g and g.direction == dir then
+    apply_settings(g, task)
+    return finish(task, true, "already marked: " .. where)
+  end
+  local old = replaceable_at(s, c.force, name, p, dir)
+  if old and old.type ~= "entity-ghost" and old.direction == dir then
+    local ok = old.order_upgrade { target = name, force = c.force }
+    return finish(task, ok, (ok and "upgrade marked: " or "cannot mark upgrade: ") .. old.name .. " -> " .. where)
+  end
+  local ask = task.underground == "output" and (dir + 8) % 16 or dir
+  if not s.can_place_entity { name = name, position = p, direction = ask, force = c.force, build_check_type = defines.build_check_type.manual_ghost } then
+    return finish(task, false, "cannot mark " .. where)
+  end
+  local e = s.create_entity { name = "entity-ghost", inner_name = name, position = p, direction = dir, force = c.force, type = task.underground }
+  if not e then return finish(task, false, "create failed") end
+  apply_settings(e, task)
+  finish(task, true, "marked " .. where)
+end
+
+-- build_wait: {type="build_wait", ticks=3600?, position?, radius?}  印（ghost と置き換え）が全部建つまで待つ。position を付けると半径の中だけ
+handlers.build_wait = function(c, task)
+  task.left = (task.left or task.ticks or 3600) - 1
+  if task.left > 0 and task.left % 30 ~= 0 then return end
+  local at = task.position and { position = pos_of(task.position), radius = task.radius or 30 } or {}
+  local n = c.surface.count_entities_filtered { name = "entity-ghost", force = c.force, position = at.position, radius = at.radius }
+    + c.surface.count_entities_filtered { to_be_upgraded = true, force = c.force, position = at.position, radius = at.radius }
+  if n == 0 then return finish(task, true, "all built") end
+  if task.left <= 0 then finish(task, false, n .. " still not built (see act.py ghosts)") end
+end
+
+-- request: {type="request", item, count, max_wait?}  物流ロボットに、手持ちが count 個になるまで運ばせる。count = 0 で注文をやめる
+handlers.request = function(c, task)
+  if not task.asked then
+    if not prototypes.item[task.item or ""] then return finish(task, false, "unknown item " .. tostring(task.item)) end
+    if not c.force.character_logistic_requests then return finish(task, false, "logistic requests are not researched yet") end
+    local point = c.get_logistic_point(defines.logistic_member_index.character_requester)
+    local sec = point.get_section(1) or point.add_section()
+    local slot, free
+    for i = 1, sec.filters_count + 1 do
+      local v = i <= sec.filters_count and sec.get_slot(i).value
+      if v and v.name == task.item then slot = i end
+      if not v then free = free or i end
+    end
+    slot = slot or free
+    if (task.count or 0) <= 0 then
+      sec.clear_slot(slot)
+      return finish(task, true, "request cleared: " .. task.item)
+    end
+    sec.set_slot(slot, { value = { type = "item", name = task.item, quality = "normal" }, min = task.count })
+    task.asked = true
+    task.left = task.max_wait and task.max_wait * 60 or 1800
+  end
+  task.left = task.left - 1
+  local have = c.get_item_count(task.item)
+  if have >= task.count then return finish(task, true, "delivered: " .. have .. " " .. task.item) end
+  if task.left <= 0 then
+    local net = c.surface.find_logistic_network_by_position(c.position, c.force)
+    finish(task, false, string.format("have %d of %d %s; %s", have, task.count, task.item,
+      net and ("the network here holds " .. net.get_item_count(task.item) .. ", free logistic robots " .. net.available_logistic_robots)
+      or "standing outside every logistic network"))
+  end
 end
 
 -- 分配器の設定。filter: 絞り込む品（その品は priority の側の出口へ、ほかは反対側へ）。
@@ -917,7 +1015,7 @@ handlers.insert = function(c, task)
     .. (task.count and inserted < task.count and " (asked " .. task.count .. ")" or ""))
 end
 
--- take: {type="take", position, name?, item?}  出力スロット（なければ全体）から回収
+-- take: {type="take", position, name?, item?, from="input"?}  出力スロット（なければ全体）から回収。from = "input" で組立機・かまど・研究所の材料の側から
 local BELT_TYPES = { ["transport-belt"] = true, ["underground-belt"] = true, splitter = true }
 
 handlers.take = function(c, task)
@@ -942,7 +1040,12 @@ handlers.take = function(c, task)
     end
     return finish(task, true, "took " .. got .. " from belt")
   end
-  local inv = e.type == "character-corpse" and e.get_inventory(defines.inventory.character_corpse) or e.get_output_inventory()
+  local inv
+  if task.from == "input" then
+    inv = e.get_inventory(e.type == "lab" and defines.inventory.lab_input or defines.inventory.crafter_input)
+    if not inv then return finish(task, false, e.name .. " has no input inventory") end
+  end
+  inv = inv or e.type == "character-corpse" and e.get_inventory(defines.inventory.character_corpse) or e.get_output_inventory()
   if not inv then return finish(task, false, "no output inventory") end
   local moved = {}
   -- count を付けると、その数まで取る（第 19 話で、200 個のつもりが箱の 946 個を全部取った）
