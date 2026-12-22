@@ -168,6 +168,7 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 - ep18: 22597 のんびりな時間 / のる（3 巡目）
 - ep19: 23764 Paper Cup Coffee / MFP【Marron Fields Production】（4 巡目）
 - ep20: 21564 無機質な工場マップで流れていそうなBGM / Masuo（4 巡目）
+- ep21: 24105 Dappled Afternoon / MFP【Marron Fields Production】（4 巡目）
 
 ## 司令塔の手順
 
