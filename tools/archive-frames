@@ -6,6 +6,7 @@ tar にまとめて写し、中身を全部突き合わせ、一致した時だ�
 """
 import hashlib
 import json
+import os
 import re
 import shutil
 import sys
@@ -53,9 +54,18 @@ upload = ROOT / "logs" / "uploads" / f"{ep}.json"
 if not upload.exists() or json.loads(upload.read_text()).get("privacy") != "public":
     sys.exit(f"{ep} はまだ公開していない。書き出し直すかもしれないので移さない")
 
-with tarfile.open(part, "w") as t:
-    t.add(src, arcname=ep)
-if bad := differences(src, part):
+# ネットワーク越しの書き込みは、途中が抜けてゼロのまま残ることがある（第 26 話で 2 枚）
+for _ in range(3):
+    with part.open("wb") as f:
+        with tarfile.open(fileobj=f, mode="w") as t:
+            t.add(src, arcname=ep)
+        f.flush()
+        os.fsync(f.fileno())
+    bad = differences(src, part)
+    if not bad:
+        break
+    print(f"写した物が手元と違う（{len(bad)} 個。例 {bad[0]}）", flush=True)
+else:
     sys.exit(f"写した物が手元と違う（{len(bad)} 個。例 {bad[0]}）。手元は消していない")
 part.rename(tar)
 shutil.rmtree(src)
