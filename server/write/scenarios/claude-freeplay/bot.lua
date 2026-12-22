@@ -134,6 +134,10 @@ handlers.walk = function(c, task)
       end
     end
     if task.gear_warning then notes[#notes + 1] = task.gear_warning end
+    -- ベルトの上で止まると、その後の wait の間に運ばれる（第 19 話）
+    if c.surface.find_entities_filtered { position = c.position, type = { "transport-belt", "underground-belt", "splitter" }, limit = 1 }[1] then
+      notes[#notes + 1] = "standing on a belt (it will carry you while you wait); walk 1 tile off it"
+    end
     return finish(task, true, #notes > 0 and table.concat(notes, "; ") or nil)
   end
   if not task.path_requested then
@@ -395,23 +399,61 @@ end
 -- cancel_craft: {type="cancel_craft", recipe?=...} 手作業クラフトの列を取り消し、材料を持ち物に戻す
 handlers.cancel_craft = function(c, task)
   local n = 0
+  -- count を付けると、その数だけ後ろから取り消す（第 19 話で、20 個のつもりが 97 個全部消えた）
+  local left = task.count or math.huge
   for i = c.crafting_queue_size, 1, -1 do
+    if left <= 0 then break end
     -- 取り消すと中間品の項目も消えて列が縮む。中間品の項目（prerequisite）を取り消すと、それを使う物まで消える
     local it = i <= c.crafting_queue_size and c.crafting_queue[i]
     if it and not it.prerequisite and (not task.recipe or it.recipe == task.recipe) then
-      n = n + it.count
-      c.cancel_crafting { index = it.index, count = it.count }
+      local k = math.min(it.count, left)
+      n = n + k
+      left = left - k
+      c.cancel_crafting { index = it.index, count = k }
     end
   end
   finish(task, true, "cancelled " .. n)
 end
 
 -- place: {type="place", name=..., position={x,y}, direction?="north"}
+-- equip: {type="equip", item=...} 持ち物の武器・弾・防具を、その欄に着ける。欄に別の物があれば持ち物へ戻す
+handlers.equip = function(c, task)
+  local name = task.item or task.name
+  local proto = name and prototypes.item[name]
+  if not proto then return finish(task, false, "unknown item " .. tostring(name)) end
+  local slot = ({ ammo = "character_ammo", gun = "character_guns", armor = "character_armor" })[proto.type]
+  if not slot then return finish(task, false, name .. " is not a gun, ammo or armor") end
+  local main = c.get_main_inventory()
+  local have = main.get_item_count(name)
+  if have == 0 then return finish(task, false, "no " .. name .. " in inventory") end
+  local inv = c.get_inventory(defines.inventory[slot])
+  local back = {}
+  for i = 1, #inv do
+    local st = inv[i]
+    if st.valid_for_read and st.name ~= name then
+      local cnt, nm = st.count, st.name
+      if main.insert(st) < cnt then return finish(task, false, "inventory full; cannot take off " .. nm) end
+      st.clear()
+      back[#back + 1] = cnt .. " " .. nm
+    end
+  end
+  local n = inv.insert { name = name, count = have }
+  if n > 0 then main.remove { name = name, count = n } end
+  if n == 0 then return finish(task, false, "could not equip " .. name .. " (no matching gun?)") end
+  finish(task, true, "equipped " .. n .. " " .. name .. (#back > 0 and ("; took off " .. table.concat(back, ", ")) or ""))
+end
+
 handlers.place = function(c, task)
   local p = pos_of(task.position)
   local item = task.item or task.name
   if c.get_item_count(item) < 1 then return finish(task, false, "no " .. item .. " in inventory") end
-  if dist(c.position, p) > c.build_distance then return finish(task, false, "too far to place") end
+  if dist(c.position, p) > c.build_distance then
+    -- walk の radius の分だけ遠くで止まり、届かないことがある（第 19 話）。一度だけ近づいてから置き直す
+    if task.approached then return finish(task, false, "too far to place") end
+    task.approached = true
+    table.insert(storage.queue, 1, { type = "walk", position = p, radius = math.max(1, c.build_distance - 3) })
+    return
+  end
   local dir = task.direction and defines.direction[task.direction] or defines.direction.north
   local s = c.surface
   if not s.can_place_entity { name = task.name, position = p, direction = dir, force = c.force,
@@ -482,9 +524,13 @@ handlers.take = function(c, task)
   local inv = e.type == "character-corpse" and e.get_inventory(defines.inventory.character_corpse) or e.get_output_inventory()
   if not inv then return finish(task, false, "no output inventory") end
   local moved = {}
+  -- count を付けると、その数まで取る（第 19 話で、200 個のつもりが箱の 946 個を全部取った）
+  local left = task.count or math.huge
   for _, st in pairs(inv.get_contents()) do
+    if left <= 0 then break end
     if not task.item or st.name == task.item then
-      local n = c.insert { name = st.name, count = st.count, quality = st.quality }
+      local n = c.insert { name = st.name, count = math.min(st.count, left), quality = st.quality }
+      left = left - n
       if n > 0 then
         inv.remove { name = st.name, count = n, quality = st.quality }
         moved[#moved + 1] = n .. " " .. st.name

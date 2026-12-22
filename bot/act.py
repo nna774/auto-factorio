@@ -306,7 +306,7 @@ for _, t in ipairs(tiers) do
     out[#out + 1] = t[2] .. "の欄が空（作れる物もまだない）"
   elseif cur < best then
     local now = cur > 0 and t[3][cur] or "なし"
-    local how = held >= best and "持ち物にあるので着ける" or "作って着ける"
+    local how = held >= best and "持ち物にあるので equip で着ける" or "作って equip で着ける"
     out[#out + 1] = t[2] .. ": 今は " .. now .. "、" .. t[3][best] .. " が使える（" .. how .. "）"
   end
 end
@@ -363,7 +363,8 @@ if __name__ == "__main__":
         tl = tasks if isinstance(tasks, list) else [tasks]
         if susp and not drop and any(t.get("type") != "wait" for t in tl):
             sys.exit(f"割り込みで棚上げした作業が {len(susp)} 個ある（{', '.join(susp)}）。"
-                     "続けるなら先に act.py resume。捨てて新しく積むなら do に --drop を付ける")
+                     "続けるなら先に act.py resume。捨てて新しく積むなら do に --drop を付ける"
+                     + ("。--say のセリフも記録していないので、打ち直す時にもう一度付ける" if say_text is not None else ""))
         if say_text is not None:
             # 話してから動く。呼び出しが 1 回で済むので、別々に打つよりトークンが減る
             text = say_text
