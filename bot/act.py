@@ -21,6 +21,7 @@
   act.py research [name ...]    研究を予約の列に積み、列を表示する（名前なしなら表示だけ）
 """
 import json
+from collections import defaultdict
 import re
 import sys
 import time
@@ -446,6 +447,57 @@ if __name__ == "__main__":
             'if e.type=="train-stop" then l=l.." name="..e.backer_name end '
             'if e.type=="locomotive" or e.type=="cargo-wagon" or e.type=="fluid-wagon" then l=l.." train="..e.train.id.." "..(e.train.manual_mode and "manual" or "auto").." "..(ts[e.train.state] or "") end '
             'o[#o+1]=l end rcon.print(table.concat(o,"\\n"))'))
+    elif cmd == "rail_path":
+        # rail_path <始点 x,y> <終点 x,y> [--from-dir 向き] [--to-dir 向き] [--landfill] [--out ファイル]
+        # 線路の道筋（直線・斜め・曲がり）を、建物と崖を避けて探す。--from-dir を省くと、始点のそばの線路の空いた端から延ばす。
+        # 木と岩は切って通す。--landfill で水は埋め立てて通す。出力の task を act.py do にそのまま渡せる
+        args = sys.argv[2:]
+        def opt(name, default=None):
+            return args[args.index(name) + 1] if name in args else default
+        valued = {"--from-dir", "--to-dir", "--out", "--margin", "--max-nodes", "--weight"}
+        pos_args = [a for i, a in enumerate(args) if not a.startswith("--") and (i == 0 or args[i - 1] not in valued)]
+        (fx, fy), (tx, ty) = ([float(v) for v in a.split(",")] for a in pos_args[:2])
+        DIRS = {"north": 0, "northeast": 2, "east": 4, "southeast": 6, "south": 8, "southwest": 10, "west": 12, "northwest": 14}
+        fd, td = opt("--from-dir"), opt("--to-dir")
+        params = {"from": [fx, fy], "to": [tx, ty], "from_rail": fd is None, "from_dir": DIRS.get(fd, 0),
+                  "landfill": "--landfill" in args, "margin": int(opt("--margin", 60)), "max_nodes": int(opt("--max-nodes", 300000)),
+                  "tree_cost": 0.5, "water_cost": 2, "weight": float(opt("--weight", 1.5))}
+        if td:
+            params["to_dir"] = DIRS[td]
+        code = (Path(__file__).parent / "rail_path.lua").read_text().replace("ARGS", lua_str(json.dumps(params)), 1)
+        res = json.loads(r.lua(code))
+        if res.get("error"):
+            cl = res.get("closest")
+            sys.exit(f"道筋が見つからない: {res['error']}（調べた点 {res.get('nodes', 0)}"
+                     + (f"、一番近づいたのは ({cl['x']:g}, {cl['y']:g})" if cl else "") + "。--margin を広げるか、--landfill を付けるか、始点・終点を見直す）")
+        pieces = res["pieces"]
+        ITEMS = {"straight-rail": 1, "half-diagonal-rail": 2, "curved-rail-a": 3, "curved-rail-b": 3}
+        rails = sum(ITEMS[p["name"]] for p in pieces)
+        curves = sum(p["name"].startswith("curved") for p in pieces)
+        tasks = []
+        for p in pieces:
+            for t in p.get("mine") or []:
+                # mine は歩かないので、木ごとにそばへ寄る
+                tasks.append({"type": "walk", "position": t["position"], "radius": 2})
+                tasks.append({"type": "mine", "position": t["position"], "name": t["name"]})
+            if p.get("fill"):
+                tasks.append({"type": "tile", "item": "landfill", "positions": p["fill"]})
+            tasks.append({"type": "place", "name": p["name"], "position": p["position"], "direction": p["direction"]})
+        st = res["start"]
+        print(f"道筋: {len(pieces)} 本（曲がり {curves}）、レール {rails} 本、切る木・岩 {res['ntrees']}、埋める水 {res['nwater']} 升"
+              f"（始点の端 ({st['x']:g}, {st['y']:g}) 向き {st['d']}、調べた点 {res['nodes']}）")
+        last = None
+        for i, p in enumerate(pieces):
+            kind = (p["name"], p["direction"])
+            if kind != last or i == len(pieces) - 1:
+                print(f"  {i:4d}: {p['name']} {p['direction']} ({p['position'][0]:g}, {p['position'][1]:g})")
+                last = kind
+        out = opt("--out")
+        if out:
+            Path(out).write_text(json.dumps(tasks, ensure_ascii=False))
+            print(f"task {len(tasks)} 個を {out} に書いた（act.py do \"$(cat {out})\" で敷ける。長ければ分けて渡す）")
+        if rails > 0:
+            print(f"レールは {rails} 本要る。手持ちと箱を先に見る")
     elif cmd == "trains":
         # trains: 列車ごとに、状態・手動か自動か・時刻表・車両の燃料と積み荷を出す
         print(r.lua(

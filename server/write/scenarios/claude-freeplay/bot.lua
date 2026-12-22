@@ -93,6 +93,27 @@ local function stop_char(c)
 end
 
 -- 半径の中に候補が複数あれば、指定の位置に一番近いものを選ぶ（落ちている物を並べて拾う時に取り違えないため）
+-- target へ向かう線の上で、target から keep マス以内の、歩ける升（水でない）の点を、なるべく遠くから探す
+local function approach_point(c, target, keep)
+  local td = dist(c.position, target)
+  if td <= keep then return { c.position.x, c.position.y } end
+  local s = c.surface
+  local best
+  local step = 0.5
+  local r = keep
+  while r >= 1 do
+    local k = (td - r) / td
+    local x, y = c.position.x + (target.x - c.position.x) * k, c.position.y + (target.y - c.position.y) * k
+    if not s.get_tile(math.floor(x), math.floor(y)).collides_with("player") then best = { x, y } break end
+    r = r - step
+  end
+  if not best then
+    local k = (td - keep) / td
+    best = { c.position.x + (target.x - c.position.x) * k, c.position.y + (target.y - c.position.y) * k }
+  end
+  return best
+end
+
 local function find_target_entity(c, task)
   local s = c.surface
   local p = pos_of(task.position)
@@ -461,7 +482,8 @@ handlers.place = function(c, task)
     -- walk の radius の分だけ遠くで止まり、届かないことがある（第 19 話）。一度だけ近づいてから置き直す
     if task.approached then return finish(task, false, "too far to place") end
     task.approached = true
-    table.insert(storage.queue, 1, { type = "walk", position = p, radius = math.max(1, c.build_distance - 3), unsafe = task.unsafe })
+    -- 置く所が水（埋め立てながら線路を延ばす時など）でも歩けるよう、置く所へ向かって置ける距離の手前の点まで歩く
+    table.insert(storage.queue, 1, { type = "walk", position = approach_point(c, p, math.max(1, c.build_distance - 3)), radius = 1, unsafe = task.unsafe })
     return
   end
   local dir = task.direction and defines.direction[task.direction] or defines.direction.north
@@ -567,8 +589,14 @@ handlers.tile = function(c, task)
   if #put == 0 then
     if task.stuck then return finish(task, false, "cannot reach the next tile after " .. task.laid .. ", " .. #rest .. " left") end
     task.stuck = true
-    local t = rest[1]
-    table.insert(storage.queue, 1, { type = "walk", position = { t.x + 0.5, t.y + 0.5 }, radius = math.max(1, c.build_distance - 3), unsafe = task.unsafe })
+    -- 水の升へは歩けないので、いちばん近い升へ向かって、置ける距離の手前の点（陸か、埋めた所）まで歩く
+    local t, td
+    for _, q in ipairs(rest) do
+      local d = dist(c.position, { x = q.x + 0.5, y = q.y + 0.5 })
+      if not td or d < td then t, td = q, d end
+    end
+    local ap = approach_point(c, { x = t.x + 0.5, y = t.y + 0.5 }, math.max(1, c.build_distance - 2))
+    table.insert(storage.queue, 1, { type = "walk", position = ap, radius = 1, unsafe = task.unsafe })
   end
 end
 
