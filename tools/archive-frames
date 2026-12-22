@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""公開した話の撮影素材（frames/<話>）を外のディスクへ移す。
+"""公開した話の撮影素材（frames/<話>）と書き出し（video/out/<話>）を外のディスクへ移す。
 tar にまとめて写し、中身を全部突き合わせ、一致した時だけ手元を消す。
   tools/archive-frames ep24
-戻す時は、手元の frames/ で tar -xf <外のディスク>/ep24.tar
+戻す時は、手元の frames/ か video/out/ で tar -xf <外のディスク>/ep24.tar
 """
 import hashlib
 import json
@@ -14,8 +14,8 @@ import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FRAMES = ROOT / "camera" / "write" / "script-output" / "frames"
-DEST = Path("/Volumes/文書/auto-factorio/camera/write/script-output/frames")
+PLACES = [Path("camera/write/script-output/frames"), Path("video/out")]
+DEST = Path("/Volumes/文書/auto-factorio")
 
 
 def digest(f):
@@ -40,33 +40,39 @@ def differences(src, tar):
     return bad + list(rest)
 
 
+def move(place, ep):
+    src, dest = ROOT / place / ep, DEST / place
+    tar, part = dest / f"{ep}.tar", dest / f"{ep}.tar.part"
+    if not dest.is_dir():
+        sys.exit(f"外のディスクがつながっていない: {dest}")
+    if tar.exists():
+        sys.exit(f"{tar} が既にある。中身を確かめてから手で片付ける")
+    # ネットワーク越しの書き込みは、途中が抜けてゼロのまま残ることがある（第 26 話で 2 枚）
+    for _ in range(3):
+        with part.open("wb") as f:
+            with tarfile.open(fileobj=f, mode="w") as t:
+                t.add(src, arcname=ep)
+            f.flush()
+            os.fsync(f.fileno())
+        bad = differences(src, part)
+        if not bad:
+            break
+        print(f"写した物が手元と違う（{len(bad)} 個。例 {bad[0]}）", flush=True)
+    else:
+        sys.exit(f"写した物が手元と違う（{len(bad)} 個。例 {bad[0]}）。手元は消していない")
+    part.rename(tar)
+    shutil.rmtree(src)
+    print(f"{place / ep} を {tar} へ移した。空き {shutil.disk_usage(ROOT).free / 1e9:.0f}GB", flush=True)
+
+
 if len(sys.argv) != 2 or not re.fullmatch(r"(ep|tour)\d+", sys.argv[1]):
     sys.exit(__doc__)
 ep = sys.argv[1]
-src, tar, part = FRAMES / ep, DEST / f"{ep}.tar", DEST / f"{ep}.tar.part"
-if not src.is_dir():
-    sys.exit(f"手元に {ep} の素材がない")
-if not DEST.is_dir():
-    sys.exit(f"外のディスクがつながっていない: {DEST}")
-if tar.exists():
-    sys.exit(f"{tar} が既にある。中身を確かめてから手で片付ける")
 upload = ROOT / "logs" / "uploads" / f"{ep}.json"
 if not upload.exists() or json.loads(upload.read_text()).get("privacy") != "public":
     sys.exit(f"{ep} はまだ公開していない。書き出し直すかもしれないので移さない")
-
-# ネットワーク越しの書き込みは、途中が抜けてゼロのまま残ることがある（第 26 話で 2 枚）
-for _ in range(3):
-    with part.open("wb") as f:
-        with tarfile.open(fileobj=f, mode="w") as t:
-            t.add(src, arcname=ep)
-        f.flush()
-        os.fsync(f.fileno())
-    bad = differences(src, part)
-    if not bad:
-        break
-    print(f"写した物が手元と違う（{len(bad)} 個。例 {bad[0]}）", flush=True)
-else:
-    sys.exit(f"写した物が手元と違う（{len(bad)} 個。例 {bad[0]}）。手元は消していない")
-part.rename(tar)
-shutil.rmtree(src)
-print(f"{ep} を {tar} へ移した。空き {shutil.disk_usage(ROOT).free / 1e9:.0f}GB")
+places = [p for p in PLACES if (ROOT / p / ep).is_dir()]
+if not places:
+    sys.exit(f"手元に {ep} の素材も書き出しもない")
+for p in places:
+    move(p, ep)

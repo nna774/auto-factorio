@@ -41,7 +41,7 @@
 ## 公開と次の話
 
 - 公開はユーザーが動画を見てからにする。言われたら `tools/youtube-upload epNN --publish` を実行する。これで公開になり、再生リスト「factorio」にも入る。`logs/uploads/epNN.json` が書き換わるので、commit・push する。
-- 公開したら、1 つ前の話の撮影素材を `tools/archive-frames epNN` で外のディスクへ移す（ユーザーから。手元には一番新しい話の分だけ残す）。数分かかるので裏で流す。まだ公開していない話は、道具が断る。
+- 公開したら、1 つ前の話の撮影素材と書き出し（`video/out/epNN`）を `tools/archive-frames epNN` で外のディスクへ移す（ユーザーから。手元には一番新しい話の分だけ残す。次のプレイ担当が前の話の概要欄を読むので、新しい話の書き出しは残しておく）。数分かかるので裏で流す。まだ公開していない話は、道具が断る。
 - 次の話は、ユーザーが言ってから始める。`start_session` で、話ごとのセッション（名前は `factorio-epNN`）を `initiation: user_asked`・`context: fresh`・`use_worktree: false` で作る。effort はユーザーの指示に従う（第 15 話の medium は動画 1 分あたりのトークンが減らなかった。尺が縮んだのは「トークンを抑える回」という指示の受け取り方のせいかもしれず、effort の影響かは分かっていない。第 17 話も medium）。伝えることは次のとおり。
   - 読む物: `PLAY.md`・`DIRECTION.md`・`LESSONS.md`・`EPISODES.md` の一番下・前の話の `map.md`
   - 話数と、始めるセーブ（`ep(NN-1)-end`）
@@ -75,4 +75,4 @@
 - `assets/`（つむぎの素材・BGM）は commit しない。
 - `server/rcon-password` と `secrets/` の中身を表示しない。
 - 公開・動画の削除は、ユーザーの承認を得てからにする。限定公開で上げるのは、プレイ担当に任せてよい。
-- それでも容量が足りなくなったら、commit しない出力（`logs/epNN` の大きい物、`video/out/epNN` など）を `/Volumes/文書/auto-factorio` に移す。移すのは、ユーザーに言われた時だけにする。
+- それでも容量が足りなくなったら、commit しない出力（`logs/epNN` の大きい物など）を `/Volumes/文書/auto-factorio` に移す。移すのは、ユーザーに言われた時だけにする。
