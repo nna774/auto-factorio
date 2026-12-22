@@ -22,10 +22,12 @@
   act.py states [名前か型 ...]  建物の種類ごとに、状態別の台数（省くと かまど・組立機・掘削機・研究所）
   act.py recipe <名前>          レシピの材料・できる物・時間と、作っている組立機の数
   act.py find <資源名>          地図に表示済みの所（レーダーで見えた所も）から、その資源の場所を近い順に出す（crude-oil など）
+  act.py bottleneck [品名] [--want N]
+                                その品（省くと研究所）から材料をさかのぼり、詰まっている所と理由を出す。--want で 1 分 N 個に要る台数も
   act.py rate [--1m] [item ...] その品の 1 分あたりの生産・消費（直近 10 分）。省くと板・中間品・研究パックなど
   act.py peek <x> <y> | peek X,Y [X,Y ...]
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
-  act.py check '<json tasks>'   do に渡す予定の place を置かずに確かめる（置けない物とふさいでいる物、足りない材料）
+  act.py check '<json tasks>'   do に渡す予定の place・walk を先に確かめる（置けない物とふさいでいる物、足りない材料、立てない行き先）
   act.py fluid X,Y [上限]       液体の建物の口ごとに何用か・中身・口の位置と、管をたどった行き先（管を指せばその流れ）
   act.py thumb X,Y epNN [zoom] サムネイル用に GUI なし・昼のスクショを thumb/epNN.png に撮る
   act.py save <name>            サーバーで <name>.zip にセーブし、書き終えるまで待つ
@@ -804,6 +806,14 @@ if __name__ == "__main__":
         x, y = (float(v) for v in sys.argv[2].split(","))
         depth = int(sys.argv[3]) if len(sys.argv) > 3 else 3
         print(factory_map.trace(factory_map.fetch(r), x, y, depth))
+    elif cmd == "bottleneck":
+        import bottleneck
+        args, want = sys.argv[2:], None
+        if "--want" in args:
+            i = args.index("--want")
+            want = float(args[i + 1])
+            del args[i:i + 2]
+        print(bottleneck.report(r, args[0] if args else None, want))
     elif cmd == "map":
         import factory_map
         text = factory_map.render(factory_map.fetch(r))
@@ -895,6 +905,17 @@ if __name__ == "__main__":
         if isinstance(tasks, dict):
             tasks = [tasks]
         places = [t for t in tasks if t.get("type") == "place"]
+        walks = [t for t in tasks if t.get("type") == "walk"]
+        if walks:
+            print(r.lua(
+                f'local ts=helpers.json_to_table({lua_str(json.dumps(walks))}) local s=game.surfaces[1] local o={{}} '
+                'for _,t in ipairs(ts) do local x=t.position[1] or t.position.x local y=t.position[2] or t.position.y local rad=t.radius or 1 '
+                'if not s.find_non_colliding_position("character",{x,y},rad,0.25) then local q=s.find_non_colliding_position("character",{x,y},12,0.5) '
+                'o[#o+1]=string.format("walk (%g,%g): 半径 %g に立てる所がない（no path になる）。%s",x,y,rad,q and string.format("近くで立てる所は (%.1f,%.1f)",q.x,q.y) or "近くにも立てる所がない") end end '
+                'o[#o+1]=#o==0 and "walk の行き先は立てる（道があるかまでは見ていない）" or nil '
+                'rcon.print(table.concat(o,"\n"))'))
+        if walks and not places:
+            sys.exit()
         print(r.lua(
             f'local ts=helpers.json_to_table({lua_str(json.dumps(places))}) local s=game.surfaces[1] '
             'local c=remote.call("claude","character") local o={} local need={} local bad=0 local done_n=0 '

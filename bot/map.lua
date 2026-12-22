@@ -151,9 +151,9 @@ for _, e in pairs(s.find_entities_filtered{force = "player", type = BELT_TYPES})
         if id2 and not dup then outs[#outs + 1] = id2 end
       end
     end
-    local items = {}
-    for _, it in pairs(ln.get_contents()) do items[#items + 1] = it.name end
-    local ld = {id = id, i = tonumber(id:match(":(%d+)$")), position = pos(oe.position), direction = oe.direction, type = oe.type, outs = outs, items = items}
+    local items, count = {}, 0
+    for _, it in pairs(ln.get_contents()) do items[#items + 1] = it.name count = count + it.count end
+    local ld = {id = id, i = tonumber(id:match(":(%d+)$")), position = pos(oe.position), direction = oe.direction, type = oe.type, outs = outs, items = items, n = count, speed = oe.prototype.belt_speed}
     if oe.type == "splitter" and oe.splitter_filter then
       ld.split_filter = oe.splitter_filter.name
       ld.split_priority = oe.splitter_output_priority

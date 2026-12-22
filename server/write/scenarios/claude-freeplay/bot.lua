@@ -603,6 +603,7 @@ handlers.place = function(c, task)
     if e.type == "inserter" then e.use_filters = true end
     e.set_filter(1, task.filter)
   end
+  if task.recipe and e.type == "assembling-machine" then e.set_recipe(task.recipe) end
   c.remove_item { name = item, count = need }
   research_trigger("build-entity", name, 1)
   finish(task, true, "placed " .. name .. " at " .. serpent.line(e.position))
@@ -805,7 +806,7 @@ handlers.ride = function(c, task)
       task.departed = game.tick
     elseif game.tick - task.board_tick > (task.max_wait or 60) * 60 then
       c.driving = false
-      return finish(task, false, string.format("the train did not leave within %d s; got off", task.max_wait or 60))
+      return finish(task, false, string.format("the train did not leave within %d s; got off [boarded %d, left %d]", task.max_wait or 60, task.board_tick, game.tick))
     end
   elseif game.tick - task.departed > 36000 then
     c.driving = false
@@ -1050,7 +1051,11 @@ end
 -- RCON の往復で撮ると間隔が 28 tick ほどに開き、早回しがカクつくので、ゲームの中で撮る。
 local function record_frame()
   local rec = storage.rec
-  if not rec or game.tick % rec.every ~= 0 then return end
+  if not rec then return end
+  -- 発車を待つ間は動画で 1 秒に縮むので、まばらに撮る
+  local q = storage.queue and storage.queue[1]
+  local waiting = q and q.type == "ride" and q.boarded and not q.departed
+  if game.tick % (waiting and rec.every * 15 or rec.every) ~= 0 then return end
   local p = game.connected_players[1]
   local c = char()
   if not (p and c) then return end
@@ -1093,9 +1098,28 @@ local function sample_trains()
   end
 end
 
+-- 設備の状態の数え上げ。act.py bottleneck が、直近 2〜4 分にどれだけ動いたかを見るのに使う
+local TALLY_EVERY, TALLY_WINDOW = 300, 7200
+local TALLY_TYPES = { "assembling-machine", "furnace", "mining-drill", "lab" }
+
+local function tally_machines()
+  if game.tick % TALLY_EVERY ~= 0 then return end
+  local t = storage.tally
+  if not t or game.tick - t.start >= TALLY_WINDOW then
+    t = { start = game.tick, now = {}, before = t and t.now or {} }
+    storage.tally = t
+  end
+  for _, e in pairs(game.surfaces[1].find_entities_filtered { force = "player", type = TALLY_TYPES }) do
+    local by = t.now[e.unit_number] or {}
+    t.now[e.unit_number] = by
+    by[e.status or 0] = (by[e.status or 0] or 0) + 1
+  end
+end
+
 local function on_tick()
   record_frame()
   sample_trains()
+  tally_machines()
   local c = char()
   if not c then
     if not storage.death then return end
