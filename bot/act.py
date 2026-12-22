@@ -420,11 +420,17 @@ if __name__ == "__main__":
         (x1, y1), (x2, y2) = ([float(v) for v in a.split(",")] for a in sys.argv[2:4])
         rest = sys.argv[4:]
         force = "enemy" if "--enemy" in rest else "player"
-        types = [t for t in rest if not t.startswith("--")]
-        tfilter = ("type={" + ",".join(json.dumps(t) for t in types) + "},") if types else ""
+        kinds = [t for t in rest if not t.startswith("--")]
+        box = f'{{{{{min(x1, x2)},{min(y1, y2)}}},{{{max(x1, x2)},{max(y1, y2)}}}}}'
         print(r.lua(
             'local n={} for k,v in pairs(defines.entity_status) do n[v]=k end local s=game.surfaces[1] '
-            f'local es=s.find_entities_filtered{{area={{{{{min(x1, x2)},{min(y1, y2)}}},{{{max(x1, x2)},{max(y1, y2)}}}}},{tfilter}force="{force}"}} '
+            'local ts={} for k,v in pairs(defines.train_state) do ts[v]=k end '
+            # 種類は型名（ammo-turret）でも建物の名前（gun-turret）でもよい
+            f'local kinds=helpers.json_to_table({lua_str(json.dumps(kinds))}) local names, types = {{}}, {{}} '
+            'for _,k in ipairs(kinds) do if prototypes.entity[k] then names[#names+1]=k else types[#types+1]=k end end '
+            f'local es if #kinds==0 then es=s.find_entities_filtered{{area={box},force="{force}"}} else es={{}} '
+            f'if #names>0 then for _,e in pairs(s.find_entities_filtered{{area={box},name=names,force="{force}"}}) do es[#es+1]=e end end '
+            f'if #types>0 then for _,e in pairs(s.find_entities_filtered{{area={box},type=types,force="{force}"}}) do es[#es+1]=e end end end '
             'local o={#es.." entities"} for i,e in ipairs(es) do if i>80 then o[#o+1]="..." break end '
             'local l=string.format("%s (%g,%g)",e.name,e.position.x,e.position.y) '
             'if e.supports_direction then l=l.." d"..e.direction end '
@@ -436,7 +442,25 @@ if __name__ == "__main__":
             'if #c>0 then l=l.." ["..table.concat(c,",").."]" end '
             'if e.type=="inserter" and e.use_filters then local f={} for k=1,e.filter_slot_count do local fi=e.get_filter(k) if fi then f[#f+1]=fi.name or fi end end l=l.." filter="..table.concat(f,"/") end '
             'if e.type=="splitter" then l=l.." out="..e.splitter_output_priority..(e.splitter_filter and (" filter="..e.splitter_filter.name) or "") end '
+            'local okf,fc=pcall(function() return e.get_fluid_contents() end) if okf and fc then local fl={} for k,v in pairs(fc) do fl[#fl+1]=string.format("%s %.0f",k,v) end if #fl>0 then l=l.." fluid("..table.concat(fl,",")..")" end end '
+            'if e.type=="train-stop" then l=l.." name="..e.backer_name end '
+            'if e.type=="locomotive" or e.type=="cargo-wagon" or e.type=="fluid-wagon" then l=l.." train="..e.train.id.." "..(e.train.manual_mode and "manual" or "auto").." "..(ts[e.train.state] or "") end '
             'o[#o+1]=l end rcon.print(table.concat(o,"\\n"))'))
+    elif cmd == "trains":
+        # trains: 列車ごとに、状態・手動か自動か・時刻表・車両の燃料と積み荷を出す
+        print(r.lua(
+            'local ts={} for k,v in pairs(defines.train_state) do ts[v]=k end local o={} '
+            'for _,t in pairs(game.train_manager.get_trains{surface=game.surfaces[1]}) do '
+            'local c=t.front_stock local l=string.format("train %d at (%.0f,%.0f): %s, %s, speed %.2f",t.id,c.position.x,c.position.y,t.manual_mode and "manual" or "automatic",ts[t.state] or t.state,t.speed) '
+            'local sc=t.schedule if sc and sc.records then local st={} for i,r in ipairs(sc.records) do local w={} for _,wc in ipairs(r.wait_conditions or {}) do local cd=wc.condition local cs=(cd and cd.first_signal) and (" "..cd.first_signal.name..(cd.comparator or "")..tostring(cd.constant or "")) or "" w[#w+1]=wc.type..cs..(wc.ticks and (" "..math.floor(wc.ticks/60).."s") or "") end '
+            'st[#st+1]=(i==sc.current and ">" or "")..(r.station or "?").."["..table.concat(w," ").."]" end l=l.."\\n  schedule: "..table.concat(st," → ") else l=l.."\\n  schedule: none" end '
+            'for _,car in ipairs(t.carriages) do local d="  "..car.name..string.format(" (%.0f,%.0f)",car.position.x,car.position.y) '
+            'local fi=car.get_fuel_inventory and car.get_fuel_inventory() if fi then local f={} for _,it in pairs(fi.get_contents()) do f[#f+1]=it.name.."x"..it.count end d=d.." fuel="..(#f>0 and table.concat(f,",") or "EMPTY") end '
+            'if car.type=="fluid-wagon" then local f={} for k,v in pairs(car.get_fluid_contents()) do f[#f+1]=string.format("%s %.0f",k,v) end d=d.." fluid="..(#f>0 and table.concat(f,",") or "empty") end '
+            'if car.type=="cargo-wagon" then local f={} for _,it in pairs(car.get_inventory(defines.inventory.cargo_wagon).get_contents()) do f[#f+1]=it.name.."x"..it.count end d=d.." cargo="..(#f>0 and table.concat(f,",") or "empty") end '
+            'l=l.."\\n"..d end o[#o+1]=l end '
+            'local stops={} for _,e in pairs(game.surfaces[1].find_entities_filtered{type="train-stop"}) do stops[#stops+1]=string.format("%s (%.0f,%.0f)",e.backer_name,e.position.x,e.position.y) end '
+            'o[#o+1]="stations: "..(#stops>0 and table.concat(stops,", ") or "none") rcon.print(#o>1 and table.concat(o,"\\n") or ("no trains. "..o[1]))'))
     elif cmd == "guard":
         # guard on|off: 敵が来た時の割り込みを入れる・切る（巣を攻める間は off にし、終わったら on に戻す）
         on = {"on": "true", "off": "false"}.get(sys.argv[2] if len(sys.argv) > 2 else "")
@@ -514,7 +538,9 @@ if __name__ == "__main__":
         r.cmd(f"/server-save {EPISODE or 'trial'}-goal")
     elif cmd == "research":
         # 研究所は一度に 1 つしか研究しないが、予約の列に積んでおけば終わり次第次へ進む
-        for name in sys.argv[2:]:
+        first = "--first" in sys.argv
+        names = [a for a in sys.argv[2:] if not a.startswith("--")]
+        for name in names:
             # 積めない理由を分けて出す。研究所で進まない研究（trigger）を「積んだ」と話してしまったことがある（第 18 話）
             print(r.lua(f'local f=game.forces.player local n={lua_str(name)} local t=f.technologies[n] '
                         'if not t then rcon.print("積めない: "..n.."（その名前の研究はない）") return end '
@@ -522,6 +548,7 @@ if __name__ == "__main__":
                         'local tr=t.prototype.research_trigger '
                         'if tr then local what=tr.item or tr.entity or tr.fluid or (tr.entities and table.concat(tr.entities,"・")) or "" if type(what)=="table" then what=what.name or "" end '
                         'rcon.print("積めない: "..n.."（研究所では進まない研究。条件 "..tr.type..(what~="" and " "..what or "")..(tr.count and " x"..tr.count or "").." を満たすと解ける）") return end '
+                        'for _,x in ipairs(f.research_queue) do if x.name==n then rcon.print("もう列にある: "..n) return end end '
                         'local miss={} for pn,p in pairs(t.prerequisites) do if not p.researched then miss[#miss+1]=pn end end '
                         'local ok=f.add_research(n) '
                         'if ok then rcon.print("予約した: "..n..(#miss>0 and "（前提の "..table.concat(miss,"、").." も列に入った）" or "")) return end '
@@ -532,6 +559,12 @@ if __name__ == "__main__":
                         'local rc=e.get_recipe() if rc then made[rc.name]=true end end local miss={} '
                         'for _,i in pairs(t.research_unit_ingredients) do if not made[i.name] then miss[#miss+1]=i.name end end '
                         f'if #miss>0 then rcon.print("  注意: {name} に要る "..table.concat(miss,"、").." を作る組立機がない（研究所が止まる）") end'))
+        if first and names:
+            # --first: 名前を挙げた研究を、挙げた順で列の頭へ動かす（前提が済んでいない物は前提の後になる）
+            print(r.lua('local f=game.forces.player local want=helpers.json_to_table(' + lua_str(json.dumps(names)) + ') '
+                        'local front, rest, seen = {}, {}, {} for _,n in ipairs(want) do if f.technologies[n] then front[#front+1]=n seen[n]=true end end '
+                        'for _,x in ipairs(f.research_queue) do if not seen[x.name] then rest[#rest+1]=x.name end end '
+                        'for _,n in ipairs(rest) do front[#front+1]=n end f.research_queue=front rcon.print("列の頭へ動かした")'))
         print(r.lua('local f=game.forces.player local t={} for i,x in ipairs(f.research_queue) do '
                     't[#t+1]=i..". "..x.name..(i==1 and string.format(" (%d%%)", math.floor(f.research_progress*100)) or "") end '
                     'rcon.print(#t>0 and "研究の列: "..table.concat(t," / ") or "研究の列は空（研究所が止まっている）")'))

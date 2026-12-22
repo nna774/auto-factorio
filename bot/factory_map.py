@@ -424,6 +424,12 @@ def render(m):
                          "（パックの生産がこれより少なければパックが律速、多ければ研究所が律速）")
     lines.append(f"- 研究済み: {'、'.join(sorted(m['researched']))}")
     lines.append(f"- 電柱: {m['poles']} 本")
+    for nw in sorted(m.get("power") or [], key=lambda n: -n["cap"])[:3]:
+        cap, now = nw["cap"] / 1e6, nw["now"] / 1e6
+        kind = "、".join(k for k in ((f"発電機 {nw['gens']} 台" if nw["gens"] else ""), (f"太陽光 {nw['solar']} 枚" if nw["solar"] else "")) if k)
+        lines.append(f"- 発電 {at(nw['at'])} のあたりの電力網: 使用 {now:.1f}MW / 出せる量 {cap:.1f}MW"
+                     + (f"（{now / cap * 100:.0f}%）" if cap > 0 else "") + f"、{kind}"
+                     + ("。太陽光だけなので夜は止まる" if nw["solar"] and not nw["gens"] else ""))
     stock = defaultdict(list)
     for e in by_type["container"]:
         for name, n in (e.get("contents") or {}).items():
@@ -443,6 +449,11 @@ def render(m):
     weak = sum(e["status"] in ("low_power", "no_power") for e in trouble)
     if weak >= 5:
         lines.append(f"- 電気が足りない・来ていない設備が {weak} 台。発電（ボイラー・蒸気機関）が足りているか、電柱がつながっているか見る")
+    for nw in m.get("power") or []:
+        if nw["cap"] > 0 and nw["now"] / nw["cap"] >= 0.85 and nw["gens"]:
+            lines.append(f"- 電力網 {at(nw['at'])} のあたりは、出せる量の {nw['now'] / nw['cap'] * 100:.0f}% を使っている（{nw['now'] / 1e6:.1f}/{nw['cap'] / 1e6:.1f}MW）。設備を足す前に発電を足す")
+    if m.get("boilers_no_fuel"):
+        lines.append(f"- 石炭切れのボイラー {len(m['boilers_no_fuel'])} 台: " + "、".join(at(p) for p in m["boilers_no_fuel"][:10]) + "（石炭のベルトと分配器の優先を見る）")
     # 同じ名前・同じ状態が並ぶ時は 1 行にまとめる（全部並べると長く、読むたびにトークンを食う）
     groups = defaultdict(list)
     for e in trouble:
@@ -601,6 +612,14 @@ def render(m):
             lines.append("- なし")
 
     lines += ["", "## 発電", ""]
+    for nw in sorted(m.get("power") or [], key=lambda n: -n["cap"]):
+        cap, now = nw["cap"] / 1e6, nw["now"] / 1e6
+        kind = "、".join(k for k in ((f"発電機 {nw['gens']} 台" if nw["gens"] else ""), (f"太陽光 {nw['solar']} 枚" if nw["solar"] else "")) if k)
+        load = f"（{now / cap * 100:.0f}%）" if cap > 0 else ""
+        lines.append(f"- 電力網 {at(nw['at'])} のあたり: 今の発電 {now:.1f}MW / 出せる量 {cap:.1f}MW{load}、{kind}"
+                     + ("。太陽光は夜に 0 になる" if nw["solar"] and not nw["gens"] else ""))
+    if m.get("boilers_no_fuel"):
+        lines.append(f"- 石炭切れのボイラー {len(m['boilers_no_fuel'])} 台: " + "、".join(at(p) for p in m["boilers_no_fuel"][:10]))
     power = [e for t in ("offshore-pump", "boiler", "generator") for e in by_type[t]]
     lines += [f"- {e['name']} {at(e['position'])}: {e.get('status')}"
               + (f"、燃料 {items(e['fuel'])}" if "fuel" in e else "") for e in power] or ["- なし"]

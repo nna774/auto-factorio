@@ -509,6 +509,111 @@ handlers.splitter = function(c, task)
     e.splitter_filter and e.splitter_filter.name or "none", e.splitter_output_priority, e.splitter_input_priority))
 end
 
+-- set_bar: {type="set_bar", position, name?, slots}  箱の使える枠を slots 個に絞る（盗み箱の上限）。slots を省くと外す
+handlers.set_bar = function(c, task)
+  local e = find_target_entity(c, task)
+  if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
+  local inv = e.get_inventory(defines.inventory.chest)
+  if not inv then return finish(task, false, e.name .. " has no chest inventory") end
+  if task.slots then inv.set_bar(task.slots + 1) else inv.set_bar() end
+  finish(task, true, string.format("%s at %s: %s", e.name, serpent.line(e.position),
+    task.slots and ("limited to " .. task.slots .. " of " .. #inv .. " slots") or "no limit"))
+end
+
+-- tile: {type="tile", item="landfill", positions={{x,y},...}} か area={{x1,y1},{x2,y2}}  埋め立て材などのタイルを置く。
+-- 届く所から置き、届く所がなくなったら次の所へ自分で歩く。埋め立て材は水の上だけ、ほかは水でない所だけに置く
+handlers.tile = function(c, task)
+  local s = c.surface
+  local ip = prototypes.item[task.item or "landfill"]
+  local res = ip and ip.place_as_tile_result
+  if not res then return finish(task, false, "not a tile item: " .. tostring(task.item)) end
+  if not task.todo then
+    task.todo, task.laid = {}, 0
+    if task.area then
+      local a, b = pos_of(task.area[1]), pos_of(task.area[2])
+      for x = math.floor(math.min(a.x, b.x)), math.floor(math.max(a.x, b.x)) do
+        for y = math.floor(math.min(a.y, b.y)), math.floor(math.max(a.y, b.y)) do task.todo[#task.todo + 1] = { x = x, y = y } end
+      end
+    end
+    for _, q in pairs(task.positions or {}) do local p = pos_of(q) task.todo[#task.todo + 1] = { x = math.floor(p.x), y = math.floor(p.y) } end
+  end
+  local want = res.result.name
+  local is_fill = task.item == nil or task.item == "landfill"
+  local function needs(t)
+    local tile = s.get_tile(t.x, t.y)
+    if tile.name == want then return false end
+    local water = tile.prototype.collision_mask.layers["water_tile"] ~= nil
+    return water == is_fill
+  end
+  local rest, put = {}, {}
+  for _, t in ipairs(task.todo) do
+    if needs(t) then
+      if dist(c.position, { x = t.x + 0.5, y = t.y + 0.5 }) <= c.build_distance and #put < c.get_item_count(ip.name) then
+        put[#put + 1] = { name = want, position = t }
+      else
+        rest[#rest + 1] = t
+      end
+    end
+  end
+  if #put > 0 then
+    s.set_tiles(put, true)
+    c.remove_item { name = ip.name, count = #put }
+    task.laid = task.laid + #put
+    task.stuck = nil
+  end
+  task.todo = rest
+  if #rest == 0 then return finish(task, true, "laid " .. task.laid .. " " .. want) end
+  if c.get_item_count(ip.name) < 1 then return finish(task, false, "out of " .. ip.name .. " after " .. task.laid .. ", " .. #rest .. " left") end
+  if #put == 0 then
+    if task.stuck then return finish(task, false, "cannot reach the next tile after " .. task.laid .. ", " .. #rest .. " left") end
+    task.stuck = true
+    local t = rest[1]
+    table.insert(storage.queue, 1, { type = "walk", position = { t.x + 0.5, t.y + 0.5 }, radius = math.max(1, c.build_distance - 3), unsafe = task.unsafe })
+  end
+end
+
+-- station: {type="station", position, name}  列車の駅の名前を変える
+handlers.station = function(c, task)
+  local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 2, type = "train-stop", force = c.force, limit = 1 }[1]
+  if not e then return finish(task, false, "no train stop near " .. serpent.line(task.position)) end
+  e.backer_name = task.name
+  finish(task, true, "train stop at " .. serpent.line(e.position) .. " is now " .. task.name)
+end
+
+-- train: {type="train", position, schedule={{station="油田", wait={{type="full"},{type="time",ticks=5400,compare="or"}}}, ...}, manual=false}
+-- 機関車のそばの列車の時刻表を決め、自動運転にする（manual=true で手動に戻す）。wait の type は full・empty・time・inactivity、
+-- 液体や品の量で待つなら {type="fluid_count", fluid="crude-oil", count=10000}（item_count なら item=...、comparator 既定は ≥）
+handlers.train = function(c, task)
+  local loco = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 4, type = { "locomotive", "cargo-wagon", "fluid-wagon" }, force = c.force, limit = 1 }[1]
+  if not loco then return finish(task, false, "no train near " .. serpent.line(task.position)) end
+  local t = loco.train
+  if task.schedule then
+    local recs = {}
+    for _, st in ipairs(task.schedule) do
+      local w = {}
+      for _, cond in ipairs(st.wait or { { type = "full" } }) do
+        local wc = { type = cond.type, compare_type = cond.compare or "and", ticks = cond.ticks }
+        if cond.fluid or cond.item then
+          wc.condition = { first_signal = { type = cond.fluid and "fluid" or "item", name = cond.fluid or cond.item },
+            comparator = cond.comparator or "≥", constant = cond.count or 0 }
+        end
+        w[#w + 1] = wc
+      end
+      recs[#recs + 1] = { station = st.station, wait_conditions = w }
+    end
+    t.schedule = { current = 1, records = recs }
+  end
+  if task.manual ~= nil then t.manual_mode = task.manual elseif task.schedule then t.manual_mode = false end
+  task.checked = (task.checked or 0) + 1
+  if task.checked < 3 then return end
+  local sn = {}
+  for k, v in pairs(defines.train_state) do sn[v] = k end
+  local state = sn[t.state] or tostring(t.state)
+  local ok = t.state ~= defines.train_state.no_path and t.state ~= defines.train_state.path_lost
+  finish(task, ok, string.format("train %d: %s, %s%s", t.id, t.manual_mode and "manual" or "automatic", state,
+    ok and "" or " (no path to the next station: check the rails and the station name)"))
+end
+
 -- rail_line: {type="rail_line", position, direction="north"|"east", length}  まっすぐの線路を敷く。
 -- straight-rail は 2 マスずつ置く。曲がりは place で curved-rail-a / curved-rail-b を置く
 handlers.rail_line = function(c, task)

@@ -323,4 +323,35 @@ for _, r in pairs(s.find_entities_filtered{type = "resource", position = c.posit
 end
 for _, cell in pairs(cells) do out.resources[#out.resources + 1] = cell end
 
+out.power = {}
+local seen_net = {}
+for _, g in pairs(s.find_entities_filtered{force = "player", type = {"generator", "solar-panel", "burner-generator"}}) do
+  local id = g.electric_network_id
+  if id then
+    local nw = seen_net[id]
+    if not nw then
+      nw = {id = id, cap = 0, now = 0, gens = 0, solar = 0, boilers_out = 0, at = pos(g.position)}
+      seen_net[id] = nw
+      out.power[#out.power + 1] = nw
+    end
+    if g.type == "solar-panel" then
+      nw.solar = nw.solar + 1
+      local ok, w = pcall(function() return g.prototype.get_max_energy_production(g.quality) end)
+      if ok and w then nw.cap = nw.cap + w * 60 * g.surface.solar_power_multiplier end
+    else
+      nw.gens = nw.gens + 1
+      local ok, w = pcall(function() return g.prototype.get_max_power_output(g.quality) end)
+      if ok and w then nw.cap = nw.cap + w * 60 end
+    end
+    local ok2, eg = pcall(function() return g.energy_generated_last_tick end)
+    if ok2 and eg then nw.now = nw.now + eg * 60 end
+  end
+end
+for _, b in pairs(s.find_entities_filtered{force = "player", type = "boiler"}) do
+  if b.status == defines.entity_status.no_fuel then
+    out.boilers_no_fuel = out.boilers_no_fuel or {}
+    out.boilers_no_fuel[#out.boilers_no_fuel + 1] = pos(b.position)
+  end
+end
+
 rcon.print(helpers.table_to_json(out))
