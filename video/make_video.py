@@ -16,6 +16,7 @@ import hashlib
 import inspect
 import json
 import random
+import re
 import struct
 import subprocess
 import types
@@ -42,7 +43,10 @@ SPEAKER = 8  # 春日部つむぎ ノーマル
 W, H = 1280, 720
 FPS = 30
 SPEED = 4  # 操作部の早回し倍率。8 では歩く場面が速すぎて何をしているか追えなかった
+TOUR_SPEED = 2  # 工場ツアー（tourNN）は、設備を見せるので遅くする
+RIDE_WAIT_MIN_TICKS = 300
 IDLE_MIN_TICKS = 300  # これより長い wait は棒立ちなので縮める
+RIDE_WAIT = re.compile(r"\[boarded (\d+), left (\d+)\]")  # bot.lua の ride の結果
 IDLE_SECONDS = 1.0  # 縮めた棒立ちの動画上の長さ
 CUT_SECONDS = 5.0  # act.py cut の区間を早送りで見せる長さ
 CREDIT = "VOICEVOX:春日部つむぎ"
@@ -114,9 +118,10 @@ def overlay_png(path, play_tick, tokens, goal, subtitle=None):
     items = [
         {"text": f"プレイ時間 {s // 60:02d}:{s % 60:02d}\nトークン {human(total)}（出力 {human(out)}）",
          "x": W - 12, "y": 12, "size": 20, "bg": [0, 0, 0, 0.55], "anchor": "top-right"},
-        {"text": f"目標: {goal}", "x": W - 12, "y": 100, "size": 18, "bg": [0, 0, 0, 0.55], "anchor": "top-right"},
         {"text": CREDIT, "x": 12, "y": H - 30, "size": 14, "color": [1, 1, 1, 0.8], "bg": [0, 0, 0, 0.35]},
     ]
+    if goal:
+        items.append({"text": f"目標: {goal}", "x": W - 12, "y": 100, "size": 18, "bg": [0, 0, 0, 0.55], "anchor": "top-right"})
     if subtitle:
         items.append({"text": subtitle, "x": SUB_CX, "y": H - 40, "size": 30, "bg": [0.1, 0.05, 0.15, 0.75],
                       "anchor": "bottom-center", "maxWidth": 800})
@@ -210,6 +215,11 @@ def idle_spans(events):
         tail = sum(t.get("ticks", 0) for t in tasks[last:])
         if tail >= IDLE_MIN_TICKS:
             spans.append((done[i] - tail, done[i], IDLE_SECONDS, None))
+    # 列車の発車を待った間
+    for ev in events:
+        for f in ev.get("finished") or []:
+            if (m := RIDE_WAIT.search(f.get("msg") or "")) and int(m[2]) - int(m[1]) >= RIDE_WAIT_MIN_TICKS:
+                spans.append((int(m[1]), int(m[2]), IDLE_SECONDS, None))
     # 手で指定した区間（道具が固まった間など）: {"event": "cut", "from": tick, "to": tick}
     # 何が起きたか見えるよう、消さずに早送りで見せる。
     for ev in events:
@@ -218,6 +228,17 @@ def idle_spans(events):
             label = f"早送り（ゲーム内 {m // 60}時間{m % 60:02d}分）" if m >= 60 else f"早送り（ゲーム内 {m}分）"
             spans.append((ev["from"], ev["to"], CUT_SECONDS, label))
     return spans
+
+
+def is_tour(episode):
+    return episode.startswith("tour")
+
+
+def set_mode(episode):
+    """話の種類に合わせて早回しを決める。ツアーの wait は設備を見せるための物なので縮めない。"""
+    global SPEED, IDLE_MIN_TICKS
+    if is_tour(episode):
+        SPEED, IDLE_MIN_TICKS = TOUR_SPEED, float("inf")
 
 
 def frame_durations(frames, idle):
@@ -415,6 +436,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2), help="部品を同時に作る数")
     args = ap.parse_args()
     global FRAMES, TIMELINE, ADOPT
+    set_mode(args.episode)
     ADOPT = args.adopt
     if args.episode:
         FRAMES = FRAMES / args.episode
@@ -436,7 +458,8 @@ def main():
     goal = ""
     scenes = []
     for ev in events:
-        if ev["event"] == "goal":
+        # ツアーでは、場所の名前を画面のパネルに出している
+        if ev["event"] == "goal" and not is_tour(args.episode):
             goal = ev["goal"]
         if ev["event"] == "say" and ev["tick"] >= args.since_tick:
             # text は字幕（読みの指定を外す）、raw は読み上げの元

@@ -47,9 +47,10 @@ def main():
     ap.add_argument("--voicevox", action="store_true", help="セリフの長さを VOICEVOX の audio_query で出す（参考用）")
     args = ap.parse_args()
     ep = args.episode or (mv.ROOT / "logs" / "current-episode").read_text().strip()
+    mv.set_mode(ep)
 
     events = [json.loads(l) for l in (mv.ROOT / "logs" / ep / "timeline.jsonl").read_text().splitlines()]
-    frames = sorted((int(p.stem), p) for p in (mv.FRAMES / ep).glob("*.[pj][np]g"))
+    frames = sorted((int(p.stem), p) for p in (mv.FRAMES / ep).glob("*.[pj][np]g") if p.stat().st_size > 0)
     says = [ev for ev in events if ev["event"] == "say"]
     idle = mv.idle_spans(events)
 

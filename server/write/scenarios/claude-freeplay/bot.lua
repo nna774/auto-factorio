@@ -797,8 +797,8 @@ handlers.ride = function(c, task)
   local at = t.state == defines.train_state.wait_station and t.station
   if at and at.valid and at.backer_name == name and task.departed then
     c.driving = false
-    return finish(task, true, string.format("rode train %d to %s: waited %.0f s to leave, %.0f s on the way; got off at (%.1f, %.1f)",
-      t.id, name, (task.departed - task.board_tick) / 60, (game.tick - task.departed) / 60, c.position.x, c.position.y))
+    return finish(task, true, string.format("rode train %d to %s: waited %.0f s to leave, %.0f s on the way; got off at (%.1f, %.1f) [boarded %d, left %d]",
+      t.id, name, (task.departed - task.board_tick) / 60, (game.tick - task.departed) / 60, c.position.x, c.position.y, task.board_tick, task.departed))
   end
   if not task.departed then
     if math.abs(t.speed) > 0.01 then
@@ -1058,7 +1058,7 @@ local function record_frame()
   local d = c.surface.daytime
   if d > 0.5 then d = 1 - d end
   game.take_screenshot { player = p, daytime = math.min(d, 0.32), position = c.position, resolution = { 1280, 720 },
-    zoom = 1.1, show_gui = true, show_entity_info = true, quality = 85,
+    zoom = rec.zoom or 1.1, show_gui = true, show_entity_info = true, quality = 85,
     path = string.format("%s/%08d.jpg", rec.dir, game.tick) }
 end
 
