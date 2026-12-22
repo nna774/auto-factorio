@@ -65,7 +65,7 @@ def parse_time(s):
 
 def token_curve():
     """セッション記録から (時刻, 累計トークン, 累計出力トークン) の列を作る。"""
-    points = []
+    points = {}
     for path in TRANSCRIPTS.glob(f"{TRANSCRIPT_DIRS}/*.jsonl"):
         try:
             text = path.read_text()
@@ -85,10 +85,10 @@ def token_curve():
             u = m["usage"]
             total = sum(u.get(k, 0) or 0 for k in
                         ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
-            points.append((parse_time(d["timestamp"]), total, u.get("output_tokens", 0) or 0))
-    points.sort()
+            # 1 回の返事が中身ごとに何行にも分かれ、どの行にも同じ usage が付く
+            points.setdefault(m.get("id") or d.get("uuid"), (parse_time(d["timestamp"]), total, u.get("output_tokens", 0) or 0))
     curve, acc_total, acc_out = [], 0, 0
-    for t, total, out in points:
+    for t, total, out in sorted(points.values()):
         acc_total += total
         acc_out += out
         curve.append((t, acc_total, acc_out))
