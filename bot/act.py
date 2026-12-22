@@ -106,7 +106,7 @@ local p = game.players[1]
 if not (p and p.connected) then return end
 local data = helpers.json_to_table(%s)
 local root = p.gui.screen.claude_hud
-if root and not (root.research and root.equip.guns and root.craft) then root.destroy() root = nil end
+if root and not (root.research and root.equip and root.equip.column_count == 6 and root.craft) then root.destroy() root = nil end
 if not root then
   root = p.gui.screen.add{type="frame", name="claude_hud", direction="vertical", caption="つむぎ"}
   root.add{type="label", name="goal"}
@@ -115,8 +115,8 @@ if not root then
   r.add{type="label", name="now"}
   r.add{type="progressbar", name="bar"}.style.horizontally_stretchable = true
   r.add{type="label", name="next"}
-  local eq = root.add{type="table", name="equip", column_count=2}
-  eq.style.column_alignments[1] = "middle-left"
+  local eq = root.add{type="table", name="equip", column_count=6}
+  eq.style.horizontal_spacing = 6
   for _, k in ipairs{"guns", "ammo", "armor"} do
     eq.add{type="label", caption=({guns="武器", ammo="弾", armor="防具"})[k]}
     eq.add{type="table", name=k, column_count=3}
