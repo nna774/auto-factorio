@@ -9,6 +9,7 @@ VOICEVOX の audio_query はアクセント句ごとのモーラ（カナ）を�
   python3 video/yomi.py read '<文>'              1 文の読みを確認する
 """
 import json
+import re
 import sys
 import urllib.parse
 import urllib.request
@@ -25,8 +26,20 @@ def load_dict():
     return json.loads(DICT.read_text()) if DICT.exists() else {}
 
 
+# 読みの指定: 「入《はい》れた」のように、漢字の直後に《読み》を書くと、その漢字をその読みで読ませる。
+# 同じ表記で読みが文脈で変わる物（入れる: いれる／はいれる）は置き換えの辞書で直せないので、書く側が決める。
+RUBY = re.compile(r"[\u3005\u4e00-\u9fff]+《([^》]+)》")
+
+
+def display(text):
+    """字幕に出す文にする。読みの指定《…》を外す。"""
+    return re.sub(r"《[^》]*》", "", text)
+
+
 def apply(text, d=None):
-    """読み上げ用の文にする。長い表記から順に置き換える。"""
+    """読み上げ用の文にする。読みの指定を先に当て、残りを長い表記から順に置き換える。"""
+    # ひらがなのまま渡すと前の助詞とつながって区切りを誤る（「中に・はいれる」が「中には・いれる」）ので、カタカナにする
+    text = RUBY.sub(lambda mt: "".join(chr(ord(ch) + 0x60) if "ぁ" <= ch <= "ゖ" else ch for ch in mt.group(1)), text)
     d = load_dict() if d is None else d
     for k in sorted(d, key=len, reverse=True):
         text = text.replace(k, d[k])

@@ -432,8 +432,9 @@ def main():
         if ev["event"] == "goal":
             goal = ev["goal"]
         if ev["event"] == "say" and ev["tick"] >= args.since_tick:
-            scenes.append({"tick": ev["tick"], "text": ev["text"], "at": parse_time(ev["at"]), "goal": goal,
-                           "frame": ev.get("frame")})
+            # text は字幕（読みの指定を外す）、raw は読み上げの元
+            scenes.append({"tick": ev["tick"], "text": yomi.display(ev["text"]), "raw": ev["text"],
+                           "at": parse_time(ev["at"]), "goal": goal, "frame": ev.get("frame")})
 
     idle = idle_spans(events)
     first_at = parse_time(events[0]["at"]) if args.episode and events else (scenes[0]["at"] if scenes else None)
@@ -455,8 +456,8 @@ def main():
 
         # 字幕の部品が鍵に wav の中身を使うので、TTS はその場で作る
         wav = work / f"s{i:03d}.wav"
-        spoken = yomi.apply(sc["text"])
-        rebuilt["tts"] += cached(wav, ["tts", spoken, SPEAKER], lambda: tts(sc["text"], wav))
+        spoken = yomi.apply(sc["raw"])
+        rebuilt["tts"] += cached(wav, ["tts", spoken, SPEAKER], lambda: tts(sc["raw"], wav))
         moving = [f for f in frames if sc["tick"] < f[0] <= end]
         spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
         ov = work / f"s{i:03d}_say.png"

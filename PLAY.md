@@ -143,7 +143,8 @@
 ## 動画にする
 
 - セリフを直す時は `python3 video/lines.py epNN list [検索語]` で探し、`replace` / `set` / `insert` / `delete` で直す。書き出しは変わった場面だけ作り直すので速い。
-1. 読みチェック: `python3 video/yomi.py check --episode epNN`。誤読は `logs/yomi.json` に足す（`voicevox-yomi` スキル参照）。
+1. 読みチェック: `python3 video/yomi.py check --episode epNN`。いつも同じに誤読する物は `logs/yomi.json` に足す（`voicevox-yomi` スキル参照）。同じ表記で文脈によって読みが変わる物（「入れる」の いれる／はいれる など）は辞書で直せないので、セリフに `入《はい》れた` のように漢字の直後へ《読み》を書く。字幕には《…》は出ず、読み上げだけその読みになる。録り済みのセリフは `video/lines.py` で書き換える。
+   - 「入れ」は、読み上げでは必ず「いれ」になる（第 19 話の「まっすぐ入れたよ」が「いれたよ」になった）。入ることができる、の意味の時は `say` の時点で `入《はい》れ` と書く。書き忘れると `say` の後に `読み: …` と出る。
 2. 書き出しから上げるまでは、3（サムネイル）・4 の曲選び・5（概要欄）を先に済ませてから、`tools/finish-episode epNN <BGM の id>` を**裏で** 1 回だけ実行する。書き出し → 8 分 30 秒の確かめ → BGM → 限定公開のアップロードまで流し、最後に 1 行で結果を出す。待つ間に出力を何度も覗かない（覗くたびにトークンを食う）。終わりの知らせが来てから結果の行を見る。8 分 30 秒を切っていたら止まるので、プレイに戻る。以下の 2・4・6 は、手で 1 つずつやる時の説明。
    - 書き出し: `python3 video/make_video.py --episode epNN` を**裏で**実行（部品は CPU の半分の数ずつ並列に作る。`--jobs N` で変えられる。ゲームを動かしながらなら 2〜4 が目安）。出力は `video/out/epNN/episode.mp4`。8 分 30 秒を切っていたら、サーバーを止めずにプレイに戻る（上の「1 話の長さと締め」）。
 3. サムネイル: 見栄えのする場所で `python3 bot/act.py thumb X,Y epNN [zoom]` を撮り（GUI なし・昼。`camera/write/script-output/thumb/epNN.png` に出る）、

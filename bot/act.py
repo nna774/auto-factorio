@@ -21,6 +21,7 @@
   act.py research [name ...]    研究を予約の列に積み、列を表示する（名前なしなら表示だけ）
 """
 import json
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -70,6 +71,16 @@ def says_since_goal():
             elif ev == "say":
                 n += 1
     return n
+
+
+# 読み上げは文脈で読みを変えない。「入れ」は必ず「いれ」と読まれる（第 19 話の「まっすぐ入れたよ」）
+AMBIGUOUS = {"入れ": "「いれ」と読まれる。はいれる（入ることができる）の意味なら 入《はい》れ と書く"}
+
+
+def nudge_yomi(text):
+    for k, how in AMBIGUOUS.items():
+        if re.search(re.escape(k[0]) + "(?!《)" + re.escape(k[1:]), text):
+            print(f"読み: {k} は{how}")
 
 
 def nudge_goal():
@@ -372,6 +383,7 @@ if __name__ == "__main__":
             shoot_still(r, st)
             record("say", tick=st["tick"], text=text)
             nudge_goal()
+            nudge_yomi(text)
         show(do(r, tasks))
     elif cmd == "resume":
         # 敵の割り込みで棚上げした作業を積み直し、終わるまで待つ
@@ -440,6 +452,7 @@ if __name__ == "__main__":
             shoot_still(r, st)
             record("say", tick=st["tick"], text=sys.argv[2])
         nudge_goal()
+        nudge_yomi(text if sys.argv[2] == "--at" else sys.argv[2])
     elif cmd == "goal":
         st = status(r)
         record("goal", tick=st["tick"], goal=sys.argv[2])
