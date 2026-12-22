@@ -100,6 +100,72 @@ def resource_patches(cells):
     return sorted(patches, key=lambda p: (p["name"], -p["amount"]))
 
 
+DIR_NAME = {0: "北", 4: "東", 8: "南", 12: "西"}
+SRC_NAME = {"mining-drill": "掘削機", "inserter": "インサーター"}
+
+
+def lane_mixes(m):
+    """車線ごとに「上流から来うる物」を出し、2 種類以上が来る車線の頭（混ざり始める所）を返す。
+    今乗っている物でなく、掘削機・インサーターとベルトのつながりから見るので、物が流れる前に分かる。"""
+    lanes = {l["id"]: l for l in m.get("lanes") or []}
+    edges = defaultdict(list)  # 車線 → [(次の車線, 通す物の絞り込み)]
+    for l in lanes.values():
+        for o in l["outs"]:
+            if o in lanes:
+                edges[l["id"]].append((o, None))
+    came = defaultdict(lambda: defaultdict(set))  # 車線 → 物 → 元（最大 3 つ）
+    work = []
+    for src in m.get("lane_sources") or []:
+        to = src["to"]
+        if to not in lanes:
+            continue
+        flt = set(src["filter"]) if src.get("filter") else None
+        if src.get("from"):
+            for f in src["from"]:
+                if f in lanes:
+                    edges[f].append((to, flt))
+            continue
+        for it in src.get("items") or []:
+            if flt is None or it in flt:
+                came[to][it].add(f"{SRC_NAME.get(src['kind'], src['kind'])} {at(src['position'])}")
+                work.append(to)
+    while work:
+        lid = work.pop()
+        for nxt, flt in edges[lid]:
+            changed = False
+            for it, org in list(came[lid].items()):
+                if flt is not None and it not in flt:
+                    continue
+                fresh = it not in came[nxt]
+                cur = came[nxt][it]
+                before = len(cur)
+                for o in sorted(org):
+                    if len(cur) < 3:
+                        cur.add(o)
+                changed = changed or fresh or len(cur) != before
+            if changed:
+                work.append(nxt)
+    preds = defaultdict(list)
+    for a, outs in edges.items():
+        for b, _ in outs:
+            preds[b].append(a)
+    mixes = []
+    for lid, its in came.items():
+        if len(its) < 2:
+            continue
+        mine = set(its)
+        if any(set(came[p]) == mine for p in preds[lid] if p in came):
+            continue
+        mixes.append((lanes[lid], its))
+    return mixes
+
+
+def lane_label(l):
+    side = {1: "左", 2: "右"}.get(l["i"]) if l["type"] == "transport-belt" else None
+    d = DIR_NAME.get(l["direction"], "")
+    return f"{at(l['position'])} {d}向きの" + (f"{side}の車線" if side else f"車線 {l['i']}")
+
+
 def render(m):
     ents = m["entities"]
     by_type = defaultdict(list)
@@ -213,6 +279,13 @@ def render(m):
     if side:
         lines.append(f"- 地下ベルトの入り口に横から流し込んでいる {len(side)} か所（半分の車線しか入らない。真後ろからまっすぐ入れる）: "
                      + "、".join(at(b["position"]) for b in side[:15]))
+    mixes = lane_mixes(m)
+    if mixes:
+        lines.append(f"- 2 種類以上が来る車線 {len(mixes)} か所（混ざり始める所。今は乗っていなくても、つながりから来うる物。"
+                     "1 車線 1 種類に組み替える。T 字・十字で合流させる）:")
+        for l, its in mixes[:10]:
+            lines.append(f"  - {lane_label(l)}: "
+                         + "、".join(f"{it}（{'・'.join(sorted(org))}）" for it, org in sorted(its.items())))
     bare = m.get("bare_walls") or []
     if bare:
         spots = Counter((round(p[0] / 16) * 16, round(p[1] / 16) * 16) for p in bare)

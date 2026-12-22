@@ -84,6 +84,88 @@ for _, e in pairs(s.find_entities_filtered{force = "player"}) do
 end
 out.poles = s.count_entities_filtered{force = "player", type = "electric-pole"}
 
+out.lanes = {}
+out.lane_sources = {}
+local BELT_TYPES = {"transport-belt", "underground-belt", "splitter"}
+local VEC = {[0] = {0, -1}, [4] = {1, 0}, [8] = {0, 1}, [12] = {-1, 0}}
+local function line_id(line)
+  local o = line.owner
+  for i = 1, o.get_max_transport_line_index() do
+    if o.get_transport_line(i) == line then return o.unit_number .. ":" .. i end
+  end
+end
+local function lane_at(p)
+  local b = s.find_entities_filtered{position = p, type = {"transport-belt", "underground-belt"}, limit = 1}[1]
+  if not b then return nil end
+  local v = VEC[b.direction]
+  if not v then return nil end
+  local cr = v[1] * (p.y - b.position.y) - v[2] * (p.x - b.position.x)
+  return line_id(b.get_transport_line(cr < 0 and 1 or 2))
+end
+local function belt_lanes(p)
+  local b = s.find_entities_filtered{position = p, type = BELT_TYPES, limit = 1}[1]
+  if not b then return nil end
+  local t = {}
+  for i = 1, b.get_max_transport_line_index() do t[#t + 1] = line_id(b.get_transport_line(i)) end
+  return t
+end
+local function products(rcp)
+  local t = {}
+  if rcp then for _, pr in pairs(rcp.products) do if pr.type == "item" then t[#t + 1] = pr.name end end end
+  return t
+end
+local lane_done = {}
+for _, e in pairs(s.find_entities_filtered{force = "player", type = BELT_TYPES}) do
+  for i = 1, e.get_max_transport_line_index() do
+    local ln = e.get_transport_line(i)
+    local id = line_id(ln)
+    if id and not lane_done[id] then
+    lane_done[id] = true
+    local oe = ln.owner
+    local outs = {}
+    for _, ol in pairs(ln.output_lines) do local id = line_id(ol) if id then outs[#outs + 1] = id end end
+    local items = {}
+    for _, it in pairs(ln.get_contents()) do items[#items + 1] = it.name end
+    out.lanes[#out.lanes + 1] = {id = id, i = tonumber(id:match(":(%d+)$")), position = pos(oe.position), direction = oe.direction, type = oe.type, outs = outs, items = items}
+    end
+  end
+end
+for _, e in pairs(s.find_entities_filtered{force = "player", type = {"mining-drill", "inserter"}}) do
+  local to = lane_at(e.drop_position)
+  if to then
+    local src = {kind = e.type, name = e.name, position = pos(e.position), to = to}
+    if e.type == "mining-drill" then
+      local mt = e.mining_target
+      src.items = {}
+      if mt then for _, pr in pairs(mt.prototype.mineable_properties.products or {}) do if pr.type == "item" then src.items[#src.items + 1] = pr.name end end end
+    else
+      local pt = e.pickup_target
+      local from = belt_lanes(e.pickup_position)
+      if from then
+        src.from = from
+      elseif pt and (pt.type == "furnace" or pt.type == "assembling-machine") then
+        local rcp = pt.get_recipe()
+        if not rcp and pt.type == "furnace" and pt.previous_recipe then
+          local nm = pt.previous_recipe.name
+          if type(nm) ~= "string" and nm then nm = nm.name end
+          rcp = nm and prototypes.recipe[nm]
+        end
+        src.items = products(rcp)
+        if #src.items == 0 then for n in pairs(contents(pt.get_output_inventory())) do src.items[#src.items + 1] = n end end
+      elseif pt and pt.get_inventory(defines.inventory.chest) then
+        src.items = {}
+        for n in pairs(contents(pt.get_inventory(defines.inventory.chest))) do src.items[#src.items + 1] = n end
+      end
+      if e.use_filters then
+        local fl = {}
+        for k = 1, e.filter_slot_count do local f0 = e.get_filter(k) if f0 then fl[#fl + 1] = f0.name or f0 end end
+        if #fl > 0 then src.filter = fl end
+      end
+    end
+    out.lane_sources[#out.lane_sources + 1] = src
+  end
+end
+
 out.enemies = {}
 local groups = {}
 for _, u in pairs(s.find_entities_filtered{force = "enemy", type = "unit"}) do
