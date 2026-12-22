@@ -109,7 +109,6 @@ local root = p.gui.screen.claude_hud
 if root and not (root.research and root.equip.guns and root.craft) then root.destroy() root = nil end
 if not root then
   root = p.gui.screen.add{type="frame", name="claude_hud", direction="vertical", caption="つむぎ"}
-  root.location = {10, 80}
   root.add{type="label", name="goal"}
   root.add{type="label", name="doing"}
   local r = root.add{type="flow", name="research", direction="vertical"}
@@ -130,6 +129,7 @@ if not root then
   root.add{type="table", name="inv", column_count=10}
 end
 root.caption = "つむぎ"
+root.location = {10, 10}
 root.goal.caption = "目標: " .. data.goal
 root.doing.caption = "今: " .. data.doing
 
@@ -392,6 +392,58 @@ if __name__ == "__main__":
             print("棚上げした作業はない")
         else:
             show(do(r, []))
+    elif cmd == "spot" and sys.argv[2] == "turret":
+        # spot turret <x> <y> [n] [safe|attack]: タレットの置き場所を (x, y) から近い順に探す（20 マス以内）。
+        # safe はどのワームからも 26 マス以上（ワームに撃たれない）、attack は最寄りのワームから 18 マス以内（タレットが届く）
+        x, y = float(sys.argv[3]), float(sys.argv[4])
+        n = int(sys.argv[5]) if len(sys.argv) > 5 else 6
+        mode = sys.argv[6] if len(sys.argv) > 6 else "safe"
+        if mode not in ("safe", "attack"):
+            sys.exit("spot turret の最後は safe か attack")
+        print(r.lua(
+            f'local s=game.surfaces[1] local cx,cy={x},{y} local attack={"true" if mode == "attack" else "false"} '
+            'local worms=s.find_entities_filtered{position={cx,cy},radius=60,type="turret",force="enemy"} '
+            'local c={} for px=math.floor(cx)-20,math.floor(cx)+20 do for py=math.floor(cy)-20,math.floor(cy)+20 do '
+            'if s.can_place_entity{name="gun-turret",position={px,py},force="player",build_check_type=defines.build_check_type.manual} then '
+            'local near=1e9 for _,w in pairs(worms) do local d=math.sqrt((w.position.x-px)^2+(w.position.y-py)^2) if d<near then near=d end end '
+            'local ok=(attack and near<=18) or ((not attack) and near>=26) '
+            'if ok then c[#c+1]={(px-cx)^2+(py-cy)^2,px,py,near} end end end end '
+            'table.sort(c,function(a,b) return a[1]<b[1] end) '
+            'local o={#worms.." worms within 60"} local used={} '
+            f'for _,v in ipairs(c) do if #o>{n} then break end local clash=false '
+            'for _,u in pairs(used) do if math.abs(u[1]-v[2])<2 and math.abs(u[2]-v[3])<2 then clash=true end end '
+            'if not clash then used[#used+1]={v[2],v[3]} '
+            'o[#o+1]=string.format("%d,%d (worm %s)",v[2],v[3],v[4]<1e9 and string.format("%.0f",v[4]) or "-") end end '
+            'rcon.print(table.concat(o,"\\n"))'))
+    elif cmd == "area":
+        # area <x1,y1> <x2,y2> [種類 ...] [--enemy]: 範囲の建物を、状態・レシピ・中身つきで一覧にする
+        (x1, y1), (x2, y2) = ([float(v) for v in a.split(",")] for a in sys.argv[2:4])
+        rest = sys.argv[4:]
+        force = "enemy" if "--enemy" in rest else "player"
+        types = [t for t in rest if not t.startswith("--")]
+        tfilter = ("type={" + ",".join(json.dumps(t) for t in types) + "},") if types else ""
+        print(r.lua(
+            'local n={} for k,v in pairs(defines.entity_status) do n[v]=k end local s=game.surfaces[1] '
+            f'local es=s.find_entities_filtered{{area={{{{{min(x1, x2)},{min(y1, y2)}}},{{{max(x1, x2)},{max(y1, y2)}}}}},{tfilter}force="{force}"}} '
+            'local o={#es.." entities"} for i,e in ipairs(es) do if i>80 then o[#o+1]="..." break end '
+            'local l=string.format("%s (%g,%g)",e.name,e.position.x,e.position.y) '
+            'if e.supports_direction then l=l.." d"..e.direction end '
+            'if e.status then l=l.." "..(n[e.status] or e.status) end '
+            'if e.type=="assembling-machine" or e.type=="furnace" then local rc=e.get_recipe() or (e.type=="furnace" and e.previous_recipe) if rc then l=l.." recipe="..(rc.name or rc) end end '
+            'if e.health and e.max_health and e.health<e.max_health then l=l..string.format(" hp=%.0f/%.0f",e.health,e.max_health) end '
+            'local c={} for k=1,(e.get_max_inventory_index and e.get_max_inventory_index() or 0) do local inv=e.get_inventory(k) '
+            'if inv then for _,it in pairs(inv.get_contents()) do c[#c+1]=it.name.."x"..it.count end end end '
+            'if #c>0 then l=l.." ["..table.concat(c,",").."]" end '
+            'if e.type=="inserter" and e.use_filters then local f={} for k=1,e.filter_slot_count do local fi=e.get_filter(k) if fi then f[#f+1]=fi.name or fi end end l=l.." filter="..table.concat(f,"/") end '
+            'if e.type=="splitter" then l=l.." out="..e.splitter_output_priority..(e.splitter_filter and (" filter="..e.splitter_filter.name) or "") end '
+            'o[#o+1]=l end rcon.print(table.concat(o,"\\n"))'))
+    elif cmd == "guard":
+        # guard on|off: 敵が来た時の割り込みを入れる・切る（巣を攻める間は off にし、終わったら on に戻す）
+        on = {"on": "true", "off": "false"}.get(sys.argv[2] if len(sys.argv) > 2 else "")
+        if not on:
+            sys.exit("guard on か guard off")
+        r.lua(f'remote.call("claude","set","guard",{on})')
+        print("割り込み: " + ("入れた" if on == "true" else "切った（巣攻めが終わったら guard on に戻す）"))
     elif cmd == "spot":
         # spot <resource> <x> <y> [n] [furnace|chest|none]: 東向き採掘機の置き場所（出口側も空き）を近い順に探す
         res, x, y = sys.argv[2], float(sys.argv[3]), float(sys.argv[4])
