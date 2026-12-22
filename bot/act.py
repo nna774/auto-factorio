@@ -586,4 +586,6 @@ if __name__ == "__main__":
         r.cmd("/quit")
         print("サーバーを止めた")
     elif cmd == "lua":
+        # 司令塔が話の後で見直し、よく書く物を道具にするため、書いた Lua を残す
+        record("lua", code=sys.argv[2])
         print(r.lua(sys.argv[2]))

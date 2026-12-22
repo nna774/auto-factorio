@@ -24,6 +24,7 @@
    - `logs/epNN/report.md`（事故・改善点）
    - `logs/epNN/map.md`
    - `logs/epNN/crafted.md`（手作業クラフトの品ごとの数。下の 4 で使う）
+   - `logs/epNN/timeline.jsonl` の `"event": "lua"`（プレイ担当が `act.py lua` で直接書いた Lua）。何度も書いている形（範囲の建物の一覧、置ける場所の探索、`guard` の切り替えなど）や、道具でできないから Lua で済ませた操作は、`act.py` のコマンドか bot.lua の task にする候補としてユーザーに挙げる。
 2. `LESSONS.md` の項目と報告の改善点を、`PLAY.md` の手順か道具の修正に移す。移し終えた項目は消す（「済」と付けて残さない）。
    - 道具を直したら、試験用の世界で確かめる（下の「道具を試す」）。
    - `bot.lua` を直したら、次の話が始めるセーブに `tools/patch-save epNN-end` で入れる。
