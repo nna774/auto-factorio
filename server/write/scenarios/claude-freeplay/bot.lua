@@ -265,7 +265,18 @@ handlers.walk = function(c, task)
   end
   if task.path_failed then
     stop_char(c)
-    return finish(task, false, "no path")
+    -- 範囲を広げて道を探し直し、行ける一番近い所を返す（歩きはしない）
+    task.near = (task.near or math.max(radius, 2)) * 2
+    if task.near > 64 or task.near >= dist(c.position, goal) then
+      return finish(task, false, "no path (found no reachable point near the goal)")
+    end
+    task.path_failed = nil
+    request_walk_path(c, task, goal, task.near)
+    return
+  end
+  if task.near and task.path then
+    local e = task.path[#task.path].position
+    return finish(task, false, string.format("no path; nearest reachable is about (%.1f, %.1f), %.0f tiles from the goal", e.x, e.y, dist(e, goal)))
   end
   if not task.path then return end
   if not task.wp and not task.unsafe then
@@ -1117,7 +1128,7 @@ local GUARD_RADIUS = 24
 local GUARD_DELAY = 45
 local function suspend(c, msg)
   for _, t in ipairs(storage.queue) do
-    if t.type == "walk" then t.path_requested, t.path, t.path_failed, t.wp, t.ticks, t.last_pos = nil, nil, nil, nil, nil, nil end
+    if t.type == "walk" then t.path_requested, t.path, t.path_failed, t.wp, t.ticks, t.last_pos, t.near = nil, nil, nil, nil, nil, nil, nil end
   end
   storage.suspended = storage.queue
   storage.queue = {}

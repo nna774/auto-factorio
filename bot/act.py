@@ -10,7 +10,7 @@
   act.py map [--section 名前]... [--full] [out.md]
                                 工場の地図。既定は研究・困りごと・敵だけ表示（out.md には全部書く）
   act.py grid X1,Y1 X2,Y2       その範囲の資源・建物・ベルトを文字の絵で表示（置き場所を探す時に）
-  act.py area X1,Y1 X2,Y2 [種類 ...] [--enemy]
+  act.py area X1,Y1 X2,Y2 [種類 ...] [--enemy] [--max 数]
                                 範囲の建物を 1 行ずつ（状態・レシピ・中身・向き・インサーターの from/to・ベルトの車線など）
   act.py trace X,Y [深さ]       その建物か車線の上流と下流をたどる
   act.py rail_path X,Y X,Y [--from-dir 向き] [--to-dir 向き] [--landfill] [--out ファイル]
@@ -35,6 +35,7 @@
   act.py save <name>            サーバーで <name>.zip にセーブし、書き終えるまで待つ
   act.py stop                   作業用の写しにセーブしてからサーバーを止める（/quit を直に打たない）
   act.py cut <from> <to>        その tick の区間を動画では 1 秒に縮める
+  act.py retake [--force]       最後の goal から後ろの記録を消して、締めを撮り直す（世界は戻らない）
   act.py resume                 敵の割り込み（interrupted）で棚上げした作業を積み直して続ける
   act.py research [name ...] [--first] [--available]
                                 研究を予約の列に積み、列を表示する（名前なしなら表示だけ）。--available で今積める研究の一覧
@@ -679,6 +680,11 @@ if __name__ == "__main__":
         (x1, y1), (x2, y2) = ([float(v) for v in a.split(",")] for a in sys.argv[2:4])
         rest = sys.argv[4:]
         force = "enemy" if "--enemy" in rest else "player"
+        most = 80
+        if "--max" in rest:
+            i = rest.index("--max")
+            most = int(rest[i + 1])
+            del rest[i:i + 2]
         kinds = [t for t in rest if not t.startswith("--")]
         box = f'{{{{{min(x1, x2)},{min(y1, y2)}}},{{{max(x1, x2)},{max(y1, y2)}}}}}'
         print(r.lua(
@@ -691,7 +697,7 @@ if __name__ == "__main__":
             f'local es if #kinds==0 then es=s.find_entities_filtered{{area={box},force="{force}"}} else es={{}} '
             f'if #names>0 then for _,e in pairs(s.find_entities_filtered{{area={box},name=names,force=ff(names)}}) do es[#es+1]=e end end '
             f'if #types>0 then for _,e in pairs(s.find_entities_filtered{{area={box},type=types,force=ff(types)}}) do es[#es+1]=e end end end '
-            'local o={#es.." entities"} for i,e in ipairs(es) do if i>80 then o[#o+1]="..." break end '
+            f'local o={{#es.." entities"}} for i,e in ipairs(es) do if i>{most} then o[#o+1]="...（残り "..(#es-{most}).." 件。--max 数 で増やす）" break end '
             'o[#o+1]=describe(e) end rcon.print(table.concat(o,"\\n"))'))
     elif cmd == "belt_path":
         import belt_path
@@ -734,12 +740,17 @@ if __name__ == "__main__":
         DIRS = {"north": 0, "northeast": 2, "east": 4, "southeast": 6, "south": 8, "southwest": 10, "west": 12, "northwest": 14}
         fd, td = opt("--from-dir"), opt("--to-dir")
         params = {"from": [fx, fy], "to": [tx, ty], "from_rail": fd is None, "from_dir": DIRS.get(fd, 0),
-                  "landfill": "--landfill" in args, "margin": int(opt("--margin", 60)), "max_nodes": int(opt("--max-nodes", 300000)),
-                  "tree_cost": 0.5, "water_cost": 2, "weight": float(opt("--weight", 1.5))}
+                  "landfill": "--landfill" in args, "margin": int(opt("--margin", 60)), "max_nodes": int(opt("--max-nodes", 60000)),
+                  "tree_cost": 0.5, "water_cost": 2, "weight": float(opt("--weight", 1))}
         if td:
             params["to_dir"] = DIRS[td]
         code = (Path(__file__).parent / "rail_path.lua").read_text().replace("ARGS", lua_str(json.dumps(params)), 1)
         res = json.loads(r.lua(code))
+        if res.get("error") and "--weight" not in args and res.get("nodes", 0) >= params["max_nodes"]:
+            print("まっすぐな道を探しきれないので、粗く探し直した（遠回りが混ざることがある）")
+            params.update(weight=1.5, max_nodes=300000)
+            code = (Path(__file__).parent / "rail_path.lua").read_text().replace("ARGS", lua_str(json.dumps(params)), 1)
+            res = json.loads(r.lua(code))
         if res.get("error"):
             cl = res.get("closest")
             sys.exit(f"道筋が見つからない: {res['error']}（調べた点 {res.get('nodes', 0)}"
@@ -1077,6 +1088,20 @@ if __name__ == "__main__":
         a, b = int(sys.argv[2]), int(sys.argv[3])
         record("cut", tick=b, **{"from": a, "to": b})
         print(f"cut {a}-{b}")
+    elif cmd == "retake":
+        # retake [--force]: 最後の goal から後ろの記録を消して、締めを撮り直す。世界は戻らない
+        rows = TIMELINE.read_text().splitlines()
+        events = [json.loads(x) for x in rows]
+        start = max((i for i, ev in enumerate(events) if ev["event"] == "goal"), default=None)
+        if start is None:
+            sys.exit("goal の記録がない")
+        gone = events[start:]
+        built = {t.get("type") for ev in gone if ev["event"] == "do" for t in ev["tasks"]} - {"walk", "wait", "ride"}
+        if built and "--force" not in sys.argv:
+            sys.exit(f"目標「{events[start]['goal']}」の後で工場を変えている（{'・'.join(sorted(map(str, built)))}）。消すと、動画で急に物が増える。それでもよければ --force")
+        TIMELINE.with_name("timeline.before-retake.jsonl").write_text("\n".join(rows) + "\n")
+        TIMELINE.write_text("".join(x + "\n" for x in rows[:start]))
+        print(f"目標「{events[start]['goal']}」から後ろの {len(gone)} 件を消した（セリフ {sum(ev['event'] == 'say' for ev in gone)} 本）。元の記録は timeline.before-retake.jsonl。goal から撮り直す")
     elif cmd == "thumb":
         # サムネイル用。GUI なし・昼で撮る。カメラ役のプレイヤーは名前が空なので、つながっている者で撮る
         x, y = map(float, sys.argv[2].split(","))
