@@ -153,7 +153,12 @@ for _, e in pairs(s.find_entities_filtered{force = "player", type = BELT_TYPES})
     end
     local items = {}
     for _, it in pairs(ln.get_contents()) do items[#items + 1] = it.name end
-    out.lanes[#out.lanes + 1] = {id = id, i = tonumber(id:match(":(%d+)$")), position = pos(oe.position), direction = oe.direction, type = oe.type, outs = outs, items = items}
+    local ld = {id = id, i = tonumber(id:match(":(%d+)$")), position = pos(oe.position), direction = oe.direction, type = oe.type, outs = outs, items = items}
+    if oe.type == "splitter" and oe.splitter_filter then
+      ld.split_filter = oe.splitter_filter.name
+      ld.split_priority = oe.splitter_output_priority
+    end
+    out.lanes[#out.lanes + 1] = ld
     end
   end
 end

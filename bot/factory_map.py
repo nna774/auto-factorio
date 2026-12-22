@@ -104,6 +104,28 @@ DIR_NAME = {0: "北", 4: "東", 8: "南", 12: "西"}
 SRC_NAME = {"mining-drill": "掘削機", "inserter": "インサーター"}
 
 
+def passes(flt, it):
+    """flt は None（何でも通す）か ("only", 品の集まり) か ("not", 品の集まり)。"""
+    if flt is None:
+        return True
+    kind, names = flt
+    return (it in names) if kind == "only" else (it not in names)
+
+
+def split_rule(a, b):
+    """分配器の入口の車線 a から出口の車線 b へ通す物。絞り込みの品は優先の側の出口だけへ、ほかは反対側だけへ行く。
+    分配器の車線は 1〜4 が入口、5・6 が左の出口、7・8 が右の出口。
+    分配器の手前のベルトの車線が、分配器の出口の車線へ直接つながっていることもある。"""
+    if b.get("type") != "splitter" or not b.get("split_filter") or b["i"] < 5:
+        return None
+    same = a.get("type") == "splitter" and a["id"].split(":")[0] == b["id"].split(":")[0]
+    if same and a["i"] >= 5:
+        return None
+    side = "left" if b["i"] <= 6 else "right"
+    names = {b["split_filter"]}
+    return ("only", names) if side == b.get("split_priority", "left") else ("not", names)
+
+
 def lane_came(m):
     """車線ごとに「上流から来うる物」と、その元（最大 3 つ）を出す。返り値は (車線, 来うる物, 車線の辺)。"""
     lanes = {l["id"]: l for l in m.get("lanes") or []}
@@ -111,21 +133,21 @@ def lane_came(m):
     for l in lanes.values():
         for o in l["outs"]:
             if o in lanes:
-                edges[l["id"]].append((o, None))
+                edges[l["id"]].append((o, split_rule(l, lanes[o])))
     came = defaultdict(lambda: defaultdict(set))  # 車線 → 物 → 元（最大 3 つ）
     work = []
     for src in m.get("lane_sources") or []:
         to = src["to"]
         if to not in lanes:
             continue
-        flt = set(src["filter"]) if src.get("filter") else None
+        flt = ("only", set(src["filter"])) if src.get("filter") else None
         if src.get("from"):
             for f in src["from"]:
                 if f in lanes:
                     edges[f].append((to, flt))
             continue
         for it in src.get("items") or []:
-            if flt is None or it in flt:
+            if passes(flt, it):
                 came[to][it].add(f"{SRC_NAME.get(src['kind'], src['kind'])} {at(src['position'])}")
                 work.append(to)
     while work:
@@ -133,7 +155,7 @@ def lane_came(m):
         for nxt, flt in edges[lid]:
             changed = False
             for it, org in list(came[lid].items()):
-                if flt is not None and it not in flt:
+                if not passes(flt, it):
                     continue
                 fresh = it not in came[nxt]
                 cur = came[nxt][it]

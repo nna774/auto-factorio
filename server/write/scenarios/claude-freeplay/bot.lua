@@ -445,33 +445,85 @@ end
 
 handlers.place = function(c, task)
   local p = pos_of(task.position)
-  local item = task.item or task.name
-  if c.get_item_count(item) < 1 then return finish(task, false, "no " .. item .. " in inventory") end
+  -- 品名と建物名が違う物がある（レールは品 rail を置くと straight-rail になる）。どちらで渡されても置けるようにする
+  local name, item, need = task.name, task.item, 1
+  if not prototypes.entity[name] and prototypes.item[name] and prototypes.item[name].place_result then
+    item = item or name
+    name = prototypes.item[name].place_result.name
+  end
+  if not prototypes.entity[name] then return finish(task, false, "unknown entity " .. tostring(task.name)) end
+  if not item then
+    local its = prototypes.entity[name].items_to_place_this
+    if its and its[1] then item, need = its[1].name, its[1].count or 1 else item = name end
+  end
+  if c.get_item_count(item) < need then return finish(task, false, "need " .. need .. " " .. item .. " in inventory") end
   if dist(c.position, p) > c.build_distance then
     -- walk の radius の分だけ遠くで止まり、届かないことがある（第 19 話）。一度だけ近づいてから置き直す
     if task.approached then return finish(task, false, "too far to place") end
     task.approached = true
-    table.insert(storage.queue, 1, { type = "walk", position = p, radius = math.max(1, c.build_distance - 3) })
+    table.insert(storage.queue, 1, { type = "walk", position = p, radius = math.max(1, c.build_distance - 3), unsafe = task.unsafe })
     return
   end
   local dir = task.direction and defines.direction[task.direction] or defines.direction.north
   local s = c.surface
-  if not s.can_place_entity { name = task.name, position = p, direction = dir, force = c.force,
+  if not s.can_place_entity { name = name, position = p, direction = dir, force = c.force,
         build_check_type = defines.build_check_type.manual } then
-    return finish(task, false, "cannot place " .. task.name .. " at " .. serpent.line(p))
+    return finish(task, false, "cannot place " .. name .. " at " .. serpent.line(p))
   end
   -- 地下ベルトは underground = "input"/"output" で入口・出口を決める
-  local e = s.create_entity { name = task.name, position = p, direction = dir, force = c.force,
+  local e = s.create_entity { name = name, position = p, direction = dir, force = c.force,
     raise_built = true, type = task.underground }
   if not e then return finish(task, false, "create failed") end
   -- filter: フィルター付きインサーター・分配器の 1 枠目（例 "coal"）
-  if task.filter then
+  if e.type == "splitter" then
+    set_splitter(e, task)
+  elseif task.filter then
     if e.type == "inserter" then e.use_filters = true end
     e.set_filter(1, task.filter)
   end
-  c.remove_item { name = item, count = 1 }
-  research_trigger("build-entity", task.name, 1)
-  finish(task, true, "placed " .. task.name .. " at " .. serpent.line(e.position))
+  c.remove_item { name = item, count = need }
+  research_trigger("build-entity", name, 1)
+  finish(task, true, "placed " .. name .. " at " .. serpent.line(e.position))
+end
+
+-- 分配器の設定。filter: 絞り込む品（その品は priority の側の出口へ、ほかは反対側へ）。
+-- priority: 出口の優先 "left"/"right"（filter だけなら "left"）。input_priority: 入口の優先。filter = "none" で外す
+function set_splitter(e, task)
+  if task.filter == "none" then
+    e.splitter_filter = nil
+  elseif task.filter then
+    e.splitter_filter = { name = task.filter }
+    if not task.priority then e.splitter_output_priority = "left" end
+  end
+  if task.priority then e.splitter_output_priority = task.priority end
+  if task.input_priority then e.splitter_input_priority = task.input_priority end
+end
+
+-- splitter: {type="splitter", position, filter?, priority?, input_priority?}  置いてある分配器の設定を変える
+handlers.splitter = function(c, task)
+  local p = pos_of(task.position)
+  local e = c.surface.find_entities_filtered { position = p, radius = 1, type = "splitter", force = c.force, limit = 1 }[1]
+  if not e then return finish(task, false, "no splitter near " .. serpent.line(p)) end
+  set_splitter(e, task)
+  finish(task, true, string.format("splitter at %s: filter %s, output %s, input %s", serpent.line(e.position),
+    e.splitter_filter and e.splitter_filter.name or "none", e.splitter_output_priority, e.splitter_input_priority))
+end
+
+-- rail_line: {type="rail_line", position, direction="north"|"east", length}  まっすぐの線路を敷く。
+-- straight-rail は 2 マスずつ置く。曲がりは place で curved-rail-a / curved-rail-b を置く
+handlers.rail_line = function(c, task)
+  task.done_n = task.done_n or 0
+  local n = math.ceil((task.length or 2) / 2)
+  if task.done_n >= n then return finish(task, true, "laid " .. n .. " straight rails") end
+  local p0 = pos_of(task.position)
+  local d = task.direction == "east" and { 2, 0 } or { 0, -2 }
+  if task.direction == "south" then d = { 0, 2 } elseif task.direction == "west" then d = { -2, 0 } end
+  local p = { x = p0.x + d[1] * task.done_n, y = p0.y + d[2] * task.done_n }
+  local dir = (d[1] ~= 0) and "east" or "north"
+  local ex = c.surface.find_entities_filtered { position = p, radius = 0.5, type = "straight-rail", limit = 1 }[1]
+  if ex then task.done_n = task.done_n + 1 return end
+  table.insert(storage.queue, 1, { type = "place", name = "rail", position = p, direction = dir, unsafe = task.unsafe })
+  task.done_n = task.done_n + 1
 end
 
 -- insert: {type="insert", position, name?(entity), item, count}
