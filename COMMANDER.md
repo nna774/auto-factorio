@@ -23,6 +23,7 @@
    - `video/out/epNN/final.mp4` の長さ（`ffprobe`）
    - `logs/epNN/report.md`（事故・改善点）
    - `logs/epNN/map.md`
+   - `logs/epNN/crafted.md`（手作業クラフトの品ごとの数。多い物は、次の話の方針で作りためか盗み箱にする）
 2. `LESSONS.md` の項目と報告の改善点を、`PLAY.md` の手順か道具の修正に移す。移し終えた項目は消す（「済」と付けて残さない）。
    - 道具を直したら、試験用の世界で確かめる（下の「道具を試す」）。
    - `bot.lua` を直したら、次の話が始めるセーブに `tools/patch-save epNN-end` で入れる。

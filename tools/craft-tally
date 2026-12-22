@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""その話で手作業クラフトに積んだ物を、品ごとに数える。
+作りためる組立機・盗み箱を置くべき物を見つけるため（手作業で多く作っている物から）。
+  tools/craft-tally ep19            表を出す
+  tools/craft-tally ep19 --write    logs/ep19/crafted.md にも書く
+数は積んだ数で、途中で取り消した分も入る（取り消しは別に出す）。途中で自動で作られる歯車などの材料は入らない。
+"""
+import json
+import sys
+from collections import Counter
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+if len(args) != 1:
+    sys.exit(__doc__)
+ep = args[0]
+timeline = ROOT / "logs" / ep / "timeline.jsonl"
+if not timeline.exists():
+    sys.exit(f"{timeline.relative_to(ROOT)} がない")
+
+crafted, cancelled = Counter(), Counter()
+times = 0
+for line in timeline.read_text().splitlines():
+    ev = json.loads(line)
+    if ev.get("event") != "do":
+        continue
+    tasks = ev["tasks"] if isinstance(ev["tasks"], list) else [ev["tasks"]]
+    for t in tasks:
+        if t.get("type") == "craft":
+            crafted[t.get("recipe")] += t.get("count", 1)
+            times += 1
+        elif t.get("type") == "cancel_craft":
+            cancelled[t.get("recipe") or "（全部）"] += t.get("count", 0)
+
+lines = [f"# {ep} の手作業クラフト（{times} 回）", "", "| 品 | 積んだ数 |", "|---|---|"]
+lines += [f"| {k} | {v} |" for k, v in crafted.most_common()] or ["| （なし） | |"]
+if cancelled:
+    lines += ["", "取り消し: " + "、".join(f"{k} {v or '全部'}" for k, v in cancelled.items())]
+text = "\n".join(lines) + "\n"
+print(text, end="")
+if "--write" in sys.argv:
+    (ROOT / "logs" / ep / "crafted.md").write_text(text)
