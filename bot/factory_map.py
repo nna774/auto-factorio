@@ -669,11 +669,21 @@ def render(m):
     if others:
         lines += ["", "## その他", "", f"- {'、'.join(others)}"]
 
-    lines += ["", "## 見つけている資源（マップに表示済みの範囲、キャラクターから 200 マス以内）", ""]
+    lines += ["", "## 見つけている資源（マップに表示済みの範囲）", ""]
+    far = []
+    here = m["character"]["position"]
     for p in resource_patches(m["resources"]):
         x0, y0, x1, y1 = p["box"]
+        if x1 < here[0] - 200 or x0 > here[0] + 200 or y1 < here[1] - 200 or y0 > here[1] + 200:
+            far.append(p)
+            continue
         lines.append(f"- {p['name']}: 中心 ({p['center'][0]:.0f}, {p['center'][1]:.0f})、範囲 x {x0:.0f}〜{x1:.0f}・y {y0:.0f}〜{y1:.0f}、"
                      f"{p['tiles']} マス（うち何も建っていないのは {p['free']} マス）、残り {p['amount']:,}")
+    if far:
+        lines += ["", "キャラクターから 200 マスより遠い物:", ""]
+        for name in sorted({p["name"] for p in far}):
+            lines.append(f"- {name}: " + "、".join(f"({p['center'][0]:.0f}, {p['center'][1]:.0f}) 残り {p['amount']:,}"
+                                                    for p in far if p["name"] == name))
     lines.append("")
     lines.append("鉱床の中の空き具合は `python3 bot/act.py grid X1,Y1 X2,Y2` で文字の絵にして見られる。")
     return "\n".join(lines) + "\n"

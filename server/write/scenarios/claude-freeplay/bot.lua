@@ -1530,12 +1530,26 @@ end
 -- 普通のプレイの「攻撃されています」の警告に当たる。自分の建物が敵に攻撃されたら、どこでも止める。
 -- 攻撃が 10 秒途切れるまでは同じ襲撃とみなし、一度だけ止める。
 local ATTACK_QUIET = 600
+-- つむぎ自身が受けた傷。積んだ作業の間の合計を覚えておき、結果に添える
+local function on_hurt(event)
+  local e = event.entity
+  if event.final_damage_amount <= 0 then return end
+  local h = storage.hurt or { lost = 0, low = e.max_health, by = {} }
+  storage.hurt = h
+  h.lost = h.lost + event.final_damage_amount
+  h.low = math.min(h.low, e.health)
+  h.last = game.tick
+  h.by[event.cause and event.cause.valid and event.cause.name or event.damage_type.name] = true
+  if event.cause and event.cause.valid and event.cause.type == "unit" then storage.bitten = game.tick end
+end
+
 local function on_damaged(event)
   local e = event.entity
+  if e.valid and e == storage.char then return on_hurt(event) end
   if not (e.valid and e.force.name == "player" and event.force and event.force.name == "enemy") then return end
   -- 襲撃は虫（unit）が来ること。ワームや地面に残った酸の火は、こちらが巣を攻めた跡なので数えない
   if not (event.cause and event.cause.valid and event.cause.type == "unit") then return end
-  if e.type == "character" then storage.bitten = game.tick return end
+  if e.type == "character" then return end
   local a = storage.attack
   if not a or game.tick - a.last > ATTACK_QUIET then
     a = { first = game.tick, hits = 0, names = {} }
@@ -1557,17 +1571,35 @@ local function attack_alert(c, task)
     a.position.x, a.position.y, dist(a.position, c.position)))
 end
 
+local HURT_RECENT = 60
+local function hurt_alert(c, task)
+  local h = storage.hurt
+  if c.health > c.max_health * 0.7 then storage.low_alerted = nil end
+  if not h or not task or game.tick - (h.last or 0) > HURT_RECENT then return false end
+  local by = {}
+  for n in pairs(h.by) do by[#by + 1] = n end
+  local health = string.format("health %d/%d (hurt by %s)", c.health, c.max_health, table.concat(by, ", "))
+  -- 体力が半分を切ったら、相手や作業によらず止める。戻るまでは一度きり
+  if c.health < c.max_health / 2 and not storage.low_alerted then
+    storage.low_alerted, storage.bitten_alert = true, game.tick
+    suspend(c, "you are badly hurt, " .. health)
+    return true
+  end
+  -- 見張りが一度知らせた後に別の群れが来ても、噛まれたら知らせ直す（第 37 話）。
+  -- 逃げている walk（unsafe）と、撃っている間は止めない
+  if storage.guard ~= false and task.type ~= "shoot" and not (task.type == "walk" and task.unsafe)
+    and storage.bitten and game.tick - storage.bitten < HURT_RECENT
+    and game.tick - (storage.bitten_alert or -math.huge) > ATTACK_QUIET then
+    storage.bitten_alert, storage.enemy_handled = game.tick, true
+    suspend(c, "you are being bitten, " .. health)
+    return true
+  end
+  return false
+end
+
 local function guard(c, task)
   if game.tick % 15 ~= 0 or c.vehicle then return end
-  if storage.guard == false then
-    -- 巣を攻める間も、体力が半分を切ったら止める。作業を続けたまま死んだ（第 31 話）
-    if task and task.type ~= "walk" and task.type ~= "shoot" and storage.bitten and game.tick - storage.bitten < 60
-      and c.health < c.max_health / 2 and game.tick - (storage.bitten_alert or -math.huge) > ATTACK_QUIET then
-      storage.bitten_alert = game.tick
-      suspend(c, string.format("you are being bitten, health %d/%d", c.health, c.max_health))
-    end
-    return
-  end
+  if hurt_alert(c, task) or storage.guard == false then return end
   attack_alert(c, task)
   task = storage.queue[1]
   local units = c.surface.find_entities_filtered { type = "unit", force = "enemy", position = c.position, radius = GUARD_RADIUS }
@@ -1823,6 +1855,13 @@ local function status()
       for _, x in ipairs(storage.suspended or {}) do t[#t + 1] = x.type end
       return t
     end)(),
+    health = math.floor(c.health),
+    max_health = c.max_health,
+    hurt = storage.hurt and { lost = math.floor(storage.hurt.lost + 0.5), low = math.floor(storage.hurt.low), by = (function()
+      local t = {}
+      for n in pairs(storage.hurt.by) do t[#t + 1] = n end
+      return t
+    end)() } or nil,
     deaths = storage.deaths or 0,
     last_death = storage.death,
     current = storage.queue[1] and storage.queue[1].type or nil,
@@ -1859,6 +1898,7 @@ bot.add_remote_interface = function()
       for _, t in ipairs(tasks) do if t.type ~= "wait" then only_wait = false end end
       if #tasks > 0 and not only_wait then storage.suspended = nil end
       storage.last_contact = game.tick
+      storage.hurt = nil
       game.tick_paused = false
       return #storage.queue
     end,

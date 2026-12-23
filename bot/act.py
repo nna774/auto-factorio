@@ -555,6 +555,10 @@ def show(st, every=False):
     gear = r.lua(GEAR_LUA).strip()
     if gear:
         print(gear)
+    hurt = st.get("hurt")
+    if hurt or st.get("health", 0) < st.get("max_health", 0):
+        print(f'体力 {st["health"]}/{st["max_health"]:.0f}'
+              + (f'。この間に {hurt["lost"]} 減った（一番低い時で {hurt["low"]}、相手: {"、".join(hurt["by"])}）' if hurt else ""))
     if st.get("damaged"):
         print(f'傷んだ建物が近くに {st["damaged"]} 個ある（repair_all で直せる）')
     if st.get("under_attack"):
