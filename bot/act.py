@@ -515,6 +515,11 @@ def refuse_unknown_types(tasks):
         sys.exit(f"知らない種類の task: {'、'.join(sorted(extra))}。使えるのは {'・'.join(sorted(known))}。何も積んでいない")
 
 
+def robots_stuck(r):
+    """荷物の置き場がなくて止まっているロボット（第 32 話は建設ロボットの半分が止まり、画面の警告にユーザーが気づいた）"""
+    return r.lua(Path(__file__).with_name("robots.lua").read_text()).strip()
+
+
 def withdraw_say(text):
     """最初の task がすぐ失敗した時、絵のないセリフを記録から外す"""
     rows = TIMELINE.read_text().splitlines()
@@ -662,6 +667,8 @@ if __name__ == "__main__":
         st = do(r, tasks, zoom=zoom)
         show(st, every)
         nudge_after_place(r, tl)
+        if any(t.get("type") in ("ghost", "build_wait") for t in tl) and (stuck := robots_stuck(r)):
+            print(stuck)
         if say_text is not None:
             first = (st.get("finished") or [{}])[0]
             if first.get("ok") is False and first.get("type") != "interrupted" and st["tick"] - t0 < 60:
@@ -963,6 +970,9 @@ if __name__ == "__main__":
     elif cmd == "map":
         import factory_map
         text = factory_map.render(factory_map.fetch(r))
+        if stuck := robots_stuck(r):
+            head, sep, rest = text.partition("\n## ")
+            text = head.rstrip("\n") + f"\n- {stuck}\n" + sep + rest
         args = sys.argv[2:]
         full = "--full" in args
         sections = [args[i + 1] for i, a in enumerate(args) if a == "--section"]
@@ -1047,7 +1057,8 @@ if __name__ == "__main__":
             'rcon.print(string.format("%s: 材料 %s → %s、%.1f 秒、%s。作っている設備 %d 台",n,list(rc.ingredients),list(rc.products),rc.energy,rc.enabled and "研究で解けている" or "まだ解けていない",made))'))
     elif cmd == "ghosts":
         # ghosts: ロボットに頼んだ印の残りと、建たない理由（範囲の外・材料・ロボット・電気）
-        print(r.lua(Path(__file__).with_name("ghosts.lua").read_text()))
+        print(r.lua(Path(__file__).with_name("ghosts.lua").read_text()).strip())
+        print(robots_stuck(r))
     elif cmd == "check":
         # check '<json tasks>': do に渡す予定の task のうち place を、置かずに確かめる。置けない物はふさいでいる物を出し、要る数と手持ちを比べる
         tasks = json.loads(sys.argv[2])
