@@ -790,6 +790,12 @@ if __name__ == "__main__":
         print(__doc__)
         sys.exit(0)
     sys.excepthook = bad_args
+    if sys.argv[1] == "cut":
+        # 動画で縮める区間を記録する（道具が固まって時間だけ進んだ間など）。書き出しの前はサーバーが止まっているので、つながずに書く
+        a, b = int(sys.argv[2]), int(sys.argv[3])
+        record("cut", tick=b, **{"from": a, "to": b})
+        print(f"cut {a}-{b}")
+        sys.exit(0)
     aim_at_platform(sys.argv)
     r = SurfaceRCON()
     r.lua("rcon.print(1)")  # 初回の実績無効化警告を吸収
@@ -843,6 +849,10 @@ if __name__ == "__main__":
             sys.exit(f"割り込みで棚上げした作業が {len(susp)} 個ある（{', '.join(susp)}）。"
                      "続けるなら先に act.py resume。捨てて新しく積むなら do に --drop を付ける"
                      + ("。--say のセリフも記録していないので、打ち直す時にもう一度付ける" if say_text is not None else ""))
+        shown = last_shot()
+        if say_text is None and shown and (shown.get("on") or "") != ON:
+            sys.exit(f"直前の場面は{shown.get('on') or '地上'}の絵。地上と宇宙を移る最初の do は、--say を付けて話しながら始める"
+                     "（無言で移ると、その操作は動画に映らない）。積んでいない")
         if say_text is not None:
             # 話してから動く。呼び出しが 1 回で済むので、別々に打つよりトークンが減る
             text = say_text
@@ -1354,11 +1364,6 @@ if __name__ == "__main__":
         limit = int(sys.argv[3]) if len(sys.argv) > 3 else 400
         code = (Path(__file__).with_name("fluid.lua")).read_text()
         print(r.lua(f"local ARG={{x={x},y={y},limit={limit}}} " + code))
-    elif cmd == "cut":
-        # 動画で縮める区間を記録する（道具が固まって時間だけ進んだ間など）
-        a, b = int(sys.argv[2]), int(sys.argv[3])
-        record("cut", tick=b, **{"from": a, "to": b})
-        print(f"cut {a}-{b}")
     elif cmd == "retake":
         # retake [--force]: 最後の goal から後ろの記録を消して、締めを撮り直す。世界は戻らない
         rows = TIMELINE.read_text().splitlines()

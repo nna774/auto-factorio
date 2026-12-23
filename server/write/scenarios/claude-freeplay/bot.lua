@@ -283,6 +283,7 @@ handlers.walk = function(c, task)
   end
   if task.path_failed and not task.fine then
     task.fine, task.fine_from, task.path_failed = true, { x = c.position.x, y = c.position.y }, nil
+    task.fine_count = (task.fine_count or 0) + 1
     request_walk_path(c, task, goal, radius)
     return
   end
@@ -329,8 +330,9 @@ handlers.walk = function(c, task)
   end
   task.wp = task.wp or 1
   local wp = task.path[task.wp]
-  -- 細かい道は歩みが遅いので、隙間を抜けたら普通の道に引き直す
-  if task.fine and dist(c.position, task.fine_from) > 12 and dist(c.position, goal) > 12 then
+  -- 細かい道は歩みが遅いので、隙間を抜けたら普通の道に引き直す。
+  -- 2 度目も普通の道がないなら行き先の側が狭い。引き直すたびに道探しを待つので、細かい道のまま行く
+  if task.fine and task.fine_count < 2 and dist(c.position, task.fine_from) > 12 and dist(c.position, goal) > 12 then
     task.fine, task.path_requested, task.path, task.wp, task.last_pos = nil, nil, nil, nil, nil
     stop_char(c)
     return
