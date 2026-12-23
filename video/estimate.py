@@ -73,7 +73,7 @@ def main():
             spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
             act = sum(mv.frame_durations(moving, spans)[0])
             narr = voice[i] + TAIL
-            if sc.get("frame"):
+            if sc.get("frame") and not sc.get("live"):
                 action += act
             else:
                 hold, k = pace.schedule(pace.head_seconds(sc["text"], voice[i]), pace.split(sc["text"])[2], narr, act, mv.SPEED)

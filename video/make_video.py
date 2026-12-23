@@ -473,7 +473,7 @@ def main():
         if ev["event"] == "say" and ev["tick"] >= args.since_tick:
             # text は字幕（読みの指定を外す）、raw は読み上げの元
             scenes.append({"tick": ev["tick"], "text": yomi.display(ev["text"]), "raw": ev["text"],
-                           "at": parse_time(ev["at"]), "goal": goal, "frame": ev.get("frame")})
+                           "at": parse_time(ev["at"]), "goal": goal, "frame": ev.get("frame"), "live": ev.get("live", False)})
 
     idle = idle_spans(events)
     first_at = parse_time(events[0]["at"]) if args.episode and events else (scenes[0]["at"] if scenes else None)
@@ -501,13 +501,14 @@ def main():
         spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
         ov = work / f"s{i:03d}_say.png"
         # --at で撮った絵は、話している場所が操作の場所と違うので静止画のまま
-        if args.live and len(moving) >= 2 and not sc["frame"]:
+        if args.live and len(moving) >= 2 and (sc["live"] or not sc["frame"]):
             ov2 = work / f"s{i:03d}_act.png"
             clip = work / f"s{i:03d}_live.mp4"
             head = pace.head_seconds(sc["raw"], duration(wav), wav)
             marked = pace.split(sc["raw"])[2]
             rebuilt["act"] += cached(
-                clip, ["live", spoken, sc["text"], sc["tick"], end, tokens, sc["goal"], [str(f[1]) for f in moving], i, spans],
+                clip, ["live", spoken, sc["text"], sc["tick"], end, tokens, sc["goal"], [str(f[1]) for f in moving], i, spans]
+                + ([str(still[1])] if sc["frame"] else []),
                 lambda: (overlay_png(ov, sc["tick"], tokens, sc["goal"], subtitle=sc["text"]),
                          overlay_png(ov2, sc["tick"], tokens, sc["goal"]),
                          live_clip(still, moving, head, marked, ov, ov2, wav, clip, work, seed=i * 2, idle=spans)),
