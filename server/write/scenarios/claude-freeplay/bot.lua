@@ -210,6 +210,7 @@ local NEAR_ENOUGH = 5
 
 -- walk: {type="walk", position={x,y}, radius?}
 handlers.walk = function(c, task)
+  if c.hub then return finish(task, false, "aboard a space platform; land first (use --on to build here)") end
   local goal = pos_of(task.position)
   local radius = task.radius or 1
   if dist(c.position, goal) <= radius then
@@ -405,6 +406,14 @@ handlers.walk = function(c, task)
     if task.last_pos and dist(task.last_pos, c.position) < 0.5 then
       -- 8 方向にしか歩けず、道のそばの木の角に引っかかる。横へずれて道を引き直す
       task.stuck = (task.stuck or 0) + 1
+      -- 門のすぐ外の木など、ずれる先がない所では木を切る
+      local tree = task.stuck == 3 and c.surface.find_entities_filtered { type = "tree", position = c.position, radius = 1.5, limit = 1 }[1]
+      if tree then
+        stop_char(c)
+        task.last_pos, task.path_requested, task.path, task.wp = nil, nil, nil, nil
+        table.insert(storage.queue, 1, { type = "mine", position = { x = tree.position.x, y = tree.position.y }, name = tree.name })
+        return
+      end
       local turn = ({ 1, -1, 2, -2, 3, -3 })[task.stuck]
       if turn then
         task.sidestep, task.last_pos = { till = task.ticks + 12, turn = turn }, nil
@@ -853,7 +862,174 @@ handlers.unbuild = function(c, task)
       return finish(task, ok, what .. " at " .. serpent.line(task.position))
     end
   end
+  local p = pos_of(task.position)
+  local tile = s.get_tile(math.floor(p.x), math.floor(p.y))
+  if tile.name == "space-platform-foundation" and (not task.name or task.name == tile.name) then
+    return finish(task, tile.order_deconstruction(c.force) ~= nil, "marked for removal: " .. tile.name .. " at " .. serpent.line(task.position))
+  end
   finish(task, false, "no entity at " .. serpent.line(task.position))
+end
+
+-- pad_request: {type="pad_request", position, item, count}  着陸パッドが宇宙から取り寄せる品と数を決める（count 0 で取り消し）
+handlers.pad_request = function(c, task)
+  local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 5, type = "cargo-landing-pad", force = c.force, limit = 1 }[1]
+  if not e then return finish(task, false, "no cargo landing pad at " .. serpent.line(task.position)) end
+  if not prototypes.item[task.item or ""] then return finish(task, false, "no item " .. tostring(task.item)) end
+  local point = e.get_logistic_point()[1]
+  local sec = point.get_section(1) or point.add_section()
+  local at, free
+  for i = 1, sec.filters_count + 1 do
+    local v = sec.get_slot(i).value
+    if v and v.name == task.item then at = i elseif not v and not free then free = i end
+  end
+  if task.count == 0 then
+    if at then sec.clear_slot(at) end
+  else
+    sec.set_slot(at or free, { value = { type = "item", name = task.item, quality = "normal", comparator = "=" }, min = task.count or 100 })
+  end
+  local o = {}
+  for i = 1, sec.filters_count do
+    local v = sec.get_slot(i)
+    if v.value then o[#o + 1] = v.value.name .. " " .. (v.min or 0) end
+  end
+  finish(task, true, "landing pad requests: " .. (#o > 0 and table.concat(o, ", ") or "none"))
+end
+
+-- clear_ghosts: {type="clear_ghosts", position, radius, name?}  建て直し待ちの印を消す（壊されたタレットの跡など）
+handlers.clear_ghosts = function(c, task)
+  local n = 0
+  for _, g in pairs(surface_of(c, task).find_entities_filtered { type = "entity-ghost", force = c.force, position = pos_of(task.position), radius = task.radius or 10 }) do
+    if not task.name or g.ghost_name == task.name then
+      g.destroy()
+      n = n + 1
+    end
+  end
+  finish(task, n > 0, n > 0 and "cleared " .. n .. " marks" or "no marks near " .. serpent.line(task.position))
+end
+
+-- 宇宙へ行く時に空でないといけない枠。防具と銃は持って行ける（ゲームの決まり）
+local function carried(c)
+  local out = {}
+  for _, k in ipairs { "character_main", "character_ammo", "character_trash" } do
+    local inv = c.get_inventory(defines.inventory[k])
+    if inv then
+      for i = 1, #inv do if inv[i].valid_for_read then out[#out + 1] = inv[i] end end
+    end
+  end
+  return out
+end
+
+-- stow: {type="stow", position}  持ち物と弾を全部その箱に預ける。宇宙へ行く前に使う
+handlers.stow = function(c, task)
+  local e = find_target_entity(c, task)
+  local inv = e and (e.get_inventory(defines.inventory.chest))
+  if not inv then return finish(task, false, "no chest at " .. serpent.line(task.position)) end
+  if not reach_or_walk(c, task, e) then return end
+  local n = 0
+  for _, st in ipairs(carried(c)) do
+    local put = inv.insert(st)
+    n = n + put
+    if put >= st.count then st.clear() elseif put > 0 then st.count = st.count - put end
+  end
+  local left = #carried(c)
+  finish(task, left == 0, "stowed " .. n .. " items" .. (left > 0 and "; the chest is full, " .. left .. " stacks left. stow them in another chest" or ""))
+end
+
+local function platform_named(c, name)
+  for _, pf in pairs(c.force.platforms) do if pf.valid and pf.name == name and pf.hub then return pf end end
+end
+
+-- board: {type="board", position, platform}  発射台のロケットに乗って、上にいるプラットフォームへ行く。積んである荷物も一緒に届く
+handlers.board = function(c, task)
+  if task.flying then
+    if c.hub then return finish(task, true, "aboard " .. task.platform) end
+    task.left = task.left - 1
+    if task.left <= 0 then finish(task, false, "did not arrive at " .. task.platform) end
+    return
+  end
+  if not c.force.unlock_travel_to_space_platforms then return finish(task, false, "locked: research the first planet to travel to space") end
+  local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 5, type = "rocket-silo", limit = 1 }[1]
+  if not e then return finish(task, false, "no rocket silo at " .. serpent.line(task.position)) end
+  local pf = platform_named(c, task.platform)
+  if not pf then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
+  if not pf.space_location or not c.surface.planet or pf.space_location.name ~= c.surface.planet.name then
+    return finish(task, false, pf.name .. " is not in orbit here")
+  end
+  if c.crafting_queue_size > 0 then return finish(task, false, "still crafting by hand") end
+  local held = carried(c)
+  if #held > 0 then
+    return finish(task, false, #held .. " stacks in the inventory; only armor and guns can go to space. stow the rest in a chest, or send it as rocket cargo")
+  end
+  if not reach_or_walk(c, task, e) then return end
+  if e.rocket_silo_status ~= defines.rocket_silo_status.rocket_ready then
+    return finish(task, false, "rocket is not ready (parts " .. e.rocket_parts .. ")")
+  end
+  if not e.launch_rocket({ type = defines.cargo_destination.station, station = pf.hub }, c) then return finish(task, false, "launch failed") end
+  task.flying, task.left = true, 7200
+end
+
+-- fly: {type="fly", platform, to, wait?}  プラットフォームを別の星へ飛ばす。wait=false なら出発だけ見て終わる
+handlers.fly = function(c, task)
+  local pf = platform_named(c, task.platform)
+  if not pf then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
+  local S = defines.space_platform_state
+  if not task.started then
+    if not prototypes.space_location[task.to or ""] or not c.force.is_space_location_unlocked(task.to) then
+      return finish(task, false, tostring(task.to) .. " is not discovered")
+    end
+    if pf.space_location and pf.space_location.name == task.to then return finish(task, true, "already at " .. task.to) end
+    if pf.surface.count_entities_filtered { type = "thruster", force = c.force } == 0 then return finish(task, false, "no thruster on " .. pf.name) end
+    pf.schedule = { current = 1, records = { { station = task.to } } }
+    pf.paused = false
+    task.started, task.still = game.tick, 0
+    return
+  end
+  if pf.space_location and pf.space_location.name == task.to then
+    return finish(task, true, string.format("%s arrived at %s in %.0f s", pf.name, task.to, (game.tick - task.started) / 60))
+  end
+  if pf.state == S.no_path then return finish(task, false, "no route to " .. task.to) end
+  task.still = pf.speed > 0.05 and 0 or task.still + 1
+  local where = pf.space_connection and string.format("%.0f%% of the way on %s", pf.distance * 100, pf.space_connection.name) or "still at " .. pf.space_location.name
+  if task.still > 1800 then
+    return finish(task, false, pf.name .. " is not moving (" .. where .. "); check fuel and oxidizer with act.py platform")
+  end
+  if task.wait == false and pf.space_connection and pf.speed > 0.05 then return finish(task, true, pf.name .. " departed for " .. task.to) end
+end
+
+-- land: {type="land", position?}  プラットフォームから、いま上にいる星へ降りる
+handlers.land = function(c, task)
+  if task.landing then
+    if c.surface.planet and not c.cargo_pod then
+      return finish(task, true, string.format("landed on %s at (%.1f, %.1f)", c.surface.name, c.position.x, c.position.y))
+    end
+    task.left = task.left - 1
+    if task.left <= 0 then finish(task, false, "did not land") end
+    return
+  end
+  local pf = c.surface.platform
+  if not (pf and c.hub) then return finish(task, false, "not aboard a space platform") end
+  if not pf.space_location then return finish(task, false, pf.name .. " is still flying") end
+  local planet = game.planets[pf.space_location.name]
+  if not planet then return finish(task, false, pf.space_location.name .. " has no ground to land on") end
+  local ground = planet.surface or planet.create_surface()
+  local pod = pf.hub.create_cargo_pod()
+  if not pod then
+    task.tries = (task.tries or 0) + 1
+    if task.tries > 600 then finish(task, false, "no free hatch on the hub") end
+    return
+  end
+  -- 本体に乗っているキャラは、そのままではポッドに移せない。写しを作って乗せ替える
+  local n = c.clone { position = pod.position, surface = pf.surface }
+  if n then pod.set_passenger(n) end
+  if not n or not pod.get_passenger() then
+    if n then n.destroy() end
+    pod.destroy()
+    return finish(task, false, "could not get into the pod")
+  end
+  c.destroy()
+  storage.char = n
+  pod.cargo_pod_destination = { type = defines.cargo_destination.surface, surface = ground, position = task.position and pos_of(task.position) or { 0, 0 } }
+  task.landing, task.left = true, 7200
 end
 
 handlers.build_wait = function(c, task)

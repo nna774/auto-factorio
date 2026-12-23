@@ -20,6 +20,14 @@ for _, pf in pairs(f.platforms) do
         x1, x2, y1, y2, n = math.min(x1, p.x), math.max(x2, p.x), math.min(y1, p.y), math.max(y2, p.y), n + 1
       end
       o[#o + 1] = string.format("足場 %d 枚（x=%d〜%d・y=%d〜%d のマス）、本体は (0, 0) の 8×8", n, x1, x2, y1, y2)
+      local th = {}
+      for _, e in pairs(s.find_entities_filtered{type = "thruster", force = f}) do
+        local fl = {}
+        for k, v in pairs(e.get_fluid_contents()) do fl[#fl + 1] = k .. string.format(" %.0f", v) end
+        th[#th + 1] = string.format("(%g, %g) %s", e.position.x, e.position.y, #fl > 0 and table.concat(fl, "・") or "燃料なし")
+      end
+      if #th > 0 then o[#o + 1] = "推進機: " .. table.concat(th, "、") end
+      if pf.space_connection then o[#o + 1] = string.format("航路 %s の %.0f%%", pf.space_connection.name, pf.distance * 100) end
       local have = {}
       local c = {}
       for _, it in pairs(hub.get_inventory(defines.inventory.hub_main).get_contents()) do

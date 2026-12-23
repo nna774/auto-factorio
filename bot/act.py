@@ -56,9 +56,9 @@ from pathlib import Path
 
 # --on で向けているプラットフォームの名前と、カメラの中心
 ON, LOOK = "", {"x": 0, "y": 0}
-ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid")
+ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "recipe": "recipe",
-            "splitter": "splitter", "build_wait": "build_wait", "wait": "wait", "craft": "craft"}
+            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly"}
 
 LOGS = Path(__file__).resolve().parent.parent / "logs"
 # 撮影中の話数（logs/current-episode に "ep01" 等）。無ければ試運転時の置き場所を使う。
@@ -109,7 +109,7 @@ def for_platform(tasks):
     """地上と同じ書き方の task を、プラットフォームに印を置く形に直す"""
     if extra := {str(t.get("type")) for t in tasks} - set(ON_TASKS):
         sys.exit(f"--on では使えない task: {'、'.join(sorted(extra))}。つむぎは地上にいるので、使えるのは {'・'.join(ON_TASKS)}。何も積んでいない")
-    return [{**t, "type": ON_TASKS[t["type"]], **({} if t["type"] in ("wait", "craft") else {"on": ON})} for t in tasks]
+    return [{**t, "type": ON_TASKS[t["type"]], **({} if t["type"] in ("wait", "craft", "fly") else {"on": ON})} for t in tasks]
 
 
 def last_shot():
@@ -305,7 +305,7 @@ HUB_LUA = ('local out={} local s=game.surfaces[1] local hub=s and s.find_entitie
            'if hub then for _,it in pairs(hub.get_inventory(defines.inventory.hub_main).get_contents()) do out[#out+1]={name=it.name,count=it.count} end end '
            'rcon.print(#out>0 and helpers.table_to_json(out) or "[]")')
 
-DOING = {"ghost": "建てる印を置いている", "tile": "足場の印を置いている", "build_wait": "建つのを見ている", "walk": "移動中", "mine": "採掘中", "craft": "クラフト中", "place": "設置中",
+DOING = {"ghost": "建てる印を置いている", "tile": "足場の印を置いている", "build_wait": "建つのを見ている", "stow": "荷物を箱に預けている", "board": "ロケットで宇宙へ向かっている", "fly": "宇宙を飛んでいる", "land": "星へ降りている", "walk": "移動中", "mine": "採掘中", "craft": "クラフト中", "place": "設置中",
          "insert": "投入中", "take": "回収中", "wait": "様子見"}
 
 
@@ -644,10 +644,20 @@ def hidden_by(x, y, text):
     return ""
 
 
-def refuse_hidden(at, stand, text, zoom):
+def refuse_hidden(at, stand, text, zoom, tasks=()):
     """--point の物が、話し始めの絵で隠れる所に立っていたら、話す前に止める"""
     px = 32 * zoom
-    if why := hidden_by(640 + (at[0] - stand["x"]) * px, 360 + (at[1] - stand["y"]) * px, text):
+
+    def why_at(p):
+        return hidden_by(640 + (at[0] - p["x"]) * px, 360 + (at[1] - p["y"]) * px, text)
+
+    # 話しながらすぐ近くへ歩くなら、着いた所から見えればよい
+    if tasks and tasks[0].get("type") == "walk" and not ON:
+        p = tasks[0]["position"]
+        to = {"x": p[0], "y": p[1]} if isinstance(p, list) else p
+        if abs(to["x"] - stand["x"]) + abs(to["y"] - stand["y"]) <= 15 and not why_at(to):
+            return
+    if why := why_at(stand):
         sys.exit(f"({at[0]:g}, {at[1]:g}) は{why}で見えない（今の足元 ({stand['x']:.0f}, {stand['y']:.0f})）。"
                  f"({at[0] - 120 / px:.0f}, {at[1] + 100 / px:.0f}) のあたりへ walk してから話す。何も積んでいない")
 
@@ -709,6 +719,20 @@ def show_beacons(r, tasks, planned):
         arg = {"new" if planned else "now": beacons, "module": modules[0]["item"] if modules else "speed-module"}
         if out := r.lua(Path(__file__).with_name("beacons.lua").read_text().replace("ARGS", "[==[" + json.dumps(arg) + "]==]", 1)).strip():
             print(out)
+
+
+LEFT_GHOSTS_LUA = (
+    'local c=remote.call("claude","character") if not c or c.surface.platform then return end local s,f=c.surface,c.force local n,at={},{} '
+    'for _,g in pairs(s.find_entities_filtered{type="entity-ghost",force=f,position=c.position,radius=100}) do '
+    'if #s.find_logistic_networks_by_construction_area(g.position,f)==0 then n[g.ghost_name]=(n[g.ghost_name] or 0)+1 '
+    'at[g.ghost_name]=at[g.ghost_name] or string.format("(%g, %g)",g.position.x,g.position.y) end end '
+    'local o={} for k,v in pairs(n) do o[#o+1]=k.." "..v.."（例 "..at[k].."）" end rcon.print(table.concat(o,"、"))')
+
+
+def nudge_left_ghosts(r):
+    """壊された物の建て直しの印は、ロボットの届かない所だと残り続ける（第 36 話の南の巣）"""
+    if out := r.lua(LEFT_GHOSTS_LUA).strip():
+        print(f"建て直し待ちの印が残っている（100 マス以内、ロボットの届かない所）: {out}。要るなら手で置き、要らないなら clear_ghosts で消す")
 
 
 def nudge_after_place(r, tasks):
@@ -823,7 +847,7 @@ if __name__ == "__main__":
             # 話してから動く。呼び出しが 1 回で済むので、別々に打つよりトークンが減る
             text = say_text
             if point:
-                refuse_hidden(point, LOOK if ON else st["position"], text, zoom)
+                refuse_hidden(point, LOOK if ON else st["position"], text, zoom, tl)
             update_hud(r, st)
             shot = say_frame(r, st, zoom)
             record("say", tick=st["tick"], text=text, **shot)
@@ -840,6 +864,8 @@ if __name__ == "__main__":
         nudge_trapped(r, tl)
         nudge_split(tl)
         nudge_coal(r, tl)
+        if not ON:
+            nudge_left_ghosts(r)
         if ON:
             print(platform_state(r, ON))
         elif any(t.get("type") in ("ghost", "build_wait") for t in tl) and (stuck := robots_stuck(r)):
@@ -858,6 +884,7 @@ if __name__ == "__main__":
             'x1=math.min(x1,p.x) x2=math.max(x2,p.x) y1=math.min(y1,p.y) y2=math.max(y2,p.y) end '
             'local b=prototypes.entity[n].collision_box local function half(w) return math.ceil(w)%2==1 and 0.5 or 0 end '
             'local fx,fy=half(b.right_bottom.x-b.left_top.x),half(b.right_bottom.y-b.left_top.y) local o={} '
+            'if n=="asteroid-collector" then o[1]="置ける中心。口の側の 1 列だけを足場の外（宇宙）へ出し、残りの 2 列は足場に載せる" elseif n=="thruster" then o[1]="置ける中心。後ろ（南）に何もない縁に置く" end '
             'for _,k in ipairs{"north","east","south","west"} do local d=defines.direction[k] local wide=d%8==4 local ax,ay=wide and fy or fx,wide and fx or fy local hit={} '
             'for y=y1-3,y2+4 do for x=x1-3,x2+4 do if s.can_place_entity{name=n,position={x+ax,y+ay},direction=d,force="player",build_check_type=defines.build_check_type.manual_ghost} then '
             'hit[#hit+1]=string.format("(%g,%g)",x+ax,y+ay) end end end '
@@ -1319,7 +1346,7 @@ if __name__ == "__main__":
             code = (code.replace("defines.build_check_type.manual}", "defines.build_check_type.manual_ghost}")
                     .replace('local c=remote.call("claude","character")',
                              'local c=s.find_entities_filtered{type="space-platform-hub",limit=1}[1].get_inventory(defines.inventory.hub_main)', 1)
-                    .replace('"水 "..water.." 升"', '"足場のない所 "..water.." 升（先に tile で足場の印を置けば載る）"').replace("手持ち", "荷物"))
+                    .replace('"水 "..water.." 升"', '"足場のない所 "..water.." 升（先に tile で足場の印を置けば載る。置ける所の決まりは spot で見る）"').replace("手持ち", "荷物"))
         print(r.lua(code))
     elif cmd == "fluid":
         # fluid <x,y> [上限]: 液体の建物の口ごとに、何用か・中身・口の位置と、そこから管をたどった行き先を出す。管を指せばその流れの行き先
@@ -1352,7 +1379,7 @@ if __name__ == "__main__":
         zoom = float(sys.argv[4]) if len(sys.argv) > 4 else 0.9
         path = f"thumb/{sys.argv[3]}.png"
         out = r.lua('local p=game.connected_players[1] if not p then rcon.print("none") else '
-                    'game.take_screenshot{player=p, daytime=0, '
+                    'game.take_screenshot{player=p, surface=game.surfaces[1], daytime=0, '
                     f'position={{{x},{y}}}, resolution={{1920,1080}}, zoom={zoom}, show_gui=false, '
                     f'show_entity_info=true, path="{path}"}} rcon.print("ok") end')
         if out.strip() != "ok":
