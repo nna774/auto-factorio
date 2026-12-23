@@ -244,6 +244,8 @@ def surface_switches(events):
     out, on = [], None
     for ev in events:
         if ev["event"] == "say":
+            if out and out[-1] is None and (ev.get("on") or None) != on:
+                out[-1] = ev["tick"]
             on = ev.get("on") or None
             out.append(None)
         elif ev["event"] == "do" and out and out[-1] is None and (ev.get("on") or None) != on:
