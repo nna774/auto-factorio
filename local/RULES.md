@@ -19,6 +19,7 @@
 
 ## act の commands（1 行に 1 つ、上から順に実行。失敗した所で止まる）
 walk X Y
+workshop 品名 X Y [回数]     （小さな工場をまるごと置く。いちばん確実）
 place 品名 X Y [north|east|south|west]
 belt X1 Y1 X2 Y2        （2 点の間に、障害物をよけてベルトを引く）
 insert 品名 個数 X Y      （その場所の設備か箱に入れる）
@@ -30,20 +31,20 @@ wait 秒                  （最大 30）
 shoot                    （近くの敵を撃つ）
 品名は英語の内部名（iron-plate, assembling-machine-2, transport-belt, inserter, medium-electric-pole など）。
 
-## 手本: 箱から材料を取って働く組立機を 1 台作る
-ベルトを長く引くより、この小さな形の方が失敗しにくい。座標は例。look の grid で、電柱の近くの空き地（5x8 マス）を探してから、自分の場所に読みかえる。
-1. look recipe で材料を知り、「どこに何があるか」の箱から take で集める（walk で近くへ行ってから）。
-2. 1 回の act で置く:
-place assembling-machine-2 10.5 10.5
-recipe 10.5 10.5 engine-unit
-place wooden-chest 10.5 7.5
-place inserter 10.5 8.5 north
-place inserter 10.5 12.5 north
-place wooden-chest 10.5 13.5
-place medium-electric-pole 8.5 10.5
-3. 上の箱 (10.5, 7.5) に材料を insert する。上のインサーターが組立機へ入れ、下のインサーターが下の箱へ出す。
-4. wait してから peek 10.5 10.5 で動いているか見る。電気が来ていなければ、近くの電柱までの間に電柱を足す。
-うまく行ったら、同じ形をとなりに並べて増やす。
+## 工場を作るには workshop を使う
+workshop 品名 X Y [回数] は、(X, Y) の近くの電気の届く空き地をひとりでに探し、「材料の箱 → 機械 → できた物の箱」を全部置いて、手持ちの材料を入れる。機械とインサーターの座標を自分で計算しない。
+- 組立機でも、かまど（鋼 steel-plate、石レンガ stone-brick など）でも同じ。液体の要る物（コンクリート、青い回路、電動エンジン）は作れない。
+- 流れ: look recipe で材料を見る → 箱から take で集める → workshop → wait 20 → できた物の箱を peek → take。
+- 例（エンジンの工場）:
+take steel-plate 20 75.5 -39.5
+workshop engine-unit 20 10 10
+wait 20
+
+## できる仕事の例（どれか 1 つを終わらせてから次へ）
+- 発射台に要る鋼・パイプの小さな工場を作って、できた数を数える。
+- 紫の工場の鋼の箱に、よその箱から鋼を運んで足す。
+- 弾の少ないタレットに弾を入れる（insert piercing-rounds-magazine 10 X Y）。
+- エンジンの小さな工場を作る（電動エンジンのもとになる）。
 
 ## look の query
 map                      工場の困りごとの要約

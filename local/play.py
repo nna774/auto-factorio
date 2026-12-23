@@ -105,6 +105,8 @@ def parse(commands, dry=False):
                     raise BadCommand(said[-300:])
                 tasks += json.loads(out.read_text())
                 out.unlink()
+            elif op == "workshop":
+                tasks += workshop(a[0], num(a[1]), num(a[2]), count(a[3]) if len(a) > 3 else 5) if not dry else [{"type": "workshop", "item": a[0]}]
             elif op in ("insert", "take"):
                 tasks.append({"type": op, "item": a[0], "count": count(a[1]), "position": [num(a[2]), num(a[3])]})
             elif op == "mine":
@@ -121,7 +123,7 @@ def parse(commands, dry=False):
             elif op == "shoot":
                 tasks.append({"type": "shoot"})
             else:
-                raise BadCommand("使えるのは walk place belt insert take mine craft recipe wait shoot")
+                raise BadCommand("使えるのは workshop walk place belt insert take mine craft recipe wait shoot")
         except IndexError:
             raise BadCommand(f"「{line}」は言葉が足りない。決まりの形を見る") from None
         except BadCommand as e:
@@ -133,6 +135,47 @@ def parse(commands, dry=False):
         if t["type"] == "craft" and any(t["recipe"] in (u.get("name"), u.get("item"), u.get("recipe")) for u in tasks[i + 1:]):
             t["wait"] = True
     return tasks
+
+
+def workshop(item, x, y, batches):
+    """箱→インサーター→機械→インサーター→箱の小さな工場を、電気の届く空き地に置く task。隣り合う座標の計算はモデルにさせない"""
+    if not re.fullmatch(r"[a-z0-9-]+", item):
+        raise BadCommand(f"品名は英語の内部名（{item} ではない）")
+    said = lua(f'local ITEM, AT = "{item}", {{{x}, {y}}} ' + (ROOT / "local" / "workshop.lua").read_text())
+    if not said.startswith("{"):
+        raise BadCommand(said.removeprefix("NG "))
+    w = json.loads(said)
+    lack = [n["name"] for n in w["need"] if n["have"] < n["n"]]
+    if lack:
+        raise BadCommand("材料が手持ちにない。先に集める。" + "\n".join(where(n) for n in lack[:3]))
+    cx, cy, top = w["x"], w["y"], w["top"]
+    inbox = [cx, cy - 3 + top]
+    times = min([batches] + [n["have"] // n["n"] for n in w["need"]])
+    parts = {w["machine"]: 1, "inserter": 2, "wooden-chest": 2}
+    have = json.loads(lua('local c=remote.call("claude","character") local o={} for _,n in ipairs{"%s"} do o[n]=c.get_item_count(n) end '
+                          'rcon.print(helpers.table_to_json(o))' % '","'.join(parts)))
+    tasks = [{"type": "craft", "recipe": n, "count": k - have[n], "wait": True} for n, k in parts.items() if have[n] < k]
+    tasks.append({"type": "place", "name": w["machine"], "position": [w["mx"], w["my"]]})
+    if w["machine"] != "stone-furnace":
+        tasks.append({"type": "recipe", "position": [w["mx"], w["my"]], "recipe": item})
+    else:
+        tasks.append({"type": "insert", "item": "coal", "count": 10, "position": [w["mx"], w["my"]]})
+    tasks += [{"type": "place", "name": "wooden-chest", "position": inbox},
+              {"type": "place", "name": "inserter", "position": [cx, cy - 2 + top], "direction": "north"},
+              {"type": "place", "name": "inserter", "position": [cx, cy + w["down"]], "direction": "north"},
+              {"type": "place", "name": "wooden-chest", "position": [cx, cy + w["down"] + 1]}]
+    tasks += [{"type": "insert", "item": n["name"], "count": int(n["n"] * times), "position": inbox, "optional": True} for n in w["need"]]
+    workshop.built.append(f"{item} の小さな工場: 材料の箱 {tuple(inbox)}、機械 ({w['mx']}, {w['my']})、できた物の箱 ({cx}, {cy + w['down'] + 1})")
+    return tasks
+
+
+workshop.built = []
+
+
+def lua(code):
+    sys.path.insert(0, str(ROOT / "bot"))
+    from rcon import RCON
+    return RCON().lua(code).strip()
 
 
 def clip(text, limit):
@@ -225,7 +268,7 @@ class Player:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.store = self.dir / "local-state.json"
         self.s = json.loads(self.store.read_text()) if self.store.exists() else {
-            "calls": 0, "memo": "", "goal": "", "history": [], "minutes": 0.0, "says": [], "failed": [], "looks": 0, "over": 0, "seconds": 0}
+            "calls": 0, "memo": "", "goal": "", "history": [], "minutes": 0.0, "says": [], "failed": [], "done": [], "looks": 0, "over": 0, "seconds": 0}
         self.rules = (ROOT / "local" / "RULES.md").read_text()
         self.direction = Path(args.direction).read_text()
 
@@ -271,6 +314,7 @@ class Player:
             "# いまの状態\n" + state,
             f"目標: {s['goal'] or 'まだない（goal で決める）'}\n動画の長さ: いま {s['minutes']:.1f} 分 / 目安 {self.a.minutes} 分",
             "# あなたのメモ\n" + (s["memo"] or "（空）"),
+            "# この話であなたが作った工場（これ以外は、つむぎが前に作った物）\n" + ("\n".join(s["done"][-12:]) or "（まだない）"),
             "# 直近の操作と結果（下が新しい）\n" + ("\n".join(hist) or "（まだない。最初のあいさつは済んでいる。最初の act では、今回やってみたい事を話しながら動く）"),
         ]
         if s["says"]:
@@ -278,7 +322,7 @@ class Player:
         if s["looks"] >= 3:
             parts.append(f"**続けて {s['looks']} 回調べた。次は act で動く。**")
         if s["over"]:
-            parts.append("**目安の長さになった。いまの作業を片付けて、finish で締める。**")
+            parts.append("**目安の長さになった。finish で締める。話すのは、上の「この話であなたが作った工場」と、うまくいかなかった事だけ。ロケットの発射台は、まだできていない。**")
         parts.append("次の一手を、道具を 1 つ呼んで答える。")
         return "\n\n".join(parts)
 
@@ -316,6 +360,8 @@ class Player:
             return "say は日本語で話す"
         if len(say) > SAY_MAX:
             return f"say が {len(say)} 字ある。90 字以内にする"
+        if re.search(r"\d+\.\d", say):
+            return "say に座標がある。場所は「北の工場のとなり」のように言葉で言う"
         if words := [w for w in re.findall(r"[A-Za-z][A-Za-z-]+", say) if w != "Factorio"]:
             return f"say に英語（{'、'.join(words[:3])}）がある。日本語の名前で言う（ore は鉱石、belt はベルト）"
         return None
@@ -337,6 +383,8 @@ class Player:
             say = str(arg.get("say", ""))
             if e := self.bad_say(say):
                 return e
+            if re.search(r"(発射台|ロケット)[^。！]*(完成|できた|できあが)", say) and not re.search(r"(なかった|ない|まだ)", say):
+                return "発射台はまだできていない。本当にした事だけを話す"
             if not s["over"]:
                 return "まだ短い。目安の長さになるまで続ける"
             if not self.a.dry:
@@ -352,11 +400,13 @@ class Player:
         if e := self.bad_say(say):
             return "動かしていない。" + e
         cmds = arg.get("commands", "")
+        workshop.built = []
         try:
             tasks = parse("\n".join(map(str, cmds)) if isinstance(cmds, list) else str(cmds), self.a.dry)
         except BadCommand as e:
             return f"動かしていない。{e}" + ("" if self.a.dry else around(str(e)))
         s["looks"] = 0
+        built, workshop.built = workshop.built, []
         if self.a.dry:
             s["says"].append(say)
             return "ok " + json.dumps(tasks, ensure_ascii=False)
@@ -372,6 +422,9 @@ class Player:
         if "棚上げ" in out or "interrupted" in out:
             out += "\n敵が来た。shoot で倒すか、離れる"
             act_py("do", "--drop", '[{"type":"wait","ticks":1}]')
+        if built and not re.search(r"FAIL (place|craft|recipe)", out):
+            s["done"] += built
+            out += "\n" + "\n".join(built) + "。材料の箱に足せば作り続ける。できた物は take で取る"
         if "cannot place" in out:
             out += around(out[out.index("cannot place"):])
         if m := re.search(r"need \d+ (\S+) in inventory", out):
@@ -386,7 +439,9 @@ class Player:
             return self.s["minutes"] + 0.5
         p = subprocess.run([sys.executable, "video/estimate.py", self.a.episode], cwd=ROOT, capture_output=True, text=True)
         m = re.search(r"今の見込み (\d+)分(\d+)秒", p.stdout)
-        return int(m[1]) + int(m[2]) / 60 if m else self.s["minutes"]
+        if not m:
+            sys.exit("動画の長さを見積もれない: " + p.stderr[-300:])
+        return int(m[1]) + int(m[2]) / 60
 
     def play(self):
         s = self.s
