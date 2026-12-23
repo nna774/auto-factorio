@@ -28,6 +28,17 @@ for _, pf in pairs(f.platforms) do
       end
       if #th > 0 then o[#o + 1] = "推進機: " .. table.concat(th, "、") end
       if pf.space_connection then o[#o + 1] = string.format("航路 %s の %.0f%%", pf.space_connection.name, pf.distance * 100) end
+      local st, flow = f.get_item_production_statistics(s), {}
+      local function n10(n, cat) return st.get_flow_count{name = n, category = cat, precision_index = defines.flow_precision_index.ten_minutes, count = true} end
+      local items = {}
+      for n in pairs(st.input_counts) do items[n] = true end
+      for n in pairs(st.output_counts) do items[n] = true end
+      for n in pairs(items) do
+        local a, b = n10(n, "input"), n10(n, "output")
+        if a + b >= 1 then flow[#flow + 1] = string.format("%s %.0f/%.0f", n, a, b) end
+      end
+      table.sort(flow)
+      if #flow > 0 then o[#o + 1] = "直近 10 分の 作った/使った: " .. table.concat(flow, "、") end
       local have = {}
       local c = {}
       for _, it in pairs(hub.get_inventory(defines.inventory.hub_main).get_contents()) do

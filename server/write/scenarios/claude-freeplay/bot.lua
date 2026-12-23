@@ -872,6 +872,47 @@ handlers.unbuild = function(c, task)
   finish(task, false, "no entity at " .. serpent.line(task.position))
 end
 
+-- module: {type="module", position, item, count?}  機械のモジュールの枠を手持ちの item で埋める。前のモジュールは持ち物に戻す
+handlers.module = function(c, task)
+  local e = find_target_entity(c, task)
+  local inv = e and e.get_module_inventory()
+  if not inv or #inv == 0 then return finish(task, false, "no module slots at " .. serpent.line(task.position)) end
+  local item = prototypes.item[task.item or ""]
+  if not item or item.type ~= "module" then return finish(task, false, tostring(task.item) .. " is not a module") end
+  if not reach_or_walk(c, task, e) then return end
+  local want, put, back = math.min(task.count or #inv, #inv), 0, {}
+  local slots = {}
+  for i = 1, #inv do
+    if inv[i].valid_for_read and inv[i].name == task.item then want = want - 1 else slots[#slots + 1] = i end
+  end
+  table.sort(slots, function(a, b)
+    local fa, fb = not inv[a].valid_for_read, not inv[b].valid_for_read
+    if fa ~= fb then return fa end
+    return a < b
+  end)
+  for _, i in ipairs(slots) do
+    if put >= want or c.get_item_count(task.item) == 0 then break end
+    if not inv[i].can_set_stack { name = task.item, count = 1 } then break end
+    local old = inv[i].valid_for_read and inv[i].name
+    if old and c.insert(inv[i]) == 0 then break end
+    if inv[i].set_stack { name = task.item, count = 1 } and inv[i].valid_for_read and inv[i].name == task.item then
+      c.remove_item { name = task.item, count = 1 }
+      put = put + 1
+      if old then back[old] = (back[old] or 0) + 1 end
+    elseif old then
+      inv[i].set_stack { name = old, count = 1 }
+      c.remove_item { name = old, count = 1 }
+      break
+    else
+      break
+    end
+  end
+  local o = {}
+  for n, k in pairs(back) do o[#o + 1] = k .. " " .. n end
+  finish(task, put >= want, string.format("put %d %s into %s (%d/%d slots)%s%s", put, task.item, e.name, inv.get_item_count(task.item), #inv,
+    #o > 0 and ", took back " .. table.concat(o, ", ") or "", put < want and "; stopped: none left in hand, or this machine or recipe does not accept it" or ""))
+end
+
 -- pad_request: {type="pad_request", position, item, count}  着陸パッドが宇宙から取り寄せる品と数を決める（count 0 で取り消し）
 handlers.pad_request = function(c, task)
   local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 5, type = "cargo-landing-pad", force = c.force, limit = 1 }[1]

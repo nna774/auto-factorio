@@ -801,6 +801,10 @@ if __name__ == "__main__":
         print(f"cut {a}-{b}")
         sys.exit(0)
     aim_at_platform(sys.argv)
+    if sys.argv[1] == "do":
+        # 積む前に断った時も、結果と同じ FAIL で探せるようにする
+        plain_exit = sys.exit
+        sys.exit = lambda why=None: plain_exit(f"  FAIL do: {why}" if isinstance(why, str) else why)
     r = SurfaceRCON()
     r.lua("rcon.print(1)")  # 初回の実績無効化警告を吸収
     if ON and r.lua('rcon.print(game.surfaces[1] and 1 or 0)').strip() != "1":
@@ -1337,6 +1341,14 @@ if __name__ == "__main__":
             'local pos={x=t.position[1] or t.position.x,y=t.position[2] or t.position.y} '
             # 途中で止まった工事の続きで、もう置いた物とまだの物を分けられるように（第 24 話は Lua で判定していた）
             'local same=s.find_entities_filtered{name=name,position=pos,limit=1}[1] '
+            # direction は拾う側の向き。運ぶ先の向きと取り違えやすい（第 38 話）
+            'if pe.type=="inserter" then local U={[0]={0,-1},[4]={1,0},[8]={0,1},[12]={-1,0}} local v=U[d] local l=name:find("long") and 2 or 1 '
+            'if v then local function at(k) local q={pos.x+v[1]*l*k,pos.y+v[2]*l*k} local e for _,x in pairs(s.find_entities_filtered{area={{q[1]-0.1,q[2]-0.1},{q[1]+0.1,q[2]+0.1}}}) do if x.type~="resource" and x.type~="character" then e=x end end '
+            'local n=e and (e.type=="entity-ghost" and e.ghost_name.."(印)" or e.name) or nil '
+            'if not n then for _,u in ipairs(ts) do local ux=u.position[1] or u.position.x local uy=u.position[2] or u.position.y local up=prototypes.entity[u.name] or (prototypes.item[u.name] and prototypes.item[u.name].place_result) '
+            'if up and u~=t and math.abs(ux-q[1])<=up.tile_width/2 and math.abs(uy-q[2])<=up.tile_height/2 then n=u.name.."(この束)" end end end '
+            'return string.format("(%g,%g) %s",q[1],q[2],n or "何もない") end '
+            'o[#o+1]=string.format("%d. %s (%g,%g): %s から拾い、%s へ置く",i,name,pos.x,pos.y,at(1),at(-1)) end end '
             'if same and (not t.direction or same.direction==d) then done_n=done_n+1 if item then need[item]=need[item]-((its and its[1] and its[1].count) or 1) end '
             'elseif not s.can_place_entity{name=name,position=pos,direction=t.underground=="output" and (d+8)%16 or d,force="player",build_check_type=defines.build_check_type.manual} then bad=bad+1 '
             'local bb=pe.collision_box local box={{pos.x+bb.left_top.x,pos.y+bb.left_top.y},{pos.x+bb.right_bottom.x,pos.y+bb.right_bottom.y}} '
