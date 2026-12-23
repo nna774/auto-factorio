@@ -566,7 +566,9 @@ def main():
 
     lst = work / "clips.txt"
     lst.write_text("".join(f"file '{c}'\n" for c in clips))
-    run("ffmpeg", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(out))
+    run("ffmpeg", "-nostdin", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(part := out.with_name(f"{out.stem}.part{out.suffix}")))
+    # 見ている途中の動画を壊さないよう、できてから入れ替える
+    part.replace(out)
     n = rebuilt["say"] + rebuilt["act"]
     print(f"wrote {out} ({duration(out):.1f}s, {n}/{len(clips)} clips rebuilt;"
           f" tts {rebuilt['tts']}, say {rebuilt['say']}, act {rebuilt['act']})")

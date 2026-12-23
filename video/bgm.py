@@ -5,7 +5,9 @@
 --level は BGM の目標ラウドネス（LUFS）。小さいほど静か。
 """
 import argparse
+import os
 import subprocess
+from pathlib import Path
 
 
 def duration(path):
@@ -33,9 +35,13 @@ def main():
         "[b][n1]sidechaincompress=threshold=0.02:ratio=6:attack=80:release=700[bd];"
         "[n2][bd]amix=inputs=2:duration=first:normalize=0[a]"
     )
+    # 見ている途中の動画を壊さないよう、別名で作ってから入れ替える
+    out = Path(args.out)
+    part = out.with_name(f"{out.stem}.part{out.suffix}")
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", args.video, "-stream_loop", "-1", "-i", args.bgm,
                     "-filter_complex", graph, "-map", "0:v", "-map", "[a]", "-t", f"{total:.3f}",
-                    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", args.out], check=True)
+                    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", str(part)], check=True)
+    os.replace(part, out)
 
 
 if __name__ == "__main__":
