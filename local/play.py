@@ -106,7 +106,9 @@ def parse(commands, dry=False):
                 tasks += json.loads(out.read_text())
                 out.unlink()
             elif op == "workshop":
-                tasks += workshop(a[0], num(a[1]), num(a[2]), count(a[3]) if len(a) > 3 else 5) if not dry else [{"type": "workshop", "item": a[0]}]
+                n = count(a[1]) if len(a) in (2, 4) else 5
+                xy = [num(v) for v in a[-2:]] if len(a) > 2 else None
+                tasks += workshop(a[0], xy, n, tasks) if not dry else [{"type": "workshop", "item": a[0]}]
             elif op in ("insert", "take"):
                 tasks.append({"type": op, "item": a[0], "count": count(a[1]), "position": [num(a[2]), num(a[3])]})
             elif op == "mine":
@@ -137,14 +139,18 @@ def parse(commands, dry=False):
     return tasks
 
 
-def workshop(item, x, y, batches):
+def workshop(item, xy, batches, before=()):
     """箱→インサーター→機械→インサーター→箱の小さな工場を、電気の届く空き地に置く task。隣り合う座標の計算はモデルにさせない"""
     if not re.fullmatch(r"[a-z0-9-]+", item):
         raise BadCommand(f"品名は英語の内部名（{item} ではない）")
-    said = lua(f'local ITEM, AT = "{item}", {{{x}, {y}}} ' + (ROOT / "local" / "workshop.lua").read_text())
+    at = "{%s, %s}" % tuple(xy) if xy else '(function() local p=remote.call("claude","character").position return {p.x, p.y} end)()'
+    said = lua(f'local ITEM, AT = "{item}", {at} ' + (ROOT / "local" / "workshop.lua").read_text())
     if not said.startswith("{"):
         raise BadCommand(said.removeprefix("NG "))
     w = json.loads(said)
+    for n in w["need"]:
+        # 同じ手の中で先に取る・作る分も、持っている物として数える
+        n["have"] += sum(b["count"] for b in before if n["name"] in (b.get("item") if b["type"] == "take" else None, b.get("recipe") if b["type"] == "craft" else None))
     lack = [n["name"] for n in w["need"] if n["have"] < n["n"]]
     if lack:
         raise BadCommand("材料が手持ちにない。先に集める。" + "\n".join(where(n) for n in lack[:3]))
@@ -152,8 +158,16 @@ def workshop(item, x, y, batches):
     inbox = [cx, cy - 3 + top]
     times = min([batches] + [n["have"] // n["n"] for n in w["need"]])
     parts = {w["machine"]: 1, "inserter": 2, "wooden-chest": 2}
+    raw = {"iron-gear-wheel": 10, "iron-plate": 9, "electronic-circuit": 6, "steel-plate": 2}  # 組立機を手で作る材料
     have = json.loads(lua('local c=remote.call("claude","character") local o={} for _,n in ipairs{"%s"} do o[n]=c.get_item_count(n) end '
-                          'rcon.print(helpers.table_to_json(o))' % '","'.join(parts)))
+                          'rcon.print(helpers.table_to_json(o))' % '","'.join([*parts, *raw])))
+    for b in before:
+        if b["type"] == "take" and b["item"] in have:
+            have[b["item"]] += b["count"]
+    if w["machine"] == "assembling-machine-2" and have[w["machine"]] < 1:
+        short = [f"{n} が {k} 個（いま {have[n]} 個）。{where(n)}" for n, k in raw.items() if have[n] < k]
+        if short:
+            raise BadCommand("組立機がなく、作る材料も足りない。先に集める。\n" + "\n".join(short))
     tasks = [{"type": "craft", "recipe": n, "count": k - have[n], "wait": True} for n, k in parts.items() if have[n] < k]
     tasks.append({"type": "place", "name": w["machine"], "position": [w["mx"], w["my"]]})
     if w["machine"] != "stone-furnace":
@@ -193,7 +207,7 @@ def where(item):
         'table.sort(o,function(a,b) return a[1]>b[1] end) for i=1,math.min(3,#o) do o[i]=string.format("%d 個 (%g, %g)",o[i][1],o[i][2],o[i][3]) end '
         'rcon.print(table.concat(o,"、",1,math.min(3,#o)))').strip()
     if found:
-        return f"{item} は手持ちにない。箱にある: {found}。take で取ってから使う"
+        return f"{item} は箱にある: {found}。take で取ってから使う"
     return f"{item} は手持ちにも箱にもない。作り方:\n" + act_py("recipe", item)[:300]
 
 
@@ -327,8 +341,12 @@ class Player:
         return "\n\n".join(parts)
 
     def ask(self, tools):
-        msg = self.reply(tools, self.a.think)
-        if not msg.get("tool_calls") and self.a.think != "low":
+        # いつも深く考えさせると、独り言をくり返して遅い。続けてつまずいた時だけ深くする
+        last = [h["result"] for h in self.s["history"][-2:]]
+        stuck = len(last) == 2 and all("FAIL" in r or "動かしていない" in r or "探せるのは" in r for r in last)
+        think = self.a.think if self.a.think != "auto" else "medium" if stuck else "low"
+        msg = self.reply(tools, think)
+        if not msg.get("tool_calls") and think != "low":
             # 考えすぎて上限まで使うと、道具を呼ばずに終わる
             msg = self.reply(tools, "low")
         return msg
@@ -491,7 +509,7 @@ def main():
     ap.add_argument("--minutes", type=float, default=14)
     ap.add_argument("--calls", type=int, default=400)
     ap.add_argument("--hours", type=float, default=7, help="モデルの返事を待った時間の合計がこれを越えたら締める")
-    ap.add_argument("--think", default="medium", choices=["low", "medium", "high"])
+    ap.add_argument("--think", default="auto", choices=["auto", "low", "medium", "high"])
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--dry", action="store_true")
     args = ap.parse_args()
