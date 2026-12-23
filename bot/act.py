@@ -749,6 +749,22 @@ def nudge_after_place(r, tasks):
             print("\n".join(lines[:6]) + (f"\nほか {len(lines) - 6} 件" if len(lines) > 6 else ""))
 
 
+def nudge_belt_speed(r, tasks):
+    """速いベルトを置いた所に、遅いベルト 1 本ぶんしか流れ込まないなら知らせる"""
+    import factory_map
+    at = {tuple(t["position"]) for t in tasks if t.get("type") == "place" and "belt" in str(t.get("name"))
+          and not str(t["name"]).startswith(("transport", "underground")) and isinstance(t.get("position"), list)}
+    if not at:
+        return
+    wasted, narrow = factory_map.belt_speed(r)
+    if hit := [w for w in wasted if at & {tuple(c) for c in w["cells"]}]:
+        print("注意: 速くした意味がまだない: " + "、".join(factory_map.wasted_text(w) for w in hit[:3])
+              + "。その上流も速くするか、別の線を合流させる")
+    pos = [tuple(map(float, w["at"].strip("()").split(","))) for w in narrow]
+    if narrow := [w for w, p in zip(narrow, pos) if any(abs(p[0] - x) + abs(p[1] - y) <= 40 for x, y in at)]:
+        print("注意: 速い線の途中に遅いベルトが残っている: " + "、".join(w["at"] for w in narrow[:5]))
+
+
 def nudge_split(tasks):
     """優先を決めずに分配器を置くと、元の列が半分に細る（第 34 話は鋼を分けすぎて、紫のパックが 1 分 12 → 3 個に落ちた）"""
     if at := [t["position"] for t in tasks if t.get("type") in ("place", "ghost") and str(t.get("name")).endswith("splitter")
@@ -878,6 +894,7 @@ if __name__ == "__main__":
         st = do(r, tasks, zoom=zoom)
         show(st, every)
         nudge_after_place(r, tl)
+        nudge_belt_speed(r, tl)
         show_beacons(r, tl, planned=False)
         nudge_trapped(r, tl)
         nudge_split(tl)

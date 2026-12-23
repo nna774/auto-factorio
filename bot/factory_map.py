@@ -20,9 +20,11 @@ def fetch(r):
     out = r.lua(LUA.read_text())
     try:
         # Lua の空テーブルは JSON で {} になる
-        return {k: [] if v == {} and k in LISTS else v for k, v in json.loads(out).items()}
+        m = {k: [] if v == {} and k in LISTS else v for k, v in json.loads(out).items()}
     except json.JSONDecodeError:
         raise SystemExit(f"地図を取れなかった（キャラクターが死んでいないか確かめる）: {out.strip()[:200]}")
+    m["wasted"], m["narrow"] = belt_speed(r)
+    return m
 
 
 def items(d):
@@ -411,6 +413,17 @@ def trace(m, x, y, depth=3):
     return "\n".join(out)
 
 
+def belt_speed(r):
+    """速いベルトが生きていない所と、速い線の途中の遅い所。流れ込める最大の量から出すので、数は実際の流れではない"""
+    out = json.loads(r.lua(LUA.with_name("belt_speed.lua").read_text()))
+    # 1〜2 枚だけの物は、合流の手前や線の始まりで出るだけなので省く
+    return [w for w in out["wasted"] or [] if w["count"] >= 3 or "underground" in w["name"]], list(out["narrow"] or [])
+
+
+def wasted_text(w):
+    return f"{w['name']} {w['count']} 個 {w['from']}〜{w['to']}（入る量は最大でも 1 分 {w['cap']} 個）"
+
+
 def render(m):
     ents = m["entities"]
     by_type = defaultdict(list)
@@ -529,6 +542,12 @@ def render(m):
     if gaps:
         lines.append(f"- ベルトが途切れている疑い {len(gaps)} か所（終わりの 2〜3 マス先に別のベルトがある）: "
                      + "、".join(at(b["position"]) for b in gaps[:15]))
+    if m.get("wasted"):
+        lines.append(f"- 速いのに意味のないベルト {len(m['wasted'])} か所（入る量が、1 つ遅いベルトでも足りる。先に入る側を増やすか、外して別の所で使う。急がない）: "
+                     + "、".join(wasted_text(w) for w in m["wasted"][:6]))
+    if m.get("narrow"):
+        lines.append(f"- 速い線の途中の遅いベルト {len(m['narrow'])} か所（ここで流れが細る。速い物に替える）: "
+                     + "、".join(f"{w['name']} {w['at']}（1 分 {w['carry']} 個まで）" for w in m["narrow"][:10]))
     # 地下ベルトの入り口へ横から流し込むと、トンネル側の半分の車線には乗らず、物が入り口の手前で止まる（第 18 話）
     ug_in = {(int(b["position"][0] // 1), int(b["position"][1] // 1)): b for b in m["belts"] if b.get("ug") == "input"}
     side = []
