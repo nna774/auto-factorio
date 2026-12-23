@@ -7,11 +7,19 @@ SERVERDATA_AUTH = 3
 SERVERDATA_EXECCOMMAND = 2
 
 
+SERVER = Path(__file__).resolve().parent.parent / "server"
+
+
+def default_port():
+    ports = SERVER / "ports"
+    return int(ports.read_text().split()[0]) if ports.exists() else 27015
+
+
 class RCON:
-    def __init__(self, host="127.0.0.1", port=27015, password=None):
+    def __init__(self, host="127.0.0.1", port=None, password=None):
         if password is None:
-            password = (Path(__file__).resolve().parent.parent / "server" / "rcon-password").read_text().strip()
-        self.sock = socket.create_connection((host, port), timeout=30)
+            password = (SERVER / "rcon-password").read_text().strip()
+        self.sock = socket.create_connection((host, port or default_port()), timeout=30)
         self._id = 0
         self._send(SERVERDATA_AUTH, password)
         rid, _type, _body = self._recv()

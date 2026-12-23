@@ -5,6 +5,13 @@
 # <セーブ名>: saves/<セーブ名>.zip を _work.zip に写して再開。引数なし: _work.zip から再開。
 # --new: claude-freeplay シナリオで新規開始。
 cd "${0:A:h}"
+# 書き込み先はこのフォルダーの write/。ワークツリーごとに別の世界を同時に動かせる
+mkdir -p write
+print -r -- "[path]
+read-data=__PATH__system-read-data__
+write-data=$PWD/write" > write/config.ini
+# ports があれば「RCON のポート ゲームのポート」を読む。2 組目を同時に動かす時に置く
+read rcon game < ports 2>/dev/null || { rcon=27015 game=34197 }
 F="$HOME/Library/Application Support/Steam/steamapps/common/Factorio/factorio.app/Contents/MacOS/factorio"
 if [[ "$1" == "--new" ]]; then
   start=(--start-server-load-scenario claude-freeplay)
@@ -16,8 +23,8 @@ else
   [[ -f write/saves/_work.zip ]] || { echo "write/saves/_work.zip がない。セーブ名を渡すこと" >&2; exit 1; }
   start=(--start-server "$PWD/write/saves/_work.zip")
 fi
-exec "$F" --config "$PWD/config.ini" "${start[@]}" \
+exec "$F" --config "$PWD/write/config.ini" "${start[@]}" \
   --server-settings "$PWD/server-settings.json" \
-  --bind 127.0.0.1:34197 \
-  --rcon-bind 127.0.0.1:27015 \
+  --bind 127.0.0.1:$game \
+  --rcon-bind 127.0.0.1:$rcon \
   --rcon-password "$(cat rcon-password)"

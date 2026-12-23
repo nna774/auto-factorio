@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""セーブを写し、この作業場所の bot.lua を入れた試験用の世界 test-x.zip を、本体の saves に作る。元のセーブは変えない。
-  tools/test-save ep31-end    その後、本体の server/ で ./start.sh test-x
+"""セーブを写し、この作業場所の bot.lua を入れた試験用の世界 test-x.zip を、この作業場所の saves に作る。
+元のセーブは本体から読み、変えない。
+  tools/test-save ep31-end    その後、server/start.sh test-x（本体が使用中なら server/ports で別のポートにする）
 """
 import subprocess
 import sys
@@ -13,8 +14,10 @@ MAIN = Path(subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git
 if len(sys.argv) != 2:
     sys.exit(__doc__)
 saves = MAIN / "server" / "write" / "saves"
+out = HERE / "server" / "write" / "saves"
+out.mkdir(parents=True, exist_ok=True)
 lua = (HERE / "server/write/scenarios/claude-freeplay/bot.lua").read_bytes()
-with zipfile.ZipFile(saves / f"{sys.argv[1]}.zip") as old, zipfile.ZipFile(saves / "test-x.zip", "w", zipfile.ZIP_DEFLATED) as new:
+with zipfile.ZipFile(saves / f"{sys.argv[1]}.zip") as old, zipfile.ZipFile(out / "test-x.zip", "w", zipfile.ZIP_DEFLATED) as new:
     for it in old.infolist():
         new.writestr(it, lua if it.filename.endswith("/bot.lua") else old.read(it))
 print(f"{sys.argv[1]} から test-x を作った")

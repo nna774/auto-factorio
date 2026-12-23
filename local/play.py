@@ -128,11 +128,44 @@ def parse(commands, dry=False):
             raise BadCommand(f"「{line}」: {e}") from None
     if not tasks:
         raise BadCommand("commands が空")
+    for i, t in enumerate(tasks):
+        # 同じ手の中ですぐ使う品は、出来上がりを待ってから次へ進む
+        if t["type"] == "craft" and any(t["recipe"] in (u.get("name"), u.get("item"), u.get("recipe")) for u in tasks[i + 1:]):
+            t["wait"] = True
     return tasks
 
 
 def clip(text, limit):
     return text if len(text) <= limit else text[:limit] + f"\n…（あと {len(text) - limit} 字は省いた。範囲や品名を絞って見る）"
+
+
+def where(item):
+    """持っていない品が、どの箱にあるか"""
+    sys.path.insert(0, str(ROOT / "bot"))
+    from rcon import RCON
+    found = RCON().lua(
+        f'local it="{item}" if not prototypes.item[it] then return end local o={{}} '
+        'for _,e in pairs(game.surfaces[1].find_entities_filtered{force="player",type={"container","logistic-container"}}) do '
+        'local n=e.get_item_count(it) if n>0 then o[#o+1]={n,e.position.x,e.position.y} end end '
+        'table.sort(o,function(a,b) return a[1]>b[1] end) for i=1,math.min(3,#o) do o[i]=string.format("%d 個 (%g, %g)",o[i][1],o[i][2],o[i][3]) end '
+        'rcon.print(table.concat(o,"、",1,math.min(3,#o)))').strip()
+    if found:
+        return f"{item} は手持ちにない。箱にある: {found}。take で取ってから使う"
+    return f"{item} は手持ちにも箱にもない。作り方:\n" + act_py("recipe", item)[:300]
+
+
+def lacking(item):
+    """手作りに足りない材料と、それがある箱。中間の品は手で作られるので、今ある物で足りるかだけを見る"""
+    sys.path.insert(0, str(ROOT / "bot"))
+    from rcon import RCON
+    out = RCON().lua(
+        f'local r=prototypes.recipe["{item}"] local c=remote.call("claude","character") if not r then return end local o={{}} '
+        'local hand=false for _,k in pairs(r.categories) do hand=hand or c.prototype.crafting_categories[k] end if not hand then o[1]="*" end '
+        'for _,i in pairs(r.ingredients) do if i.type=="fluid" then o[1]="*" elseif c.get_item_count(i.name)<i.amount then o[#o+1]=i.name end end '
+        'rcon.print(table.concat(o," "))').split()
+    if "*" in out:
+        return f"{item} は手では作れない（かまどや機械で作る物）。" + where(item)
+    return "足りない材料: " + "\n".join(where(i) for i in out[:3]) if out else ""
 
 
 def look(query, last_tasks):
@@ -250,8 +283,15 @@ class Player:
         return "\n\n".join(parts)
 
     def ask(self, tools):
-        body = {"model": self.a.model, "stream": False, "think": self.a.think, "tools": tools, "keep_alive": "60m",
-                "options": {"num_ctx": 32768, "num_predict": 7000, "temperature": self.a.temperature},
+        msg = self.reply(tools, self.a.think)
+        if not msg.get("tool_calls") and self.a.think != "low":
+            # 考えすぎて上限まで使うと、道具を呼ばずに終わる
+            msg = self.reply(tools, "low")
+        return msg
+
+    def reply(self, tools, think):
+        body = {"model": self.a.model, "stream": False, "think": think, "tools": tools, "keep_alive": "60m",
+                "options": {"num_ctx": 32768, "num_predict": 3000, "temperature": self.a.temperature},
                 "messages": [{"role": "system", "content": self.rules}, {"role": "user", "content": self.prompt()}]}
         for attempt in range(6):
             try:
@@ -276,8 +316,8 @@ class Player:
             return "say は日本語で話す"
         if len(say) > SAY_MAX:
             return f"say が {len(say)} 字ある。90 字以内にする"
-        if say in self.s["says"]:
-            return "同じセリフを前に話した。違うセリフにする"
+        if words := [w for w in re.findall(r"[A-Za-z][A-Za-z-]+", say) if w != "Factorio"]:
+            return f"say に英語（{'、'.join(words[:3])}）がある。日本語の名前で言う（ore は鉱石、belt はベルト）"
         return None
 
     def run(self, name, arg):
@@ -320,18 +360,25 @@ class Player:
         if self.a.dry:
             s["says"].append(say)
             return "ok " + json.dumps(tasks, ensure_ascii=False)
-        out = act_py("do", "--say", say, json.dumps(tasks, ensure_ascii=False))
+        # 同じセリフは話さずに操作だけする
+        told = say in s["says"]
+        out = act_py("do", *([] if told else ["--say", say]), json.dumps(tasks, ensure_ascii=False))
         s["failed"] = tasks if "FAIL" in out else []
-        if "セリフの記録を取り消した" not in out and "何も積んでいない" not in out:
+        if told:
+            out += "\n前と同じセリフなので話さなかった。次は違うセリフにする"
+        elif "セリフの記録を取り消した" not in out and "何も積んでいない" not in out:
             s["says"].append(say)
+        out = re.sub(r"目標を (\d+) 場面替えていない.*", r"目標を \1 場面替えていない。次は goal で今の目標を決める", out)
         if "棚上げ" in out or "interrupted" in out:
             out += "\n敵が来た。shoot で倒すか、離れる"
             act_py("do", "--drop", '[{"type":"wait","ticks":1}]')
         if "cannot place" in out:
             out += around(out[out.index("cannot place"):])
+        if m := re.search(r"need \d+ (\S+) in inventory", out):
+            out += "\n" + where(m[1])
         if "cannot craft" in out:
             item = re.search(r"cannot craft (\S+)", out)[1]
-            out += "\n手では作れないか、材料が足りない。\n" + act_py("recipe", item)[:300]
+            out += "\n" + (lacking(item) or act_py("recipe", item)[:300])
         return tidy(out)
 
     def minutes(self):

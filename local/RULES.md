@@ -30,6 +30,21 @@ wait 秒                  （最大 30）
 shoot                    （近くの敵を撃つ）
 品名は英語の内部名（iron-plate, assembling-machine-2, transport-belt, inserter, medium-electric-pole など）。
 
+## 手本: 箱から材料を取って働く組立機を 1 台作る
+ベルトを長く引くより、この小さな形の方が失敗しにくい。座標は例。look の grid で、電柱の近くの空き地（5x8 マス）を探してから、自分の場所に読みかえる。
+1. look recipe で材料を知り、「どこに何があるか」の箱から take で集める（walk で近くへ行ってから）。
+2. 1 回の act で置く:
+place assembling-machine-2 10.5 10.5
+recipe 10.5 10.5 engine-unit
+place wooden-chest 10.5 7.5
+place inserter 10.5 8.5 north
+place inserter 10.5 12.5 north
+place wooden-chest 10.5 13.5
+place medium-electric-pole 8.5 10.5
+3. 上の箱 (10.5, 7.5) に材料を insert する。上のインサーターが組立機へ入れ、下のインサーターが下の箱へ出す。
+4. wait してから peek 10.5 10.5 で動いているか見る。電気が来ていなければ、近くの電柱までの間に電柱を足す。
+うまく行ったら、同じ形をとなりに並べて増やす。
+
 ## look の query
 map                      工場の困りごとの要約
 map かまど               1 つの節だけ（止まっている / 組立機 / かまど / 採掘機 / 研究所 / 箱 / 発電 / 敵 / 見つけている資源）

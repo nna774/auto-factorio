@@ -4,6 +4,9 @@ assets/
 # 秘密
 server/rcon-password
 
+# 2 組目のサーバーのポート
+server/ports
+
 # Factorio の書き込み領域（シナリオだけ管理する）
 server/write/*
 !server/write/scenarios/
