@@ -73,7 +73,7 @@
 
 - worktree から試す時は `tools/test-save epNN-end` で試験用の世界を作り、本体の `server/` で `./start.sh test-x` を起こすのが早い。終わったら `test-x.zip` を消す。
 
-- サーバーが動いているか、先に確かめる（`pgrep -f "Factorio/factorio.app" >/dev/null && echo 動いている`。`pgrep -fl` は引数に RCON のパスワードが出るので使わない）。プレイ中なら、読むだけの確認しかしない。
+- サーバーが動いているか、先に確かめる（`lsof -nP -iTCP:27015 -sTCP:LISTEN` に行が出れば動いている。oss32 は別の組（RCON 27016）で同時に動くことがあるので、プロセスの名前では見分けられない。`pkill` で factorio をまとめて止めない。`pgrep -fl` は引数に RCON のパスワードが出るので使わない）。プレイ中なら、読むだけの確認しかしない。
 - 試す時の手順:
   1. `echo none > logs/current-episode`（話のタイムラインに書き込まないため）
   2. `cd server && ./start.sh epNN-end`（`_work.zip` に写してから読むので、元のセーブは書き換わらない）。`bot.lua` を直したなら、先に `tools/patch-save epNN-end`
