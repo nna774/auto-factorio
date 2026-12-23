@@ -515,6 +515,18 @@ def refuse_unknown_types(tasks):
         sys.exit(f"知らない種類の task: {'、'.join(sorted(extra))}。使えるのは {'・'.join(sorted(known))}。何も積んでいない")
 
 
+def withdraw_say(text):
+    """最初の task がすぐ失敗した時、絵のないセリフを記録から外す"""
+    rows = TIMELINE.read_text().splitlines()
+    for i in range(len(rows) - 1, -1, -1):
+        ev = json.loads(rows[i])
+        if ev["event"] == "say" and ev["text"] == text:
+            del rows[i]
+            TIMELINE.write_text("".join(x + "\n" for x in rows))
+            print("最初の task がすぐ失敗したので、セリフの記録を取り消した。直したら --say を付けてもう一度打つ")
+            return
+
+
 def nudge_pointing(text):
     """場所を指すセリフで、指した物が字幕（左下）に隠れていないかを思い出させる"""
     if m := re.search(r"ここ(?!まで)|こっち|あそこ|見て", text):
@@ -651,7 +663,11 @@ if __name__ == "__main__":
         show(st, every)
         nudge_after_place(r, tl)
         if say_text is not None:
-            nudge_short_action(say_text, st["tick"] - t0)
+            first = (st.get("finished") or [{}])[0]
+            if first.get("ok") is False and first.get("type") != "interrupted" and st["tick"] - t0 < 60:
+                withdraw_say(say_text)
+            else:
+                nudge_short_action(say_text, st["tick"] - t0)
     elif cmd == "resume":
         # 敵の割り込みで棚上げした作業を積み直し、終わるまで待つ
         n = int(r.lua('rcon.print(remote.call("claude","resume"))').strip() or 0)

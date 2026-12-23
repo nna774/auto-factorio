@@ -192,6 +192,8 @@ end
 
 local handlers = {}
 
+local NEAR_ENOUGH = 5
+
 -- walk: {type="walk", position={x,y}, radius?}
 handlers.walk = function(c, task)
   local goal = pos_of(task.position)
@@ -220,6 +222,7 @@ handlers.walk = function(c, task)
     if task.train_wait then
       notes[#notes + 1] = string.format("waited %.0f s before the rails for a train to pass", task.train_wait / 60)
     end
+    if task.short then notes[#notes + 1] = task.short end
     if task.gear_warning then notes[#notes + 1] = task.gear_warning end
     -- ベルトの上で止まると、その後の wait の間に運ばれる（第 19 話）
     if c.surface.find_entities_filtered { position = c.position, type = { "transport-belt", "underground-belt", "splitter" }, limit = 1 }[1] then
@@ -266,7 +269,7 @@ handlers.walk = function(c, task)
   if task.path_failed then
     stop_char(c)
     -- 範囲を広げて道を探し直し、行ける一番近い所を返す（歩きはしない）
-    task.near = (task.near or math.max(radius, 2)) * 2
+    task.near = (task.near or math.max(radius, 1)) * 2
     if task.near > 64 or task.near >= dist(c.position, goal) then
       return finish(task, false, "no path (found no reachable point near the goal)")
     end
@@ -276,6 +279,12 @@ handlers.walk = function(c, task)
   end
   if task.near and task.path then
     local e = task.path[#task.path].position
+    -- すぐそばまで行けるなら、そこまで歩く。届かなければ、後の task が自分で近づく
+    if dist(e, goal) <= NEAR_ENOUGH then
+      task.short = string.format("the goal is blocked; stopped at (%.1f, %.1f), %.0f tiles short", e.x, e.y, dist(e, goal))
+      task.position, task.radius, task.near = { x = e.x, y = e.y }, 1, nil
+      return
+    end
     return finish(task, false, string.format("no path; nearest reachable is about (%.1f, %.1f), %.0f tiles from the goal", e.x, e.y, dist(e, goal)))
   end
   if not task.path then return end
@@ -355,14 +364,30 @@ handlers.walk = function(c, task)
   local target = wp and wp.position or goal
   local dx, dy = target.x - c.position.x, target.y - c.position.y
   local idx = math.floor(math.atan2(dy, dx) / (math.pi / 4) + 0.5) % 8 + 1
-  c.walking_state = { walking = true, direction = DIRS[idx] }
   task.ticks = (task.ticks or 0) + 1
+  if task.sidestep then
+    if task.ticks >= task.sidestep.till then
+      task.sidestep, task.path_requested, task.path, task.wp = nil, nil, nil, nil
+      stop_char(c)
+      return
+    end
+    idx = (idx - 1 + task.sidestep.turn) % 8 + 1
+  end
+  c.walking_state = { walking = true, direction = DIRS[idx] }
   -- 引っかかり検知
   if task.ticks % 120 == 0 then
     if task.last_pos and dist(task.last_pos, c.position) < 0.5 then
+      -- 8 方向にしか歩けず、道のそばの木の角に引っかかる。横へずれて道を引き直す
+      task.stuck = (task.stuck or 0) + 1
+      local turn = ({ 1, -1, 2, -2, 3, -3 })[task.stuck]
+      if turn then
+        task.sidestep, task.last_pos = { till = task.ticks + 12, turn = turn }, nil
+        return
+      end
       stop_char(c)
       return finish(task, false, "stuck at " .. serpent.line(c.position))
     end
+    if task.last_pos then task.stuck = nil end
     task.last_pos = c.position
   end
 end
@@ -483,7 +508,7 @@ end
 
 -- craft: {type="craft", recipe=..., count=n, wait?=true}
 handlers.craft = function(c, task)
-  task.recipe = task.recipe or task.item
+  task.recipe = task.recipe or task.item or task.name
   if not prototypes.recipe[task.recipe or ""] then return finish(task, false, "no such recipe: " .. tostring(task.recipe)) end
   if not task.started then
     task.started = true
@@ -643,6 +668,36 @@ local function replaceable_at(s, force, name, p, dir)
   return old
 end
 
+local function footprint(name, p, dir)
+  local b = prototypes.entity[name].collision_box
+  local wide = dir % 8 == 4
+  local w, h = wide and b.right_bottom.y or b.right_bottom.x, wide and b.right_bottom.x or b.right_bottom.y
+  return { { p.x - w, p.y - h }, { p.x + w, p.y + h } }
+end
+
+-- 置く所をふさぐ物を、切れる物（木と岩）・自分・ほかの物の名前に分ける
+local function blockers(c, name, p, dir)
+  local trees, me, others = {}, false, {}
+  for _, e in pairs(c.surface.find_entities_filtered { area = footprint(name, p, dir) }) do
+    if e == c then me = true
+    elseif e.type == "tree" or (e.type == "simple-entity" and e.minable) then trees[#trees + 1] = e
+    elseif e.type ~= "resource" and e.type ~= "corpse" and e.type ~= "item-entity" and e.type ~= "fire"
+      and next(e.prototype.collision_mask.layers) then others[#others + 1] = e.name end
+  end
+  return trees, me, others
+end
+
+-- 置く所の外で、立てる一番近い点
+local function clear_spot(c, name, p, dir, from)
+  local a = footprint(name, p, dir)
+  local best
+  for _, q in ipairs { { from.x, a[1][2] - 0.8 }, { from.x, a[2][2] + 0.8 }, { a[1][1] - 0.8, from.y }, { a[2][1] + 0.8, from.y } } do
+    local at = { x = q[1], y = q[2] }
+    if c.surface.can_place_entity { name = "character", position = at, force = c.force } and (not best or dist(at, c.position) < dist(best, c.position)) then best = at end
+  end
+  return best
+end
+
 handlers.place = function(c, task)
   local p = pos_of(task.position)
   local name, item, need = resolve_place(task)
@@ -677,7 +732,20 @@ handlers.place = function(c, task)
   local ask = task.underground == "output" and (dir + 8) % 16 or dir
   if not s.can_place_entity { name = name, position = p, direction = ask, force = c.force,
         build_check_type = defines.build_check_type.manual } then
-    return finish(task, false, "cannot place " .. name .. " at " .. serpent.line(p))
+    local trees, me, others = blockers(c, name, p, dir)
+    if not task.cleared and #others == 0 and (me or #trees > 0) then
+      task.cleared = true
+      for _, t in ipairs(trees) do
+        table.insert(storage.queue, 1, { type = "mine", name = t.name, position = { t.position.x, t.position.y } })
+      end
+      -- 木は手の届く距離が短いので、置く所のすぐ横から切る
+      local out = clear_spot(c, name, p, dir, #trees > 0 and p or c.position)
+      if out then table.insert(storage.queue, 1, { type = "walk", position = { out.x, out.y }, radius = 0.4, unsafe = task.unsafe }) end
+      return
+    end
+    for _, t in ipairs(trees) do others[#others + 1] = t.name end
+    if me then others[#others + 1] = "yourself" end
+    return finish(task, false, "cannot place " .. name .. " at " .. serpent.line(p) .. (#others > 0 and ("; blocked by " .. table.concat(others, ", ")) or ""))
   end
   -- 同じ所の旧い設備（石のかまど・遅いベルトなど）は、普通のプレイと同じく置き換える。しないと重なって建つ（第 26 話）
   local old = replaceable_at(s, c.force, name, p, dir)
@@ -1030,6 +1098,11 @@ end
 local BELT_TYPES = { ["transport-belt"] = true, ["underground-belt"] = true, splitter = true }
 
 handlers.take = function(c, task)
+  -- 取る物を name に書いた時は item と読む。craft の recipe、place の name と取り違えやすい（第 31 話）
+  if not task.item and task.name and prototypes.item[task.name] and not (prototypes.entity[task.name]
+    and c.surface.find_entities_filtered { name = task.name, position = pos_of(task.position), radius = 1, limit = 1 }[1]) then
+    task.item, task.name = task.name, nil
+  end
   local e = find_target_entity(c, task)
   if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
   if not reach_or_walk(c, task, e) then return end
@@ -1147,7 +1220,7 @@ local function on_damaged(event)
   if not (e.valid and e.force.name == "player" and event.force and event.force.name == "enemy") then return end
   -- 襲撃は虫（unit）が来ること。ワームや地面に残った酸の火は、こちらが巣を攻めた跡なので数えない
   if not (event.cause and event.cause.valid and event.cause.type == "unit") then return end
-  if e.type == "character" then return end
+  if e.type == "character" then storage.bitten = game.tick return end
   local a = storage.attack
   if not a or game.tick - a.last > ATTACK_QUIET then
     a = { first = game.tick, hits = 0, names = {} }
@@ -1170,7 +1243,16 @@ local function attack_alert(c, task)
 end
 
 local function guard(c, task)
-  if game.tick % 15 ~= 0 or storage.guard == false or c.vehicle then return end
+  if game.tick % 15 ~= 0 or c.vehicle then return end
+  if storage.guard == false then
+    -- 巣を攻める間も、体力が半分を切ったら止める。作業を続けたまま死んだ（第 31 話）
+    if task and task.type ~= "walk" and task.type ~= "shoot" and storage.bitten and game.tick - storage.bitten < 60
+      and c.health < c.max_health / 2 and game.tick - (storage.bitten_alert or -math.huge) > ATTACK_QUIET then
+      storage.bitten_alert = game.tick
+      suspend(c, string.format("you are being bitten, health %d/%d", c.health, c.max_health))
+    end
+    return
+  end
   attack_alert(c, task)
   task = storage.queue[1]
   local units = c.surface.find_entities_filtered { type = "unit", force = "enemy", position = c.position, radius = GUARD_RADIUS }

@@ -554,8 +554,9 @@ def render(m):
         lines.append(f"- 地面に落とす・地面から取る掘削機とインサーター {len(ground)} 台（置き場所か向きの間違い。直すか外す）: "
                      + "、".join(f"{e['name']} {at(e['position'])}" for e in ground[:15]))
     touched = {(round(e["position"][0] * 2), round(e["position"][1] * 2)) for e in ents if e["type"] == "inserter"}
+    long_arms = {(round(e["position"][0] * 2), round(e["position"][1] * 2)) for e in ents if e["name"] == "long-handed-inserter"}
     def near_ins(p):
-        return any((round(p[0] * 2) + dx, round(p[1] * 2) + dy) in touched for dx, dy in ((2, 0), (-2, 0), (0, 2), (0, -2)))
+        return any((round(p[0] * 2) + dx, round(p[1] * 2) + dy) in long_arms for dx, dy in ((4, 0), (-4, 0), (0, 4), (0, -4))) or any((round(p[0] * 2) + dx, round(p[1] * 2) + dy) in touched for dx, dy in ((2, 0), (-2, 0), (0, 2), (0, -2)))
     idle_box = [e for e in by_type["container"] if not e.get("contents") and not near_ins(e["position"])]
     if idle_box:
         lines.append(f"- 空で、インサーターもつながっていない箱 {len(idle_box)} 個（使っていないなら拾う）: "
