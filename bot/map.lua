@@ -353,6 +353,11 @@ for _, g in pairs(s.find_entities_filtered{force = "player", type = {"generator"
     if ok2 and eg then nw.now = nw.now + eg * 60 end
   end
 end
+local coal = game.forces.player.get_item_production_statistics(s)
+out.coal = {}
+for k, c in pairs({made = "input", used = "output"}) do
+  out.coal[k] = coal.get_flow_count{name = "coal", category = c, precision_index = defines.flow_precision_index.ten_minutes}
+end
 out.boilers = s.count_entities_filtered{force = "player", type = "boiler"}
 for _, b in pairs(s.find_entities_filtered{force = "player", type = "boiler"}) do
   if b.status == defines.entity_status.no_fuel then

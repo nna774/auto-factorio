@@ -706,6 +706,8 @@ handlers.place = function(c, task)
   local s = c.surface
   -- 中断した工事の続きで、もう置いてある物は飛ばす。失敗にすると後の task が積まれない（第 27 話）
   local same = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
+  -- 組立機は、向きを書いた時だけ向きを比べる。向きは液体を使うレシピの時にだけある
+  if same and same.type == "assembling-machine" and not task.direction then dir = same.direction end
   if same and (same.direction ~= dir or (same.type == "underground-belt" and same.belt_to_ground_type ~= (task.underground or "input"))) then same = nil end
   if not same and c.get_item_count(item) < need then return finish(task, false, "need " .. need .. " " .. item .. " in inventory") end
   if dist(c.position, p) > c.build_distance then
@@ -723,6 +725,11 @@ handlers.place = function(c, task)
   end
   -- 同じ物が違う向きで置いてあれば、普通のプレイと同じく向きだけ変える
   local turn = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
+  if turn and turn.type == "assembling-machine" then
+    apply_settings(turn, task)
+    if turn.direction ~= dir then return finish(task, false, "cannot turn " .. name .. ": only a recipe with fluid has a direction") end
+    return finish(task, true, "turned " .. name .. " at " .. serpent.line(p))
+  end
   if turn and (turn.type == "transport-belt" or turn.type == "inserter") then
     turn.direction = dir
     apply_settings(turn, task)
@@ -771,6 +778,8 @@ function apply_settings(e, task)
     e.set_filter(1, task.filter)
   end
   if task.recipe and kind == "assembling-machine" then e.set_recipe(task.recipe) end
+  -- 液体の口の向きは、レシピが決まるまで捨てられる（第 32 話）
+  if task.direction and kind == "assembling-machine" then e.direction = defines.direction[task.direction] end
   if task.bar and e.get_inventory(defines.inventory.chest) then e.get_inventory(defines.inventory.chest).set_bar(task.bar + 1) end
 end
 
@@ -1427,7 +1436,7 @@ local function on_tick()
     storage.done = storage.done or {}
     table.insert(storage.done, task)
     if #storage.done > 50 then table.remove(storage.done, 1) end
-    if not task.ok and storage.stop_on_fail then
+    if not task.ok and storage.stop_on_fail and not task.optional then
       storage.queue = {}
     end
   end

@@ -432,6 +432,9 @@ def render(m):
                      + ("。太陽光だけなので夜は止まる" if nw["solar"] and not nw["gens"] else ""))
     weak = sum(e.get("status") in ("low_power", "no_power") for e in m["entities"])
     dry = len(m.get("boilers_no_fuel") or [])
+    if m.get("boilers") and (coal := m.get("coal")):
+        lines.append(f"- 石炭（直近 10 分の 1 分あたり）: 作る {coal['made']:.0f} / 使う {coal['used']:.0f}"
+                     + ("（【足りない。このままだと停電する】）" if coal["used"] > coal["made"] else ""))
     if dry or weak:
         lines.append(f"- 発電の注意: 燃料切れのボイラー {dry} / 全 {m.get('boilers', 0)} 台、電気が足りない設備 {weak} 台（「出せる量」は、ボイラーに燃料がある時の数）")
     stock = defaultdict(list)

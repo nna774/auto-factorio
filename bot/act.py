@@ -27,6 +27,7 @@
   act.py bottleneck [品名] [--want N]
                                 その品（省くと研究所）から材料をさかのぼり、詰まっている所と理由を出す。--want で 1 分 N 個に要る台数も
   act.py rate [--1m] [item ...] その品の 1 分あたりの生産・消費（直近 10 分）。省くと板・中間品・研究パックなど
+  act.py belts <品名>           その品がどのベルトに何個のっているか、多い所から（手で拾う場所や、たまっている所を探す時に）
   act.py peek <x> <y> | peek X,Y [X,Y ...]
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
   act.py check '<json tasks>'   do に渡す予定の place・walk を先に確かめる（置けない物とふさいでいる物、足りない材料、立てない行き先）
@@ -503,8 +504,11 @@ DISK_STOP_GB = 1.5
 DISK_WARN_GB = 5
 
 
+COAL_LUA = ('local st=game.forces.player.get_item_production_statistics(game.surfaces[1]) local p=defines.flow_precision_index.ten_minutes '
+            'rcon.print(st.get_flow_count{name="coal",category="input",precision_index=p}.." "..st.get_flow_count{name="coal",category="output",precision_index=p})')
+
 PLACE_KEYS = {"type", "name", "item", "position", "direction", "underground", "filter", "priority", "input_priority",
-              "unsafe", "recipe", "bar"}
+              "unsafe", "recipe", "bar", "optional"}
 
 
 def refuse_unknown_types(tasks):
@@ -567,6 +571,14 @@ def refuse_unknown_keys(tasks):
         extra = sorted(set(t) - PLACE_KEYS) if t.get("type") in ("place", "ghost") else []
         if extra:
             sys.exit(f"{i} 番目の place に知らない鍵がある: {'、'.join(extra)}。使えるのは {'・'.join(sorted(PLACE_KEYS))}。何も積んでいない")
+
+
+def nudge_coal(r, tasks):
+    """石炭を燃やす物を足した時、石炭の作る数と使う数を見せる（第 32 話はボイラーを足して停電した）"""
+    if any(t.get("type") == "place" and t.get("name") in ("boiler", "stone-furnace", "steel-furnace") for t in tasks):
+        made, used = map(float, r.lua(COAL_LUA).split())
+        print(f"石炭（直近 10 分の 1 分あたり）: 作る {made:.0f} / 使う {used:.0f}。ボイラー 1 台は、全力で 1 分に約 27 個使う"
+              + ("。【もう足りない。先に石炭を増やす】" if used >= made else ""))
 
 
 def nudge_after_place(r, tasks):
@@ -667,6 +679,7 @@ if __name__ == "__main__":
         st = do(r, tasks, zoom=zoom)
         show(st, every)
         nudge_after_place(r, tl)
+        nudge_coal(r, tl)
         if any(t.get("type") in ("ghost", "build_wait") for t in tl) and (stuck := robots_stuck(r)):
             print(stuck)
         if say_text is not None:
@@ -1019,6 +1032,10 @@ if __name__ == "__main__":
                     'rcon.print(table.concat(o,"|"))'))
         print("直近 1 分の数" if recent else "直近 10 分の 1 分あたり")
         print(out.strip().replace("|", "\n"))
+    elif cmd == "belts":
+        known = r.lua(f'rcon.print(prototypes.item[ {lua_str(sys.argv[2])} ] and 1 or 0)').strip() == "1"
+        print(r.lua(Path(__file__).with_name("belts.lua").read_text().replace("ITEM", lua_str(sys.argv[2]), 1)).strip()
+              if known else f"{sys.argv[2]} という品はない")
     elif cmd == "states":
         # states [名前か型 ...]: 建物の種類ごとに、状態別の台数（かまどの列の working / no_ingredients など）
         kinds = sys.argv[2:] or ["furnace", "assembling-machine", "mining-drill", "lab"]
