@@ -1381,29 +1381,73 @@ handlers.train = function(c, task)
     #dry > 0 and ("; NO FUEL in the locomotive at " .. table.concat(dry, ", ") .. ": insert coal, or it will not move") or ""))
 end
 
--- ride: {type="ride", station="油田", position?={x,y}, max_wait?=秒}  駅で待っている列車まで歩いて乗り、その駅に着いたら降りる。
--- position を省くと、時刻表にその駅がある列車のうち一番近い物に乗る。出発まで max_wait 秒（既定 60）を過ぎたら降りて FAIL
+-- ride: {type="ride", station="油田", position?={x,y}, max_wait?=秒, wait_train?=秒}  駅で待っている列車まで歩いて乗り、その駅に着いたら降りる。
+-- position を省くと、時刻表にその駅がある列車のうち、停まっている一番近い物に乗る。出発まで max_wait 秒（既定 60）を過ぎたら降りて FAIL。
+-- 停まっている列車がなければ、乗り場まで歩いて wait_train 秒待つ（既定は、近くを走っていれば 60、いなければ 0）
 local function train_goes_to(t, name)
   local sc = t.schedule
   for _, r in ipairs(sc and sc.records or {}) do if r.station == name then return true end end
   return false
 end
 
+local function train_waits_for(t, name)
+  return t.state == defines.train_state.wait_station and t.station and t.station.backer_name ~= name
+end
+
+-- 線路の反対側に立つための位置。線路の上で待つと、入ってくる列車にひかれる
+local function platform_spot(c, area, name)
+  local best, bd
+  for _, e in pairs(c.surface.find_entities_filtered { position = area.position, radius = area.radius, type = "train-stop", force = c.force }) do
+    local r = e.connected_rail
+    if r and e.backer_name ~= name then
+      for _, t in pairs(e.get_train_stop_trains()) do
+        if train_goes_to(t, name) then
+          local d = dist(e.position, c.position)
+          if not bd or d < bd then
+            best, bd = { x = e.position.x * 2 - r.position.x, y = e.position.y * 2 - r.position.y }, d
+          end
+          break
+        end
+      end
+    end
+  end
+  return best
+end
+
 handlers.ride = function(c, task)
   local name = task.station
   if not name then return finish(task, false, "ride needs a station name") end
+  if task.loco and task.loco.valid and not task.boarded and not train_waits_for(task.loco.train, name) then
+    task.missed = (task.missed or 0) + 1
+    if task.missed >= 2 then return finish(task, false, "the train left before you got on, twice; walk instead") end
+    task.loco, task.approached, task.waited = nil, nil, 0
+  end
   if not task.loco then
-    local best, bd
+    local best, bd, moving
     local area = task.position and { position = pos_of(task.position), radius = 8 } or { position = c.position, radius = 80 }
     for _, e in pairs(c.surface.find_entities_filtered { position = area.position, radius = area.radius, type = "locomotive", force = c.force }) do
       if train_goes_to(e.train, name) and not e.train.manual_mode then
-        local d = dist(e.position, c.position)
-        if not bd or d < bd then best, bd = e, d end
+        if train_waits_for(e.train, name) then
+          local d = dist(e.position, c.position)
+          if not bd or d < bd then best, bd = e, d end
+        else
+          moving = true
+        end
       end
     end
     if not best then
       task.waited = (task.waited or 0) + 1
-      if task.waited < (task.wait_train or 0) * 60 then return end
+      if moving or task.missed then task.near = true end
+      if task.waited < (task.wait_train or (task.near and 60 or 0)) * 60 then
+        if not task.at_platform then
+          task.at_platform = true
+          local p = platform_spot(c, area, name)
+          if p and dist(p, c.position) > 3 then
+            table.insert(storage.queue, 1, { type = "walk", position = p, radius = 2 })
+          end
+        end
+        return
+      end
       local where = {}
       for _, t in pairs(game.train_manager.get_trains { surface = c.surface }) do
         if train_goes_to(t, name) and t.front_stock then
@@ -1411,7 +1455,7 @@ handlers.ride = function(c, task)
           where[#where + 1] = string.format("train %d %s (%.0f, %.0f)%s", t.id, t.station and "stopped at " .. t.station.backer_name or "moving near", p.x, p.y, t.manual_mode and " manual" or "")
         end
       end
-      return finish(task, false, "no automatic train going to " .. name .. " within " .. area.radius .. " tiles; "
+      return finish(task, false, "no automatic train waiting to go to " .. name .. " within " .. area.radius .. " tiles; "
         .. (#where > 0 and table.concat(where, ", ") or "no train has that station") .. " (wait_train=seconds waits here)")
     end
     task.loco = best
