@@ -21,12 +21,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DIRS = {"north", "east", "south", "west"}
 SECTIONS = ["止まっている", "組立機", "かまど", "採掘機", "研究所", "箱", "発電", "敵", "見つけている資源", "インサーター", "ベルト", "その他"]
+RESOURCES = ["iron-ore", "copper-ore", "coal", "stone", "crude-oil", "uranium-ore"]
 RESULT_MAX = 4000  # 新しい結果の文字数
 OLD_MAX = 400
 RECENT = 3
 KEEP = 16
 PROMPT_TOKENS = 22000  # 残りは考えと返事に使う
 SAY_MAX = 110
+LOOKS_MAX = 5  # 続けて調べてよい回数。越えたら look を外す
 CLOSING_CALLS = 8  # 時間が来てから、自分で締めるのを待つ回数
 
 
@@ -141,15 +143,20 @@ def look(query, last_tasks):
             return act_py("map", "--section", hit[0]) if hit else "節の名前: " + " / ".join(SECTIONS)
         if op in ("grid", "area"):
             x1, y1, x2, y2 = map(num, a[:4])
+            note = ""
             if op == "grid" and (abs(x2 - x1) > 40 or abs(y2 - y1) > 30):
-                return "grid は 40x30 マスまで。範囲を狭める"
-            return act_py(op, f"{x1:g},{y1:g}", f"{x2:g},{y2:g}", *(a[4:] if op == "area" else []))
+                (x1, x2), (y1, y2) = sorted((x1, x2)), sorted((y1, y2))
+                x2, y2 = min(x2, x1 + 40), min(y2, y1 + 30)
+                note = "広すぎるので、左上の 40x30 マスだけ\n"
+            return note + act_py(op, f"{x1:g},{y1:g}", f"{x2:g},{y2:g}", *(a[4:] if op == "area" else []))
         if op == "peek":
             return act_py("peek", f"{num(a[0]):g},{num(a[1]):g}")
         if op == "rate":
             return act_py("rate", "--1m", *a[:6])
         if op == "check":
             return act_py("check", json.dumps(last_tasks)) if last_tasks else "まだ失敗した操作はない"
+        if op == "find" and (not a or a[0] not in RESOURCES):
+            return "find で探せるのは " + " ".join(RESOURCES)
         if op in ("bottleneck", "recipe", "find", "research"):
             return act_py(op, *a[:3])
     except (IndexError, ValueError, BadCommand) as e:
@@ -164,6 +171,15 @@ def tidy(out):
     return "\n".join(l for l in out.splitlines() if not NOISE.match(l)).strip() or "変わりなし"
 
 
+def around(text):
+    """失敗の文に出てくる場所のまわりの絵。小さなモデルは、見ずに同じ所へ置き直しがち。"""
+    at = re.search(r"x = (-?[\d.]+), y = (-?[\d.]+)", text) or re.search(r"点 \((-?[\d.]+), (-?[\d.]+)\)", text)
+    if not at:
+        return ""
+    x, y = int(float(at[1])), int(float(at[2]))
+    return f"\nそのまわり（. が空き）:\n" + act_py("grid", f"{x - 12},{y - 7}", f"{x + 12},{y + 7}")
+
+
 class Player:
     def __init__(self, args):
         self.a = args
@@ -171,7 +187,7 @@ class Player:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.store = self.dir / "local-state.json"
         self.s = json.loads(self.store.read_text()) if self.store.exists() else {
-            "calls": 0, "memo": "", "goal": "", "history": [], "minutes": 0.0, "says": [], "failed": [], "looks": 0, "over": 0}
+            "calls": 0, "memo": "", "goal": "", "history": [], "minutes": 0.0, "says": [], "failed": [], "looks": 0, "over": 0, "seconds": 0}
         self.rules = (ROOT / "local" / "RULES.md").read_text()
         self.direction = Path(args.direction).read_text()
 
@@ -188,9 +204,17 @@ class Player:
         keep = [l for l in act_py("status").splitlines() if re.match(r"tick=|inv:|research:|ALERT|傷んだ", l)]
         return "\n".join(clip(l, 900) for l in keep)
 
+    def places(self):
+        """どこで何を作っているかの一覧。普通のプレイ担当が読む、前の話の地図の代わり。"""
+        if self.a.dry:
+            return "（試し）"
+        sys.path.insert(0, str(ROOT / "bot"))
+        from rcon import RCON
+        return "\n".join(clip(l, 2600) for l in RCON().lua((ROOT / "local" / "places.lua").read_text()).strip().splitlines())
+
     def prompt(self):
         """枠に入るまで、結果を短く切って組み立てる。"""
-        state = self.state()
+        state = self.state() + "\n\n# 工場のどこに何があるか\n" + self.places()
         for limit in (RESULT_MAX, 2500, 1500, 800, 400):
             text = self.build(state, limit)
             ascii_ = sum(c < "\x80" for c in text)
@@ -214,7 +238,7 @@ class Player:
         if s["says"]:
             parts.append("# 最近のセリフ（くり返さない）\n" + "\n".join(s["says"][-5:]))
         if s["looks"] >= 3:
-            parts.append("**続けて 3 回調べた。次は act で動く。**")
+            parts.append(f"**続けて {s['looks']} 回調べた。次は act で動く。**")
         if s["over"]:
             parts.append("**目安の長さになった。いまの作業を片付けて、finish で締める。**")
         parts.append("次の一手を、道具を 1 つ呼んで答える。")
@@ -286,7 +310,7 @@ class Player:
         try:
             tasks = parse("\n".join(map(str, cmds)) if isinstance(cmds, list) else str(cmds), self.a.dry)
         except BadCommand as e:
-            return f"動かしていない。{e}"
+            return f"動かしていない。{e}" + ("" if self.a.dry else around(str(e)))
         s["looks"] = 0
         if self.a.dry:
             s["says"].append(say)
@@ -298,6 +322,11 @@ class Player:
         if "棚上げ" in out or "interrupted" in out:
             out += "\n敵が来た。shoot で倒すか、離れる"
             act_py("do", "--drop", '[{"type":"wait","ticks":1}]')
+        if "cannot place" in out:
+            out += around(out[out.index("cannot place"):])
+        if "cannot craft" in out:
+            item = re.search(r"cannot craft (\S+)", out)[1]
+            out += "\n手では作れないか、材料が足りない。\n" + act_py("recipe", item)[:300]
         return tidy(out)
 
     def minutes(self):
@@ -310,10 +339,13 @@ class Player:
     def play(self):
         s = self.s
         while True:
-            s["over"] = s["over"] or int(s["minutes"] >= self.a.minutes or s["calls"] >= self.a.calls)
+            s["over"] = s["over"] or int(s["minutes"] >= self.a.minutes or s["calls"] >= self.a.calls or s["seconds"] >= self.a.hours * 3600)
             closing = s["over"] > CLOSING_CALLS
-            msg = self.ask([FINISH] if closing else TOOLS + ([FINISH] if s["over"] else []))
+            t0 = time.time()
+            tools = [t for t in TOOLS if t["function"]["name"] != "look" or s["looks"] < LOOKS_MAX]
+            msg = self.ask([FINISH] if closing else tools + ([FINISH] if s["over"] else []))
             s["calls"] += 1
+            s["seconds"] += time.time() - t0
             s["over"] += bool(s["over"])
             call = (msg.get("tool_calls") or [{}])[0].get("function") or {}
             name, arg = call.get("name", ""), call.get("arguments") or {}
@@ -346,6 +378,7 @@ def main():
     ap.add_argument("--url", default="http://127.0.0.1:11434")
     ap.add_argument("--minutes", type=float, default=14)
     ap.add_argument("--calls", type=int, default=400)
+    ap.add_argument("--hours", type=float, default=7, help="モデルの返事を待った時間の合計がこれを越えたら締める")
     ap.add_argument("--think", default="medium", choices=["low", "medium", "high"])
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--dry", action="store_true")

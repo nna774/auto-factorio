@@ -11,6 +11,10 @@
 - x は右が正、y は下が正。北 = y が小さい方。
 - 1 マスの物（ベルト・インサーター・箱・電柱）の中心は .5（例 10.5 5.5）。3x3 の組立機も .5。2x2 のかまどは整数。
 - インサーターの向きは「取る側」。north なら北の隣から取り、南の隣へ置く。
+- 「工場のどこに何があるか」に、作っている機械・掘っている所・箱の中身の座標がある。材料は、まずそこの箱から take する。鉱石を手で掘ったり、遠くを当てずっぽうに見たりしない。
+- 石レンガ・鉄の板・鋼は、かまどでだけ作れる。水や硫酸などの液体を使う物も、手では作れない。
+- 物は . の升にしか置けない。置く前に look の grid で空きを見る。
+- 名前: 青い回路 processing-unit、赤い回路 advanced-circuit、緑の回路 electronic-circuit、電動エンジン electric-engine-unit、エンジン engine-unit、鋼 steel-plate、銅線 copper-cable、歯車 iron-gear-wheel、石レンガ stone-brick、コンクリート concrete、発射台 rocket-silo。
 - 物を置くには、その品が持ち物に要る。なければ箱から take するか craft する。
 
 ## act の commands（1 行に 1 つ、上から順に実行。失敗した所で止まる）
@@ -35,7 +39,7 @@ area X1 Y1 X2 Y2 [種類]   その範囲の建物の一覧
 peek X Y                 その場所の設備の中身
 rate 品名 [品名...]       1 分の生産と消費
 recipe 品名              材料
-find 資源名              資源の場所
+find 資源名              資源の場所（iron-ore copper-ore coal stone crude-oil uranium-ore）
 research                 研究の列
 research 研究名           研究を列に積む
 check                    前に失敗した操作を、置けるかだけ確かめる
