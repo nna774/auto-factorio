@@ -47,7 +47,7 @@
   - 話数と、始めるセーブ（`ep(NN-1)-end`）
   - BGM: `NOTES.md` の BGM の記録で、一番前に使った曲
   - 前の話から入った道具
-  - YouTube の上限で上がらなかった話は、プレイ担当が `--no-upload` で final.mp4 まで作って終える。司令塔は、上限が戻ってから（日付が変わる太平洋時間の 0 時以降）、上がっていない話を古い順に `tools/youtube-upload epNN` で限定公開に上げ、`logs/uploads/epNN.json` をコミットしてからユーザーに URL を伝える。上がっていない話は `video/out/epNN/final.mp4` があって `logs/uploads/epNN.json` がない話。
+  - YouTube の上限で上がらなかった話は、プレイ担当が `--no-upload` で final.mp4 まで作って終える。司令塔は、`uploadLimitExceeded` はチャンネルごとの本数制限で、Google Cloud の割り当ての画面には出ない。日付の変わり目ではなく、しばらくたつと戻る（第 30 話は 02:30 頃に断られ、約 11 時間後の 13:30 頃に通った）。半日ほど空けて 1 回試し、通ったら、上がっていない話を古い順に `tools/youtube-upload epNN` で限定公開に上げ、`logs/uploads/epNN.json` をコミットしてからユーザーに URL を伝える。上がっていない話は `video/out/epNN/final.mp4` があって `logs/uploads/epNN.json` がない話。
   - YouTube Data API の割り当ては、1 日に約 160 本上げられるまで増えている（2026-12-22、ユーザーから）。API の割り当てを気にして話数や上げる時間を絞らなくてよい。
   - 尺は 15 分前後を目指し、トークンを抑えるために尺を削らないこと。後始末は `tools/finish-episode epNN <BGM>` を裏で 1 回流すこと。
   - 道具は直さず報告すること。終わったら司令塔に知らせること。公開はしないこと。
