@@ -278,7 +278,7 @@ for _, w in pairs(s.find_entities_filtered{force = "player", type = {"wall", "ga
 end
 out.lost = {}
 for _, l in pairs(storage.lost or {}) do
-  if not s.find_entity(l.name, l.position) and not s.find_entity("entity-ghost", l.position) then
+  if l.surface == s.name and not s.find_entity(l.name, l.position) and not s.find_entity("entity-ghost", l.position) then
     out.lost[#out.lost + 1] = {name = l.name, position = pos(l.position), direction = l.direction, recipe = l.recipe, filter = l.filter}
   end
 end

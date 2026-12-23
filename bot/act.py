@@ -58,7 +58,7 @@ from pathlib import Path
 ON, LOOK = "", {"x": 0, "y": 0}
 ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
-            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly"}
+            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt"}
 
 LOGS = Path(__file__).resolve().parent.parent / "logs"
 # 撮影中の話数（logs/current-episode に "ep01" 等）。無ければ試運転時の置き場所を使う。
@@ -733,10 +733,41 @@ LEFT_GHOSTS_LUA = (
     'local o={} for k,v in pairs(n) do o[#o+1]=k.." "..v.."（例 "..at[k].."）" end rcon.print(table.concat(o,"、"))')
 
 
+# 建設ロボットは、携帯ロボットポートの電気が容量の 2 割（7MJ）貯まるまで飛ばない
+PORTABLE_LUA = (
+    'local c=remote.call("claude","character") if not c or c.surface.platform or not c.grid then return end '
+    'if c.surface.count_entities_filtered{name="entity-ghost",force=c.force,position=c.position,radius=15}==0 then return end '
+    'for _,q in pairs(c.grid.equipment) do if q.type=="roboport-equipment" and q.energy<q.max_energy*0.2 then '
+    'rcon.print(string.format("携帯ロボットポートの電気が %.1f / %.0f MJ。%.0f MJ 貯まるまで建設ロボットは飛ばない",q.energy/1e6,q.max_energy/1e6,q.max_energy*0.2/1e6)) return end end')
+
+
+def nudge_portable(r):
+    if out := r.lua(PORTABLE_LUA).strip():
+        print(out)
+
+
 def nudge_left_ghosts(r):
     """壊された物の建て直しの印は、ロボットの届かない所だと残り続ける（第 36 話の南の巣）"""
     if out := r.lua(LEFT_GHOSTS_LUA).strip():
         print(f"建て直し待ちの印が残っている（100 マス以内、ロボットの届かない所）: {out}。要るなら手で置き、要らないなら clear_ghosts で消す")
+
+
+BROKEN_LUA = (
+    'local c=remote.call("claude","character") local f=game.forces.player local by={} '
+    'for _,l in pairs(storage.lost or {}) do if l.surface and not l.told and game.surfaces[l.surface] then l.told=true local k=l.surface.."/"..l.name '
+    'local b=by[k] or {n=0,l=l} by[k]=b b.n=b.n+1 end end '
+    'for _,b in pairs(by) do local l=b.l local s=game.surfaces[l.surface] local pf=s.platform '
+    'local o=(pf and pf.name.."の " or "")..l.name.." "..b.n.." 個（例 ("..l.position.x..", "..l.position.y..")" '
+    'if not pf then if c and c.surface==s then o=o.."、"..math.floor(((l.position.x-c.position.x)^2+(l.position.y-c.position.y)^2)^0.5).." マス先" end '
+    'local nets=s.find_logistic_networks_by_construction_area(l.position,f) local have=0 for _,n in pairs(nets) do have=have+n.get_item_count(l.name) end '
+    'if #nets==0 then o=o.."、ロボットの届かない所。手で置く" elseif have<b.n then o=o.."、ロボットの倉庫に "..have.." 個で建て直せない" else o=o.."、ロボットが建て直す" end end '
+    'rcon.print(o.."）") end')
+
+
+def nudge_broken(r):
+    """遠くや宇宙で壊された物は、画面を見ていないと気づかない（第 40 話の西の壁のタレット）"""
+    if out := r.lua(BROKEN_LUA).strip():
+        print("壊された: " + "、".join(out.splitlines()))
 
 
 def nudge_after_place(r, tasks):
@@ -893,6 +924,7 @@ if __name__ == "__main__":
         t0 = st["tick"]
         st = do(r, tasks, zoom=zoom)
         show(st, every)
+        nudge_broken(r)
         nudge_after_place(r, tl)
         nudge_belt_speed(r, tl)
         show_beacons(r, tl, planned=False)
@@ -901,6 +933,7 @@ if __name__ == "__main__":
         nudge_coal(r, tl)
         if not ON:
             nudge_left_ghosts(r)
+            nudge_portable(r)
         if ON:
             print(platform_state(r, ON))
         elif any(t.get("type") in ("ghost", "build_wait") for t in tl) and (stuck := robots_stuck(r)):
@@ -934,6 +967,7 @@ if __name__ == "__main__":
             print("棚上げした作業はない")
         else:
             show(do(r, []))
+            nudge_broken(r)
     elif cmd == "spot" and sys.argv[2] == "turret":
         # spot turret <x> <y> [n] [safe|attack]: タレットの置き場所を (x, y) から近い順に探す（20 マス以内）。
         # safe はどのワームからも 26 マス以上（ワームに撃たれない）、attack は最寄りのワームから 18 マス以内（タレットが届く）

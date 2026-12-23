@@ -163,8 +163,8 @@ local function approach_point(c, target, keep)
   return best
 end
 
--- 発射台に重なっている、手の届かない部品
-local NOT_TARGET = { character = true, ["rocket-silo-rocket"] = true, ["rocket-silo-rocket-shadow"] = true, ["cargo-pod"] = true }
+-- 発射台に重なっている手の届かない部品と、箱の上を飛ぶロボット
+local NOT_TARGET = { character = true, ["logistic-robot"] = true, ["construction-robot"] = true, ["rocket-silo-rocket"] = true, ["rocket-silo-rocket-shadow"] = true, ["cargo-pod"] = true }
 
 local function find_target_entity(c, task)
   local s = c.surface
@@ -1026,7 +1026,7 @@ end
 -- clear_ghosts: {type="clear_ghosts", position, radius, name?}  建て直し待ちの印を消す（壊されたタレットの跡など）
 handlers.clear_ghosts = function(c, task)
   local n = 0
-  for _, g in pairs(surface_of(c, task).find_entities_filtered { type = "entity-ghost", force = c.force, position = pos_of(task.position), radius = task.radius or 10 }) do
+  for _, g in pairs(surface_of(c, task).find_entities_filtered { type = task.on and { "entity-ghost", "tile-ghost" } or "entity-ghost", force = c.force, position = pos_of(task.position), radius = task.radius or 10 }) do
     if not task.name or g.ghost_name == task.name then
       g.destroy()
       n = n + 1
@@ -1135,6 +1135,14 @@ handlers.fly = function(c, task)
     return finish(task, false, pf.name .. " is not moving (" .. where .. "); check fuel and oxidizer with act.py platform")
   end
   if task.wait == false and pf.space_connection and pf.speed > 0.05 then return finish(task, true, pf.name .. " departed for " .. task.to) end
+end
+
+-- halt: {type="halt", platform, off?}  飛んでいるプラットフォームの推進を止める。off=true で再開
+handlers.halt = function(c, task)
+  local pf = platform_named(c, task.platform)
+  if not pf then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
+  pf.paused = not task.off
+  finish(task, true, pf.name .. (pf.paused and " paused" or " resumed"))
 end
 
 -- land: {type="land", position?}  プラットフォームから、いま上にいる星へ降りる
@@ -1540,6 +1548,10 @@ handlers.take = function(c, task)
     inv = e.get_inventory(e.type == "lab" and defines.inventory.lab_input or defines.inventory.crafter_input)
     if not inv then return finish(task, false, e.name .. " has no input inventory") end
   end
+  -- 発射台からは、ロケットに積んだ荷物を降ろす
+  if e.type == "rocket-silo" and e.rocket_silo_status == defines.rocket_silo_status.rocket_ready then
+    inv = e.get_inventory(defines.inventory.rocket_silo_attached_cargo_unit)
+  end
   inv = inv or e.type == "character-corpse" and e.get_inventory(defines.inventory.character_corpse) or e.get_output_inventory()
   if not inv then return finish(task, false, "no output inventory") end
   local moved = {}
@@ -1682,9 +1694,52 @@ local function on_hurt(event)
   if event.cause and event.cause.valid and event.cause.type == "unit" then storage.bitten = game.tick end
 end
 
+-- つむぎ号への傷。1 分途切れるまでは同じ一続きとみなし、地上の作業を一度だけ止める
+local SHIP_QUIET = 3600
+local function ship_hit(pf, at, name)
+  local a = storage.ship_attack
+  if not a or game.tick - a.last > SHIP_QUIET then
+    a = { names = {} }
+    storage.ship_attack = a
+  end
+  a.last, a.platform, a.position = game.tick, pf.name, { x = at.x, y = at.y }
+  a.names[name] = true
+end
+
+-- 足場の傷には、知らせてくれるイベントがない
+local function watch_tiles()
+  if game.tick % 60 ~= 0 then return end
+  storage.hurt_tiles = storage.hurt_tiles or {}
+  for _, pf in pairs(game.forces.player.platforms) do
+    if pf.valid and pf.surface then
+      local sum, worst = 0, nil
+      for _, t in pairs(pf.damaged_tiles) do
+        sum = sum + t.damage
+        if not worst or t.damage > worst.damage then worst = t end
+      end
+      if sum > (storage.hurt_tiles[pf.index] or sum) then ship_hit(pf, worst.position, "space-platform-foundation") end
+      storage.hurt_tiles[pf.index] = sum
+    end
+  end
+end
+
+local function ship_alert(c, task)
+  local a = storage.ship_attack
+  if not a or a.alerted or not task then return end
+  -- その船を見ながらの作業なら、絵と結果で分かる
+  if task.on == a.platform or task.platform == a.platform then a.alerted = true return end
+  a.alerted = true
+  local names = {}
+  for n in pairs(a.names) do names[#names + 1] = n end
+  suspend(c, string.format("space platform %s is being hit: %s at (%.1f, %.1f)", a.platform, table.concat(names, ", "), a.position.x, a.position.y))
+end
+
 local function on_damaged(event)
   local e = event.entity
   if e.valid and e == storage.char then return on_hurt(event) end
+  if e.valid and e.force.name == "player" and e.surface.platform and event.final_damage_amount > 0 then
+    return ship_hit(e.surface.platform, e.position, e.name)
+  end
   if not (e.valid and e.force.name == "player" and event.force and event.force.name == "enemy") then return end
   -- 襲撃は虫（unit）が来ること。ワームや地面に残った酸の火は、こちらが巣を攻めた跡なので数えない
   if not (event.cause and event.cause.valid and event.cause.type == "unit") then return end
@@ -1740,6 +1795,7 @@ local function guard(c, task)
   if game.tick % 15 ~= 0 or c.vehicle then return end
   if hurt_alert(c, task) or storage.guard == false then return end
   attack_alert(c, task)
+  ship_alert(c, storage.queue[1])
   task = storage.queue[1]
   local units = c.surface.find_entities_filtered { type = "unit", force = "enemy", position = c.position, radius = GUARD_RADIUS }
   if #units == 0 then
@@ -1869,6 +1925,7 @@ local function on_tick()
   record_frame()
   sample_trains()
   tally_machines()
+  watch_tiles()
   local c = char()
   if not c then
     if not storage.death then return end
@@ -1932,7 +1989,7 @@ for k, v in pairs(defines.direction) do DIR_NAME[v] = k end
 local function remember_lost(e)
   if e.force.name ~= "player" or e.type == "character" or e.type == "entity-ghost" then return end
   local lost = storage.lost or {}
-  local rec = { name = e.name, position = { x = e.position.x, y = e.position.y }, direction = DIR_NAME[e.direction], tick = game.tick }
+  local rec = { name = e.name, position = { x = e.position.x, y = e.position.y }, direction = DIR_NAME[e.direction], tick = game.tick, surface = e.surface.name }
   if e.type == "assembling-machine" and e.get_recipe() then rec.recipe = e.get_recipe().name end
   if e.type == "inserter" and e.use_filters then rec.filter = e.get_filter(1) and e.get_filter(1).name end
   lost[#lost + 1] = rec
