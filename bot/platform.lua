@@ -52,6 +52,12 @@ for _, pf in pairs(f.platforms) do
         have[it.name] = (have[it.name] or 0) + it.count
         c[#c + 1] = it.name .. "×" .. it.count
       end
+      local inv, spilled = hub.get_inventory(defines.inventory.hub_main), 0
+      for _, e in pairs(s.find_entities_filtered{type = "item-entity"}) do spilled = spilled + e.stack.count end
+      local free = inv.count_empty_stacks()
+      o[#o + 1] = string.format("本体の体力 %d/%d、荷物の空き %d / %d 枠%s%s", hub.health, hub.max_health, free, #inv,
+        free <= 5 and "【もうすぐ満杯。満杯だと破砕機が止まり、届いた荷物もこぼれる。使わないかけらは 1 枠に 1 個ずつたまる】" or "",
+        spilled > 0 and "、床にこぼれた物 " .. spilled .. " 個（枠が空けば本体が拾う）" or "")
       o[#o + 1] = "荷物: " .. (#c > 0 and table.concat(c, "、") or "空")
       local by, ghosts, tiles = {}, {}, 0
       for _, e in pairs(s.find_entities_filtered{force = f}) do
