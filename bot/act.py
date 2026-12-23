@@ -741,6 +741,19 @@ PORTABLE_LUA = (
     'rcon.print(string.format("携帯ロボットポートの電気が %.1f / %.0f MJ。%.0f MJ 貯まるまで建設ロボットは飛ばない",q.energy/1e6,q.max_energy/1e6,q.max_energy*0.2/1e6)) return end end')
 
 
+POWER_LUA = (
+    'local now,cap,dry=0,0,0 for _,e in pairs(game.surfaces.nauvis.find_entities_filtered{type="generator",force="player"}) do '
+    'now=now+e.energy_generated_last_tick cap=cap+e.prototype.get_max_energy_production() end '
+    'for _,b in pairs(game.surfaces.nauvis.find_entities_filtered{type="boiler",force="player"}) do if b.status==defines.entity_status.no_fuel then dry=dry+1 end end '
+    'if cap>0 and (now/cap>0.95 or dry>2) then rcon.print(string.format("発電 %.0f / %.0f MW（%.0f%%）、燃料切れのボイラー %d 台",now*60/1e6,cap*60/1e6,100*now/cap,dry)) end')
+
+
+def nudge_power(r):
+    """機械を速くした後に停電しかけるのをくり返したので、余裕がない時だけ出す（第 32・41 話）"""
+    if out := r.lua(POWER_LUA).strip():
+        print(out + "。【機械やモジュールを足す前に、発電と石炭を増やすか、使う電気を減らす】")
+
+
 def nudge_portable(r):
     if out := r.lua(PORTABLE_LUA).strip():
         print(out)
@@ -931,6 +944,7 @@ if __name__ == "__main__":
         nudge_trapped(r, tl)
         nudge_split(tl)
         nudge_coal(r, tl)
+        nudge_power(r)
         if not ON:
             nudge_left_ghosts(r)
             nudge_portable(r)

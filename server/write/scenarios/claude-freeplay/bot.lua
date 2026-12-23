@@ -1032,6 +1032,13 @@ handlers.clear_ghosts = function(c, task)
       n = n + 1
     end
   end
+  if task.on then
+    -- 足場の撤去の印は、印の実体ではなくタイルに付いている
+    for _, e in pairs(surface_of(c, task).find_entities_filtered { type = "deconstructible-tile-proxy", position = pos_of(task.position), radius = task.radius or 10 }) do
+      e.surface.get_tile(e.position).cancel_deconstruction(c.force)
+      n = n + 1
+    end
+  end
   finish(task, n > 0, n > 0 and "cleared " .. n .. " marks" or "no marks near " .. serpent.line(task.position))
 end
 
