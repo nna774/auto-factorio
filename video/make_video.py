@@ -239,6 +239,12 @@ def idle_spans(events):
     return spans
 
 
+def moving_frames(frames, scenes, i, end):
+    """場面のセリフから次のセリフまでのコマ。次が地上と宇宙の切り替わりなら、end のコマは切り替わった後の絵なので使わない"""
+    switched = i + 1 < len(scenes) and scenes[i + 1].get("live")
+    return [f for f in frames if scenes[i]["tick"] < f[0] and (f[0] < end if switched else f[0] <= end)]
+
+
 def is_tour(episode):
     return episode.startswith("tour")
 
@@ -497,7 +503,7 @@ def main():
         wav = work / f"s{i:03d}.wav"
         spoken = yomi.apply(sc["raw"])
         rebuilt["tts"] += cached(wav, ["tts", spoken, SPEAKER], lambda: tts(sc["raw"], wav))
-        moving = [f for f in frames if sc["tick"] < f[0] <= end]
+        moving = moving_frames(frames, scenes, i, end)
         spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
         ov = work / f"s{i:03d}_say.png"
         # --at で撮った絵は、話している場所が操作の場所と違うので静止画のまま

@@ -67,7 +67,7 @@ def main():
     stopped = []  # (絵が止まっている秒数, セリフの番号)
     for i, sc in enumerate(says):
         end = says[i + 1]["tick"] if i + 1 < len(says) else (frames[-1][0] if frames else sc["tick"])
-        moving = [f for f in frames if sc["tick"] < f[0] <= end]
+        moving = mv.moving_frames(frames, says, i, end)
         frozen = voice[i] + TAIL
         if len(moving) >= 2:
             spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
