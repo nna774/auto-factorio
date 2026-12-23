@@ -47,7 +47,7 @@
   - 話数と、始めるセーブ（`ep(NN-1)-end`）
   - BGM: `NOTES.md` の BGM の記録で、一番前に使った曲
   - 前の話から入った道具
-  - YouTube の上限で上がらなかった話は、プレイ担当が `--no-upload` で final.mp4 まで作って終える。司令塔は、`uploadLimitExceeded` はチャンネルごとの本数制限で、Google Cloud の割り当ての画面には出ない。日付の変わり目ではなく、しばらくたつと戻る（第 30 話は 02:30 頃に断られ、約 11 時間後の 13:30 頃に通った）。半日ほど空けて 1 回試し、通ったら、上がっていない話を古い順に `tools/youtube-upload epNN` で限定公開に上げ、`logs/uploads/epNN.json` をコミットしてからユーザーに URL を伝える。上がっていない話は `video/out/epNN/final.mp4` があって `logs/uploads/epNN.json` がない話。
+  - YouTube の上限で上がらなかった話は、プレイ担当が `--no-upload` で final.mp4 まで作って終える。司令塔は半日ほど空けて 1 回試し、上がっていない話を古い順に `tools/youtube-upload epNN` で限定公開に上げ、`logs/uploads/epNN.json` をコミットしてからユーザーに URL を伝える。`uploadLimitExceeded` はチャンネルごとの本数制限で、Google Cloud の割り当ての画面には出ず、しばらくたつと戻る（第 30 話は 02:30 頃に断られ、13:30 頃に通った）。上がっていない話は `video/out/epNN/final.mp4` があって `logs/uploads/epNN.json` がない話。
   - YouTube Data API の割り当ては、1 日に約 160 本上げられるまで増えている（2026-12-22、ユーザーから）。API の割り当てを気にして話数や上げる時間を絞らなくてよい。
   - 尺は 15 分前後を目指し、トークンを抑えるために尺を削らないこと。後始末は `tools/finish-episode epNN <BGM>` を裏で 1 回流すこと。
   - 道具は直さず報告すること。終わったら司令塔に知らせること。公開はしないこと。
@@ -55,7 +55,22 @@
 - `DIRECTION.md` と brief には、プレイヤーが知りえない情報を書かない。座標や場所は、これまでの話で地図に表示済みの物だけにする（第 16 話で、マップ生成の値から調べた原油の場所を書いてしまい、撮り直した）。不具合の切り分けで生成を調べるのはよいが、結果は「生成は正常」程度にとどめる。
 - プレイ担当から道具の相談が転送されてきたら、司令塔が作る。
 
+- `start_session` は、ユーザーの言葉で始まった番でしか通らない。ユーザーが Remote Control で話している時は `cwd` を付けると断られるので、付けない。先に「brief を待て」とだけ書いて起こし、`SendMessage` で brief を送り、`get_session` でモデルが `claude-opus-5-6` かを見る。brief には、作業場所は本体だけだと書く。
+- 上げた動画を直して差し替える時は、`--replace`（先に消す）を使わない。`logs/uploads/epNN.json` をよけて新しい物を上げ、公開して開けるのを確かめてから、ユーザーの承認を得て古い物を消す。
+
+## ローカルのモデルに遊ばせる（`local/play.py`）
+
+ユーザーの別の Mac で動く gpt-oss:20b（文脈 32k）に、同じ世界・同じ方針で 1 話遊ばせて比べる（2026-12-23、ユーザーから）。話の名前は `oss32` のように付け、普通の話とは別に残す。
+
+1. Ollama が `http://127.0.0.1:11434` に見えることを確かめる（`curl -s http://127.0.0.1:11434/api/tags`）。
+2. プレイ担当と同じように、`logs/current-episode` を `oss32` にし、`ep31-end` でサーバーを、続けてカメラを起こし、`act.py camera` を打つ。
+3. 本体で `python3 -u local/play.py oss32 --direction local/direction-32.md > logs/oss32/out.txt 2>&1` を裏で流す（1 手 30〜100 秒、全部で 2〜6 時間）。止まったら同じコマンドで続きから始まる。話を変える時は、その話の方針を `local/direction-NN.md` に写す。
+4. 終わると地図と `oss32-end` のセーブができる。サムネイル・概要欄を用意して `tools/finish-episode oss32 <BGM> --no-upload`。やり取りは `logs/oss32/local.jsonl`、トークンは `usage.jsonl`。
+5. 比べる物: 同じ品の 1 分の数、研究、建てた物、失敗した操作の割合、死んだ回数、トークン、動画。渡す手順と道具が違うので、モデルだけの比較ではない。
+
 ## 道具を試す
+
+- worktree から試す時は `tools/test-save epNN-end` で試験用の世界を作り、本体の `server/` で `./start.sh test-x` を起こすのが早い。終わったら `test-x.zip` を消す。
 
 - サーバーが動いているか、先に確かめる（`pgrep -f "Factorio/factorio.app" >/dev/null && echo 動いている`。`pgrep -fl` は引数に RCON のパスワードが出るので使わない）。プレイ中なら、読むだけの確認しかしない。
 - 試す時の手順:
