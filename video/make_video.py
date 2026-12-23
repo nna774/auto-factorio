@@ -239,10 +239,24 @@ def idle_spans(events):
     return spans
 
 
-def moving_frames(frames, scenes, i, end):
-    """場面のセリフから次のセリフまでのコマ。次が地上と宇宙の切り替わりなら、end のコマは切り替わった後の絵なので使わない"""
-    switched = i + 1 < len(scenes) and scenes[i + 1].get("live")
-    return [f for f in frames if scenes[i]["tick"] < f[0] and (f[0] < end if switched else f[0] <= end)]
+def surface_switches(events):
+    """セリフごとに、次のセリフまでの間で地上と宇宙が入れ替わる最初の tick（入れ替わらなければ None）"""
+    out, on = [], None
+    for ev in events:
+        if ev["event"] == "say":
+            on = ev.get("on") or None
+            out.append(None)
+        elif ev["event"] == "do" and out and out[-1] is None and (ev.get("on") or None) != on:
+            out[-1] = ev["tick"]
+    return out
+
+
+def moving_frames(frames, scenes, i, end, switches):
+    """場面のセリフから次のセリフまでのコマ。地上と宇宙が切り替わる所のコマは、切り替わった後の絵なので使わない"""
+    until = switches[i]
+    if until is None and i + 1 < len(scenes) and scenes[i + 1].get("live"):
+        until = end
+    return [f for f in frames if scenes[i]["tick"] < f[0] and (f[0] <= end if until is None else f[0] < until)]
 
 
 def is_tour(episode):
@@ -482,6 +496,7 @@ def main():
                            "at": parse_time(ev["at"]), "goal": goal, "frame": ev.get("frame"), "live": ev.get("live", False)})
 
     idle = idle_spans(events)
+    switches = surface_switches([ev for ev in events if ev["event"] != "say" or ev["tick"] >= args.since_tick])
     first_at = parse_time(events[0]["at"]) if args.episode and events else (scenes[0]["at"] if scenes else None)
     base = tokens_at(curve, first_at) if first_at else (0, 0)
     clips = []
@@ -503,7 +518,7 @@ def main():
         wav = work / f"s{i:03d}.wav"
         spoken = yomi.apply(sc["raw"])
         rebuilt["tts"] += cached(wav, ["tts", spoken, SPEAKER], lambda: tts(sc["raw"], wav))
-        moving = moving_frames(frames, scenes, i, end)
+        moving = moving_frames(frames, scenes, i, end, switches)
         spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
         ov = work / f"s{i:03d}_say.png"
         # --at で撮った絵は、話している場所が操作の場所と違うので静止画のまま

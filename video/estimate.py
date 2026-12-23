@@ -21,6 +21,7 @@ SPEED_SCALE = 1.15  # make_video.tts と同じ話速
 TAIL = 0.4  # narration_clip が音声の後ろに足す秒数
 STILL_MAX = 0.4
 STILL_LONG = 10
+SILENT_LONG = 20
 
 
 def voice_seconds(text):
@@ -53,6 +54,7 @@ def main():
     frames = sorted((int(p.stem), p) for p in (mv.FRAMES / ep).glob("*.[pj][np]g") if p.stat().st_size > 0)
     says = [ev for ev in events if ev["event"] == "say"]
     idle = mv.idle_spans(events)
+    switches = mv.surface_switches(events)
 
     voice, how = [pace.text_seconds(s["text"]) for s in says], "文字列から"
     if args.voicevox:
@@ -65,9 +67,11 @@ def main():
     # make_video の既定（live）では、話の途中から操作を流すので、場面の長さは重ならない分だけ延びる
     action = 0.0
     stopped = []  # (絵が止まっている秒数, セリフの番号)
+    silent = []  # (話の後に無言の操作が続く秒数, セリフの番号)
     for i, sc in enumerate(says):
         end = says[i + 1]["tick"] if i + 1 < len(says) else (frames[-1][0] if frames else sc["tick"])
-        moving = mv.moving_frames(frames, says, i, end)
+        before = action
+        moving = mv.moving_frames(frames, says, i, end, switches)
         frozen = voice[i] + TAIL
         if len(moving) >= 2:
             spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
@@ -80,6 +84,7 @@ def main():
                 action += max(0.0, hold + act * k - narr)
                 frozen = hold + max(0.0, narr - hold - act * k)
         stopped.append((frozen, i))
+        silent.append((action - before, i))
 
     print(f"{ep}: 今の見込み {mmss(talk + action)}（セリフ {mmss(talk)}＋セリフに重ならない操作 {mmss(action)}）")
     still = sum(s for s, _ in stopped)
@@ -89,6 +94,12 @@ def main():
         print(f"  {STILL_LONG} 秒以上止まるセリフ {len(long)} 本。長い順:")
         for s, i in long[:5]:
             print(f"    {s:.0f} 秒 [{says[i]['tick']}] {says[i]['text'][:30]}…")
+    quiet = [(s, i) for s, i in sorted(silent, reverse=True) if s >= SILENT_LONG]
+    if quiet:
+        print(f"  話の後に {SILENT_LONG} 秒以上、無言の操作が続く所 {len(quiet)} か所。セリフを足すか、act.py cut <始め> <終わり> で早送りにする:")
+        for s, i in quiet[:5]:
+            end = says[i + 1]["tick"] if i + 1 < len(says) else frames[-1][0]
+            print(f"    {s:.0f} 秒 [{says[i]['tick']}〜{end}] {says[i]['text'][:30]}…")
     print(f"  say {len(says)} 個・{sum(len(s['text']) for s in says)} 文字、セリフの長さは{how}見積もった")
 
 
