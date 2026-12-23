@@ -1,0 +1,58 @@
+local f = game.forces.player
+local want = NAME
+local names, states = {}, {}
+for k, v in pairs(defines.entity_status) do names[v] = k end
+for k, v in pairs(defines.space_platform_state) do states[v] = k end
+local found = 0
+for _, pf in pairs(f.platforms) do
+  if want == "" or pf.name == want then
+    found = found + 1
+    local o = {}
+    o[#o + 1] = string.format("%s: %s、場所 %s%s", pf.name, states[pf.state] or pf.state, pf.space_location and pf.space_location.name or "移動中",
+      pf.speed ~= 0 and string.format("、速さ %.1f", pf.speed) or "")
+    local s, hub = pf.surface, pf.hub
+    if not (s and hub) then
+      o[#o + 1] = "本体はまだない（スターターパックを待っている）"
+    else
+      local x1, y1, x2, y2, n = 1e9, 1e9, -1e9, -1e9, 0
+      for _, t in pairs(s.find_tiles_filtered{name = "space-platform-foundation"}) do
+        local p = t.position
+        x1, x2, y1, y2, n = math.min(x1, p.x), math.max(x2, p.x), math.min(y1, p.y), math.max(y2, p.y), n + 1
+      end
+      o[#o + 1] = string.format("足場 %d 枚（x=%d〜%d・y=%d〜%d のマス）、本体は (0, 0) の 8×8", n, x1, x2, y1, y2)
+      local have = {}
+      local c = {}
+      for _, it in pairs(hub.get_inventory(defines.inventory.hub_main).get_contents()) do
+        have[it.name] = (have[it.name] or 0) + it.count
+        c[#c + 1] = it.name .. "×" .. it.count
+      end
+      o[#o + 1] = "荷物: " .. (#c > 0 and table.concat(c, "、") or "空")
+      local by, ghosts, tiles = {}, {}, 0
+      for _, e in pairs(s.find_entities_filtered{force = f}) do
+        if e.type == "entity-ghost" then
+          local it = e.ghost_prototype.items_to_place_this[1]
+          ghosts[it.name] = (ghosts[it.name] or 0) + it.count
+        elseif e.type == "tile-ghost" then
+          tiles = tiles + 1
+        elseif e ~= hub and e.type ~= "cargo-pod" then
+          local k = e.name .. (e.status and (" " .. (names[e.status] or e.status)) or "")
+          by[k] = (by[k] or 0) + 1
+        end
+      end
+      if tiles > 0 then ghosts["space-platform-foundation"] = tiles end
+      local b = {}
+      for k, v in pairs(by) do b[#b + 1] = k .. " " .. v end
+      table.sort(b)
+      o[#o + 1] = "設備: " .. (#b > 0 and table.concat(b, "、") or "本体だけ")
+      local g = {}
+      for k, v in pairs(ghosts) do
+        local h = have[k] or 0
+        g[#g + 1] = k .. " " .. v .. (h < v and "（荷物に " .. h .. "。足りない。ロケットで送る）" or "")
+      end
+      table.sort(g)
+      o[#o + 1] = "まだ建っていない印: " .. (#g > 0 and table.concat(g, "、") or "なし")
+    end
+    rcon.print(table.concat(o, "\n"))
+  end
+end
+if found == 0 then rcon.print("そのプラットフォームはない: " .. want) end

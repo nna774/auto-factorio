@@ -197,6 +197,15 @@ end
 
 local handlers = {}
 
+-- on = "つむぎ号" の付いた作業は、地上にいたまま、そのプラットフォームの画面を開いて行う
+local function surface_of(c, task)
+  if not task.on then return c.surface end
+  for _, pf in pairs(c.force.platforms) do
+    if pf.valid and pf.name == task.on and pf.surface then return pf.surface, pf end
+  end
+  error("no space platform named " .. tostring(task.on))
+end
+
 local NEAR_ENOUGH = 5
 
 -- walk: {type="walk", position={x,y}, radius?}
@@ -807,7 +816,7 @@ handlers.ghost = function(c, task)
   local name = resolve_place(task)
   if not name then return finish(task, false, "unknown entity " .. tostring(task.name)) end
   if task.bar then return finish(task, false, "a ghost cannot hold bar; use set_bar after it is built") end
-  local s, dir = c.surface, task.direction and defines.direction[task.direction] or defines.direction.north
+  local s, dir = surface_of(c, task), task.direction and defines.direction[task.direction] or defines.direction.north
   if not c.force.is_chunk_charted(s, { math.floor(p.x / 32), math.floor(p.y / 32) }) then return finish(task, false, "not charted yet: " .. serpent.line(p)) end
   local where = name .. " at " .. serpent.line(p)
   local same = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
@@ -833,14 +842,29 @@ handlers.ghost = function(c, task)
 end
 
 -- build_wait: {type="build_wait", ticks=3600?, position?, radius?}  印（ghost と置き換え）が全部建つまで待つ。position を付けると半径の中だけ
+-- unbuild: {type="unbuild", on="つむぎ号", position, name?}  印なら消し、建っている物なら撤去の印を付ける（本体が片付けて荷物に戻す）
+handlers.unbuild = function(c, task)
+  local s = surface_of(c, task)
+  for _, e in pairs(s.find_entities_filtered { position = pos_of(task.position), radius = 0.8, force = c.force }) do
+    if e.type ~= "space-platform-hub" and (not task.name or e.name == task.name or (e.type == "entity-ghost" and e.ghost_name == task.name)) then
+      local what = (e.type == "entity-ghost" or e.type == "tile-ghost") and "mark removed: " .. e.ghost_name or "marked for removal: " .. e.name
+      local ok = true
+      if e.type == "entity-ghost" or e.type == "tile-ghost" then e.destroy() else ok = e.order_deconstruction(c.force) end
+      return finish(task, ok, what .. " at " .. serpent.line(task.position))
+    end
+  end
+  finish(task, false, "no entity at " .. serpent.line(task.position))
+end
+
 handlers.build_wait = function(c, task)
   task.left = (task.left or task.ticks or 3600) - 1
   if task.left > 0 and task.left % 30 ~= 0 then return end
   local at = task.position and { position = pos_of(task.position), radius = task.radius or 30 } or {}
-  local n = c.surface.count_entities_filtered { name = "entity-ghost", force = c.force, position = at.position, radius = at.radius }
-    + c.surface.count_entities_filtered { to_be_upgraded = true, force = c.force, position = at.position, radius = at.radius }
+  local s = surface_of(c, task)
+  local n = s.count_entities_filtered { name = task.on and { "entity-ghost", "tile-ghost" } or "entity-ghost", force = c.force, position = at.position, radius = at.radius }
+    + s.count_entities_filtered { to_be_upgraded = true, force = c.force, position = at.position, radius = at.radius }
   if n == 0 then return finish(task, true, "all built") end
-  if task.left <= 0 then finish(task, false, n .. " still not built (see act.py ghosts)") end
+  if task.left <= 0 then finish(task, false, n .. " still not built (see act.py " .. (task.on and "platform)" or "ghosts)")) end
 end
 
 -- request: {type="request", item, count, max_wait?}  物流ロボットに、手持ちが count 個になるまで運ばせる。count = 0 で注文をやめる
@@ -892,7 +916,7 @@ end
 -- splitter: {type="splitter", position, filter?, priority?, input_priority?}  置いてある分配器の設定を変える
 handlers.splitter = function(c, task)
   local p = pos_of(task.position)
-  local e = c.surface.find_entities_filtered { position = p, radius = 1, type = "splitter", force = c.force, limit = 1 }[1]
+  local e = surface_of(c, task).find_entities_filtered { position = p, radius = 1, type = "splitter", force = c.force, limit = 1 }[1]
   if not e then return finish(task, false, "no splitter near " .. serpent.line(p)) end
   set_splitter(e, task)
   finish(task, true, string.format("splitter at %s: filter %s, output %s, input %s", serpent.line(e.position),
@@ -913,7 +937,7 @@ end
 -- tile: {type="tile", item="landfill", positions={{x,y},...}} か area={{x1,y1},{x2,y2}}  埋め立て材などのタイルを置く。
 -- 届く所から置き、届く所がなくなったら次の所へ自分で歩く。埋め立て材は水の上だけ、ほかは水でない所だけに置く
 handlers.tile = function(c, task)
-  local s = c.surface
+  local s = surface_of(c, task)
   local ip = prototypes.item[task.item or "landfill"]
   local res = ip and ip.place_as_tile_result
   if not res then return finish(task, false, "not a tile item: " .. tostring(task.item)) end
@@ -928,6 +952,16 @@ handlers.tile = function(c, task)
     for _, q in pairs(task.positions or {}) do local p = pos_of(q) task.todo[#task.todo + 1] = { x = math.floor(p.x), y = math.floor(p.y) } end
   end
   local want = res.result.name
+  if task.on then
+    local n = 0
+    for _, t in ipairs(task.todo) do
+      if s.get_tile(t.x, t.y).name ~= want and not s.find_entities_filtered { type = "tile-ghost", position = { t.x + 0.5, t.y + 0.5 }, limit = 1 }[1] then
+        s.create_entity { name = "tile-ghost", inner_name = want, position = { t.x + 0.5, t.y + 0.5 }, force = c.force }
+        n = n + 1
+      end
+    end
+    return finish(task, true, "marked " .. n .. " " .. want)
+  end
   local is_fill = task.item == nil or task.item == "landfill"
   local function needs(t)
     local tile = s.get_tile(t.x, t.y)
@@ -1101,9 +1135,9 @@ end
 -- insert: {type="insert", position, name?(entity), item, count}
 -- recipe: {type="recipe", position={x,y}, recipe=...}  手の届く組立機のレシピを決める
 handlers.recipe = function(c, task)
-  local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 0.8, type = "assembling-machine", limit = 1 }[1]
+  local e = surface_of(c, task).find_entities_filtered { position = pos_of(task.position), radius = 0.8, type = "assembling-machine", limit = 1 }[1]
   if not e then return finish(task, false, "no assembling machine at " .. serpent.line(task.position)) end
-  if not reach_or_walk(c, task, e) then return end
+  if not task.on and not reach_or_walk(c, task, e) then return end
   e.set_recipe(task.recipe)
   finish(task, true, "recipe " .. task.recipe)
 end
@@ -1410,9 +1444,11 @@ local function record_frame()
   local c = char()
   if not (p and c) then return end
   -- 夜は「夜と分かる程度」に暗さを抑える（daytime: 0=正午, 0.5=真夜中）
-  local d = c.surface.daytime
+  local s, at = c.surface, c.position
+  if rec.on then s, at = surface_of(c, rec), rec.position end
+  local d = s.daytime
   if d > 0.5 then d = 1 - d end
-  game.take_screenshot { player = p, daytime = math.min(d, 0.32), position = c.position, resolution = { 1280, 720 },
+  game.take_screenshot { player = p, surface = s, daytime = math.min(d, 0.32), position = at, resolution = { 1280, 720 },
     zoom = rec.zoom or 1.1, show_gui = true, show_entity_info = true, quality = 85,
     path = string.format("%s/%08d.jpg", rec.dir, game.tick) }
 end
