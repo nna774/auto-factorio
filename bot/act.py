@@ -26,7 +26,7 @@
   act.py find <資源名>          地図に表示済みの所（レーダーで見えた所も）から、その資源の場所を近い順に出す（crude-oil など）
   act.py bottleneck [品名] [--want N]
                                 その品（省くと研究所）から材料をさかのぼり、詰まっている所と理由を出す。--want で 1 分 N 個に要る台数も
-  act.py rate [--1m] [item ...] その品の 1 分あたりの生産・消費（直近 10 分）。省くと板・中間品・研究パックなど
+  act.py rate [--1m] [品名か液体 ...] その品の 1 分あたりの生産・消費（直近 10 分）。省くと板・中間品・研究パックなど
   act.py belts <品名>           その品がどのベルトに何個のっているか、多い所から（手で拾う場所や、たまっている所を探す時に）
   act.py peek <x> <y> | peek X,Y [X,Y ...]
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
@@ -403,6 +403,8 @@ DESCRIBE_LUA = (
     'local c={} for k=1,(e.get_max_inventory_index and e.get_max_inventory_index() or 0) do local inv=e.get_inventory(k) '
     'if inv then for _,it in pairs(inv.get_contents()) do c[#c+1]=it.name.."x"..it.count end end end '
     'if #c>0 then l=l.." ["..table.concat(c,",").."]" end '
+    'if e.type=="rocket-silo" then local rs for k,v in pairs(defines.rocket_silo_status) do if v==e.rocket_silo_status then rs=k end end '
+    'l=l..string.format(" 部品 %d/%d ロケット=%s",e.rocket_parts,e.prototype.rocket_parts_required,rs) end '
     'if e.type=="inserter" then l=l..string.format(" from (%g,%g) to (%g,%g)",e.pickup_position.x,e.pickup_position.y,e.drop_position.x,e.drop_position.y) '
     'if e.use_filters then local f={} for k=1,e.filter_slot_count do local fi=nm(e.get_filter(k)) if fi then f[#f+1]=fi end end l=l.." filter="..table.concat(f,"/") end end '
     'if e.type=="transport-belt" or e.type=="underground-belt" or e.type=="splitter" then '
@@ -591,6 +593,13 @@ def nudge_after_place(r, tasks):
             print("\n".join(lines[:6]) + (f"\nほか {len(lines) - 6} 件" if len(lines) > 6 else ""))
 
 
+def nudge_trapped(r, tasks):
+    """置いた物で自分の出口をふさいでいたら、その場で知らせる（第 33 話は 2 回閉じ込められ、次の walk まで気づかなかった）"""
+    if any(t.get("type") == "place" for t in tasks):
+        if out := r.lua(Path(__file__).with_name("trapped.lua").read_text()).strip():
+            print(out)
+
+
 def nudge_short_action(text, ticks):
     """話が操作より長く、絵が止まる秒数を知らせる。say なしの do を続ければ、同じセリフの絵になる（第 28 話は止まる時間の 4 割がこれ）"""
     import pace
@@ -679,6 +688,7 @@ if __name__ == "__main__":
         st = do(r, tasks, zoom=zoom)
         show(st, every)
         nudge_after_place(r, tl)
+        nudge_trapped(r, tl)
         nudge_coal(r, tl)
         if any(t.get("type") in ("ghost", "build_wait") for t in tl) and (stuck := robots_stuck(r)):
             print(stuck)
@@ -854,7 +864,7 @@ if __name__ == "__main__":
             f'local o={{}} for i=1,math.min({n},#c) do o[#o+1]=c[i][2]..","..c[i][3] end rcon.print(table.concat(o," "))'))
     elif cmd == "camera":
         # 参加したカメラ役を観戦モードにして、ボットのキャラクターに追従させる
-        print(r.lua(
+        out = r.lua(
             'local p=game.players[1] if not (p and p.connected) then rcon.print("camera not connected") return end '
             'if p.controller_type==defines.controllers.cutscene then p.exit_cutscene() end '
             'local ch=p.character p.set_controller{type=defines.controllers.spectator} '
@@ -862,7 +872,10 @@ if __name__ == "__main__":
             'local c=remote.call("claude","character") p.teleport(c.position) p.centered_on=c '
             # 録画のスクショと同じく、ウィンドウもアルトモードで見せる
             'p.game_view_settings.show_entity_info=true '
-            'rcon.print("camera ready")'))
+            'rcon.print("camera ready")').strip()
+        print(out)
+        if out != "camera ready":
+            sys.exit(1)
     elif cmd == "say":
         st = status(r)
         update_hud(r, st)
@@ -1023,10 +1036,12 @@ if __name__ == "__main__":
         names = [a for a in sys.argv[2:] if a != "--1m"] or [
             "iron-plate", "copper-plate", "steel-plate", "electronic-circuit", "iron-gear-wheel", "automation-science-pack",
             "logistic-science-pack", "chemical-science-pack", "firearm-magazine", "stone-wall"]
-        out = (r.lua('local st=game.forces.player.get_item_production_statistics(game.surfaces[1]) '
+        out = (r.lua('local f=game.forces.player local items=f.get_item_production_statistics(game.surfaces[1]) '
+                    'local fluids=f.get_fluid_production_statistics(game.surfaces[1]) '
                     f'local p=defines.flow_precision_index.{"one_minute" if recent else "ten_minutes"} local o={{}} '
                     f'for _,n in pairs(helpers.json_to_table({lua_str(json.dumps(names))})) do '
-                    'o[#o+1]=string.format("%s: 作る %.0f / 使う %.0f", n, '
+                    'local st=prototypes.item[n] and items or prototypes.fluid[n] and fluids '
+                    'o[#o+1]=not st and n..": そんな品も液体もない" or string.format("%s: 作る %.0f / 使う %.0f", n, '
                     'st.get_flow_count{name=n,category="input",precision_index=p}, '
                     'st.get_flow_count{name=n,category="output",precision_index=p}) end '
                     'rcon.print(table.concat(o,"|"))'))

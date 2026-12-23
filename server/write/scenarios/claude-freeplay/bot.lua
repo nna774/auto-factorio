@@ -641,7 +641,8 @@ end
 -- place と ghost の name を、建物の名前・要る品・要る数にする
 local function resolve_place(task)
   -- 品名と建物名が違う物がある（レールは品 rail を置くと straight-rail になる）。どちらで渡されても置けるようにする
-  local name, item, need = task.name, task.item, 1
+  -- 置く物を item だけで書いても読む
+  local name, item, need = task.name or task.item, task.name and task.item, 1
   if not prototypes.entity[name] and prototypes.item[name] and prototypes.item[name].place_result then
     item = item or name
     name = prototypes.item[name].place_result.name
@@ -1155,6 +1156,35 @@ handlers.take = function(c, task)
     end
   end
   finish(task, true, "took " .. (#moved > 0 and table.concat(moved, ", ") or "nothing"))
+end
+
+-- launch: {type="launch", position, platform="名前"}  スターターパックを積んだロケットで、新しい宇宙プラットフォームを作りに行く。
+-- プラットフォームを作ると、パックを積んだ発射台が次の tick に自分で打ち上げる
+handlers.launch = function(c, task)
+  if task.made then
+    if task.made.state == defines.space_platform_state.starter_pack_on_the_way then
+      return finish(task, true, "launched to space platform " .. task.made.name)
+    end
+    task.left = task.left - 1
+    if task.left <= 0 then
+      task.made.destroy(0)
+      finish(task, false, "the silo did not launch; the platform was removed")
+    end
+    return
+  end
+  local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 5, type = "rocket-silo", limit = 1 }[1]
+  if not e then return finish(task, false, "no rocket silo at " .. serpent.line(task.position)) end
+  if not reach_or_walk(c, task, e) then return end
+  if e.rocket_silo_status ~= defines.rocket_silo_status.rocket_ready then
+    return finish(task, false, "rocket is not ready (parts " .. e.rocket_parts .. ")")
+  end
+  local pack = "space-platform-starter-pack"
+  if e.get_inventory(defines.inventory.rocket_silo_rocket).get_item_count(pack) == 0 then
+    return finish(task, false, "insert " .. pack .. " into the silo first")
+  end
+  task.made = c.force.create_space_platform { name = task.platform, planet = c.surface.planet.name, starter_pack = pack }
+  task.left = 120
+  if not task.made then finish(task, false, "cannot create a space platform") end
 end
 
 -- wait: {type="wait", ticks=n}
