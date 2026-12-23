@@ -64,16 +64,16 @@
 ユーザーの別の Mac で動く gpt-oss:20b（文脈 32k）に、同じ世界・同じ方針で 1 話遊ばせて比べる（2026-12-23、ユーザーから）。話の名前は `oss32` のように付け、普通の話とは別に残す。話し手はずんだもん（つむぎの話と聞き分けられるように、ユーザーから）。声・立ち絵・クレジットは、話の名前が `oss` で始まると `video/cast.py` で切り替わる。立ち絵は坂本アヒル氏の V3.2（https://seiga.nicovideo.jp/seiga/im11206626）を `assets/zundamon/` に展開し、`video/psd_extract.py` → `video/tachie.py zundamon` で作る。概要欄に「VOICEVOX:ずんだもん」を書き、公開の前にセリフを全部読んで、東北ずん子・ずんだもんプロジェクトのガイドライン（https://zunko.jp/guideline.html）に触れる物がないか見る。
 
 1. Ollama が `http://127.0.0.1:11434` に見えることを確かめる（`curl -s http://127.0.0.1:11434/api/tags`）。
-2. プレイ担当と同じように、`logs/current-episode` を `oss32` にし、`ep31-end` でサーバーを、続けてカメラを起こし、`act.py camera` を打つ。
-3. 本体で `python3 -u local/play.py oss32 --direction local/direction-32.md > logs/oss32/out.txt 2>&1` を裏で流す（1 手 30〜100 秒、返事を待つ時間は合計 7 時間まで。`--hours` で変えられる）。止まったら同じコマンドで続きから始まる。話を変える時は、その話の方針を `local/direction-NN.md` に写す。
+2. ワークツリーで、下の「2 組目を立てる」のとおりにサーバーとカメラを起こす。本編の撮影と同時に進められる。`logs/current-episode` を `oss32` にし、`ep31-end` で起こして `act.py camera` を打つ。
+3. 同じワークツリーで `python3 -u local/play.py oss32 --direction local/direction-32.md > logs/oss32/out.txt 2>&1` を裏で流す（1 手 30〜100 秒、返事を待つ時間は合計 7 時間まで。`--hours` で変えられる）。止まったら同じコマンドで続きから始まる。話を変える時は、その話の方針を `local/direction-NN.md` に写す。
 4. 終わると地図と `oss32-end` のセーブができる。サムネイル・概要欄を用意して `tools/finish-episode oss32 <BGM> --no-upload`。やり取りは `logs/oss32/local.jsonl`、トークンは `usage.jsonl`。
 5. 比べる物: 同じ品の 1 分の数、研究、建てた物、失敗した操作の割合、死んだ回数、トークン、動画。渡す手順と道具が違うので、モデルだけの比較ではない。
 
 ## 道具を試す
 
-- worktree から試す時は `tools/test-save epNN-end` で試験用の世界を作り、本体の `server/` で `./start.sh test-x` を起こすのが早い。終わったら `test-x.zip` を消す。
+- worktree から試す時は `tools/test-save epNN-end` で試験用の世界を worktree に作り、2 組目として起こす。終わったら `test-x.zip` を消す。
 
-- サーバーが動いているか、先に確かめる（`pgrep -f "Factorio/factorio.app" >/dev/null && echo 動いている`。`pgrep -fl` は引数に RCON のパスワードが出るので使わない）。プレイ中なら、読むだけの確認しかしない。
+- 本体のサーバーが動いているか、先に確かめる（`lsof -nP -iTCP:27015 -sTCP:LISTEN`。2 組目が動いている時があるので、プロセスの名前では見分けられない。`pgrep -fl` は引数に RCON のパスワードが出るので使わない）。プレイ中なら、読むだけの確認しかしない。
 - 試す時の手順:
   1. `echo none > logs/current-episode`（話のタイムラインに書き込まないため）
   2. `cd server && ./start.sh epNN-end`（`_work.zip` に写してから読むので、元のセーブは書き換わらない）。`bot.lua` を直したなら、先に `tools/patch-save epNN-end`
@@ -81,7 +81,12 @@
   4. `python3 bot/act.py stop`（セーブしてから止める。`/quit` だけではセーブが残らないことがあった）
   5. `rm -rf logs/none camera/write/script-output/frames/none`
   6. `git checkout logs/current-episode`
-- worktree の司令塔から試す時は、`server/rcon-password` を本体の物へのシンボリックリンクにし（中身は表示しない）、サーバーは本体の `server/start.sh` で起こす。worktree の `act.py stop` は worktree の `server/write/saves` を見張るのでセーブの終わりを待ちきれず、`/quit` を送らない。止める時は本体の `act.py stop` を使うか、セーブが終わったのをサーバーのログで見てから RCON で `/quit` を送る。`logs/current-episode` は、使う `act.py` の側（worktree なら worktree）で `none` にする。
+- 2 組目を立てる（本編の撮影中に試す・別の話を撮る時）: サーバー・カメラ・`act.py` は、どれも自分のフォルダーの `write/` と `logs/` を使うので、ワークツリーごとに分かれる。
+  1. `server/rcon-password` を本体の物へのシンボリックリンクにする（中身は表示しない）
+  2. `echo "27016 34198" > server/ports`（RCON とゲームのポート。無ければ本体と同じ 27015 と 34197 になる）
+  3. 本体の `server/write/mods`、`camera/write/mods`、`camera/write/player-data.json` を写す（`player-data.json` が無いと、カメラの名前が `camera` にならない）。始めるセーブも `server/write/saves/` に写す
+  4. `server/start.sh <セーブ>`、続けて `camera/start.sh`。`logs/current-episode` もワークツリーの物を書き換える
+  5. 撮った絵はワークツリーの `camera/write/` にある。ワークツリーを消す前に、残す物を本体へ移す
 - `--new` では起こさない（世界が消える）。
 - ゲームの時間は `do` の task が動いている間だけ進む（それ以外は止まっている）。時間が要る確かめ（地図の記録、燃料の減りなど）は `do '[{"type":"wait","ticks":180}]'` で進める。
 - `r.lua` で送る Lua（`HUD_LUA`、`map.lua` など）に `--` コメントを書かない。改行が空白に変わり、それより後ろが全部コメントになる。
