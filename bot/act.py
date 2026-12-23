@@ -1,7 +1,8 @@
 """Claude 用の操作 CLI。
   act.py status                 状態を表示
-  act.py do [--say '<text>'] [--all] [--zoom Z] '<json tasks>'
-                                タスクを積み、完了（自動ポーズ）まで待って状態を表示。--say で先に話す（say と同じ）
+  act.py do [--say '<text>' [--point X,Y]] [--all] [--zoom Z] '<json tasks>'
+                                タスクを積み、完了（自動ポーズ）まで待って状態を表示。--say で先に話す（say と同じ）。
+                                --point は話で指す物の場所。字幕やつむぎに隠れる時は、話す前に止まる
   act.py goal '<text>'          現在の目標を記録（画面表示用）
   act.py say [--at X,Y [--zoom Z] [--recap]] '<text>'
                                 実況のナレーションを記録（動画の場面の区切りにもなる）。--at でその場所の絵にする（レーダーで見えている所だけ。締めのまとめは --recap でどこでも）
@@ -80,13 +81,13 @@ def record(event, **fields):
 from rcon import RCON
 
 
-class PlatformRCON(RCON):
-    """地上の面を指す Lua を、--on のプラットフォームの面に向ける"""
+class SurfaceRCON(RCON):
+    """Lua の game.surfaces[1] を、つむぎが今いる星の面に向ける。--on の時は、そのプラットフォームの面に向ける"""
 
     def lua(self, code):
-        return super().lua(code.replace(
-            "game.surfaces[1]",
-            f"(function() for _,p in pairs(game.forces.player.platforms) do if p.name=={lua_str(ON)} and p.surface then return p.surface end end end)()"))
+        here = ('(function() local c=remote.call("claude","character") return c and c.valid and c.surface or game.surfaces[1] end)()' if not ON else
+                f"(function() for _,p in pairs(game.forces.player.platforms) do if p.name=={lua_str(ON)} and p.surface then return p.surface end end end)()")
+        return super().lua(code.replace("game.surfaces[1]", here))
 
 
 def aim_at_platform(argv):
@@ -166,7 +167,8 @@ def says_since_goal():
 
 
 # 読み上げは文脈で読みを変えない。「入れ」は必ず「いれ」と読まれる（第 19 話の「まっすぐ入れたよ」）
-AMBIGUOUS = {"入れ": "「いれ」と読まれる。はいれる（入ることができる）の意味なら 入《はい》れ と書く"}
+AMBIGUOUS = {"入れ": "「いれ」と読まれる。はいれる（入ることができる）の意味なら 入《はい》れ と書く",
+             "十分": "「じゅうぶん」と読まれる。時間の意味なら 十《じゅっ》分《ぷん》 と書く"}
 
 
 def nudge_yomi(text):
@@ -487,6 +489,8 @@ DESCRIBE_LUA = (
     'if #c>0 then l=l.." ["..table.concat(c,",").."]" end '
     'if e.type=="rocket-silo" then local rs for k,v in pairs(defines.rocket_silo_status) do if v==e.rocket_silo_status then rs=k end end '
     'l=l..string.format(" 部品 %d/%d ロケット=%s",e.rocket_parts,e.prototype.rocket_parts_required,rs) end '
+    'local okm,mi=pcall(function() return e.get_module_inventory() end) if okm and mi and #mi>0 and e.type~="beacon" then local u=0 for k=1,#mi do if mi[k].valid_for_read then u=u+1 end end '
+    'l=l..string.format(" 速さ%.0f%% モジュール%d/%d ビーコン%d台",((e.speed_bonus or 0)+1)*100,u,#mi,#(e.get_beacons() or {})) end '
     'if e.type=="inserter" then l=l..string.format(" from (%g,%g) to (%g,%g)",e.pickup_position.x,e.pickup_position.y,e.drop_position.x,e.drop_position.y) '
     'if e.use_filters then local f={} for k=1,e.filter_slot_count do local fi=nm(e.get_filter(k)) if fi then f[#f+1]=fi end end l=l.." filter="..table.concat(f,"/") end end '
     'if e.type=="transport-belt" or e.type=="underground-belt" or e.type=="splitter" then '
@@ -624,10 +628,34 @@ def withdraw_say(text):
             return
 
 
+def hidden_by(x, y, text):
+    """画面（1280×720）のその点を隠す物の名前。字幕の高さは行数で変わる"""
+    lines = -(-len(text) // 21)
+    if x < 20 or x > 1260 or y < 20 or y > 700:
+        return "画面の外"
+    if x < 350 and y < 400:
+        return "左上の持ち物の欄"
+    if x < (780 if lines > 1 else 40 + 37 * len(text)) and 655 - 45 * lines < y < 690:
+        return "左下の字幕"
+    if (x > 1010 and y > 300) or (x > 880 and y > 560):
+        return "右下のつむぎ"
+    if x > 850 and y < 130:
+        return "右上の表示"
+    return ""
+
+
+def refuse_hidden(at, stand, text, zoom):
+    """--point の物が、話し始めの絵で隠れる所に立っていたら、話す前に止める"""
+    px = 32 * zoom
+    if why := hidden_by(640 + (at[0] - stand["x"]) * px, 360 + (at[1] - stand["y"]) * px, text):
+        sys.exit(f"({at[0]:g}, {at[1]:g}) は{why}で見えない（今の足元 ({stand['x']:.0f}, {stand['y']:.0f})）。"
+                 f"({at[0] - 120 / px:.0f}, {at[1] + 100 / px:.0f}) のあたりへ walk してから話す。何も積んでいない")
+
+
 def nudge_pointing(text):
     """場所を指すセリフで、指した物が字幕（左下）に隠れていないかを思い出させる"""
     if m := re.search(r"ここ(?!まで)|こっち|あそこ|見て", text):
-        print(f"「{m[0]}」と言っている。指す物の左下（左へ 4・下へ 3 マスくらい）に立って話すと、字幕に隠れない")
+        print(f"「{m[0]}」と言っている。指す物の左下（左へ 4・下へ 3 マスくらい）に立って話すと、字幕に隠れない。--say の前に --point X,Y を付ければ、隠れる時は話す前に止まる")
 
 
 def nudge_side_loads(tasks):
@@ -656,6 +684,8 @@ def nudge_side_loads(tasks):
 def refuse_unknown_keys(tasks):
     """place が読まない鍵を断る。黙って捨てると、効いたと思い込む（第 26・27 話）。"""
     for i, t in enumerate(tasks, 1):
+        if t.get("type") in ("place", "ghost") and not t.get("name") and not t.get("item"):
+            sys.exit(f"{i} 番目の place に name がない。何も積んでいない")
         extra = sorted(set(t) - PLACE_KEYS) if t.get("type") in ("place", "ghost") else []
         if extra:
             sys.exit(f"{i} 番目の place に知らない鍵がある: {'、'.join(extra)}。使えるのは {'・'.join(sorted(PLACE_KEYS))}。何も積んでいない")
@@ -667,6 +697,18 @@ def nudge_coal(r, tasks):
         made, used = map(float, r.lua(COAL_LUA).split())
         print(f"石炭（直近 10 分の 1 分あたり）: 作る {made:.0f} / 使う {used:.0f}。ボイラー 1 台は、全力で 1 分に約 27 個使う"
               + ("。【もう足りない。先に石炭を増やす】" if used >= made else ""))
+
+
+def show_beacons(r, tasks, planned):
+    """ビーコンの届く機械と速さを出す。重ねた時の効きの落ち方と、機械の空き枠は、数だけ見ていては気づかない（第 34 話）"""
+    modules = [t for t in tasks if t.get("type") == "insert" and "-module" in str(t.get("item"))]
+    beacons = [t["position"] for t in tasks if t.get("type") in ("place", "ghost") and "beacon" in (t.get("name"), t.get("item"))]
+    if not planned:
+        beacons += [t["position"] for t in modules if t["position"] not in beacons]
+    if beacons:
+        arg = {"new" if planned else "now": beacons, "module": modules[0]["item"] if modules else "speed-module"}
+        if out := r.lua(Path(__file__).with_name("beacons.lua").read_text().replace("ARGS", "[==[" + json.dumps(arg) + "]==]", 1)).strip():
+            print(out)
 
 
 def nudge_after_place(r, tasks):
@@ -725,7 +767,7 @@ if __name__ == "__main__":
         sys.exit(0)
     sys.excepthook = bad_args
     aim_at_platform(sys.argv)
-    r = PlatformRCON() if ON else RCON()
+    r = SurfaceRCON()
     r.lua("rcon.print(1)")  # 初回の実績無効化警告を吸収
     if ON and r.lua('rcon.print(game.surfaces[1] and 1 or 0)').strip() != "1":
         sys.exit(f"{ON} という建ったプラットフォームはない（act.py platform で名前を見る）")
@@ -742,6 +784,11 @@ if __name__ == "__main__":
         if "--zoom" in args:
             i = args.index("--zoom")
             zoom = float(args[i + 1])
+            del args[i:i + 2]
+        point = None
+        if "--point" in args:
+            i = args.index("--point")
+            point = [float(v) for v in args[i + 1].split(",")]
             del args[i:i + 2]
         say_text = None
         if args[0] == "--say":
@@ -775,18 +822,21 @@ if __name__ == "__main__":
         if say_text is not None:
             # 話してから動く。呼び出しが 1 回で済むので、別々に打つよりトークンが減る
             text = say_text
+            if point:
+                refuse_hidden(point, LOOK if ON else st["position"], text, zoom)
             update_hud(r, st)
             shot = say_frame(r, st, zoom)
             record("say", tick=st["tick"], text=text, **shot)
             nudge_goal()
             nudge_yomi(text)
             nudge_length(text)
-            if not ON:
+            if not ON and not point:
                 nudge_pointing(text)
         t0 = st["tick"]
         st = do(r, tasks, zoom=zoom)
         show(st, every)
         nudge_after_place(r, tl)
+        show_beacons(r, tl, planned=False)
         nudge_trapped(r, tl)
         nudge_split(tl)
         nudge_coal(r, tl)
@@ -1085,7 +1135,7 @@ if __name__ == "__main__":
             f'local s=game.surfaces[1] local R={{["iron-ore"]="i",["copper-ore"]="c",coal="k",stone="s",["crude-oil"]="o",["uranium-ore"]="u"}} '
             f'local rows={{}} for y={y1},{y2} do local line=string.format("%5d ",y) for x={x1},{x2} do local ch="." '
             'local area={{x+0.1,y+0.1},{x+0.9,y+0.9}} '
-            'local t=s.get_tile(x,y) if t.name=="empty-space" then ch="_" elseif t.collides_with("water_tile") then ch="~" end '
+            'local t=s.get_tile(x,y) if t.name=="empty-space" then ch="_" elseif t.name:find("lava") then ch="!" elseif t.collides_with("water_tile") then ch="~" end '
             'for _,e in pairs(s.find_entities_filtered{area=area,type="resource"}) do ch=R[e.name] or "r" end '
             'for _,e in pairs(s.find_entities_filtered{area=area}) do if e.type~="resource" then '
             'if e.force.name=="player" then if e.type=="transport-belt" or e.type=="underground-belt" or e.type=="splitter" then ch="=" '
@@ -1093,7 +1143,7 @@ if __name__ == "__main__":
             'elseif e.type=="tree" or e.type=="simple-entity" then if ch=="." then ch="t" end '
             'elseif e.force.name=="enemy" then ch="E" end end end '
             'line=line..ch end rows[#rows+1]=line end '
-            f'rcon.print("      x={x1}..{x2}  i鉄 c銅 k石炭 s石 o油 ~水 #建物 =ベルト +電柱 t木・岩 E敵 .空き _宇宙") '
+            f'rcon.print("      x={x1}..{x2}  i鉄 c銅 k石炭 s石 o油 rほかの資源 ~水 !溶岩 #建物 =ベルト +電柱 t木・岩 E敵 .空き _宇宙") '
             'rcon.print(table.concat(rows,"\\n"))'))
     elif cmd == "trace":
         # trace <x>,<y> [深さ]: その建物か車線の上流（どこから何が来るか）と下流（どこへ行くか）をたどる
@@ -1212,6 +1262,8 @@ if __name__ == "__main__":
         tasks = json.loads(sys.argv[2])
         if isinstance(tasks, dict):
             tasks = [tasks]
+        # do と同じく、置く物を item だけで書いても読む
+        tasks = [{**t, "name": t["item"]} if t.get("type") == "place" and t.get("item") and not t.get("name") else t for t in tasks]
         if ON:
             for_platform(tasks)
         refuse_unknown_types(tasks)
@@ -1230,6 +1282,7 @@ if __name__ == "__main__":
                 'rcon.print(table.concat(o,"\n"))'))
         if walks and not places:
             sys.exit()
+        show_beacons(r, tasks, planned=True)
         code = (
             f'local ts=helpers.json_to_table({lua_str(json.dumps(places))}) local s=game.surfaces[1] '
             'local c=remote.call("claude","character") local o={} local need={} local bad=0 local done_n=0 '

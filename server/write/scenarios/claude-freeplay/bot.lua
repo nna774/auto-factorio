@@ -23,7 +23,7 @@ end
 
 -- 最初の 1 回だけ初期の持ち物を配る。死んだ後の作り直しでは配らない（持ち物は死体に残る）。
 local function spawn_char(kit)
-  local s = game.surfaces[1]
+  local s = storage.home and game.surfaces[storage.home] or game.surfaces[1]
   local pos = s.find_non_colliding_position("character", { 0, 0 }, 20, 0.5) or { 0, 0 }
   local c = s.create_entity { name = "character", position = pos, force = "player" }
   if kit then
@@ -1069,7 +1069,19 @@ handlers.ride = function(c, task)
         if not bd or d < bd then best, bd = e, d end
       end
     end
-    if not best then return finish(task, false, "no automatic train going to " .. name .. " within " .. area.radius .. " tiles") end
+    if not best then
+      task.waited = (task.waited or 0) + 1
+      if task.waited < (task.wait_train or 0) * 60 then return end
+      local where = {}
+      for _, t in pairs(game.train_manager.get_trains { surface = c.surface }) do
+        if train_goes_to(t, name) and t.front_stock then
+          local p = t.front_stock.position
+          where[#where + 1] = string.format("train %d %s (%.0f, %.0f)%s", t.id, t.station and "stopped at " .. t.station.backer_name or "moving near", p.x, p.y, t.manual_mode and " manual" or "")
+        end
+      end
+      return finish(task, false, "no automatic train going to " .. name .. " within " .. area.radius .. " tiles; "
+        .. (#where > 0 and table.concat(where, ", ") or "no train has that station") .. " (wait_train=seconds waits here)")
+    end
     task.loco = best
     task.start_tick = game.tick
   end
@@ -1466,7 +1478,7 @@ local function sample_trains()
   local rec = storage.train_rec or {}
   storage.train_rec = rec
   storage.trips = storage.trips or {}
-  for _, t in pairs(game.train_manager.get_trains { surface = game.surfaces[1] }) do
+  for _, t in pairs(game.train_manager.get_trains {}) do
     local key = tostring(t.id)
     local r = rec[key] or {}
     rec[key] = r
@@ -1495,10 +1507,12 @@ local function tally_machines()
     t = { start = game.tick, now = {}, before = t and t.now or {} }
     storage.tally = t
   end
-  for _, e in pairs(game.surfaces[1].find_entities_filtered { force = "player", type = TALLY_TYPES }) do
-    local by = t.now[e.unit_number] or {}
-    t.now[e.unit_number] = by
-    by[e.status or 0] = (by[e.status or 0] or 0) + 1
+  for _, s in pairs(game.surfaces) do
+    for _, e in pairs(s.find_entities_filtered { force = "player", type = TALLY_TYPES }) do
+      local by = t.now[e.unit_number] or {}
+      t.now[e.unit_number] = by
+      by[e.status or 0] = (by[e.status or 0] or 0) + 1
+    end
   end
 end
 
@@ -1515,6 +1529,8 @@ local function on_tick()
   -- キャラはプレイヤーにつながっていないので、普通のプレイヤーのように歩いた所のまわりを地図に記録させる
   if game.tick % 60 == 0 then
     local p = c.position
+    -- 死んだ時は、最後にいた星で作り直す
+    if c.surface.planet then storage.home = c.surface.name end
     c.force.chart(c.surface, { { p.x - 96, p.y - 96 }, { p.x + 96, p.y + 96 } })
   end
   local q = storage.queue

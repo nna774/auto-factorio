@@ -13,10 +13,14 @@ TROUBLE = {"no_fuel", "no_power", "low_power", "full_output", "waiting_for_space
            "no_minable_resources", "no_input_fluid", "no_ingredients", "disabled", "marked_for_deconstruction"}
 
 
+LISTS = ("belts", "entities", "resources")
+
+
 def fetch(r):
     out = r.lua(LUA.read_text())
     try:
-        return json.loads(out)
+        # Lua の空テーブルは JSON で {} になる
+        return {k: [] if v == {} and k in LISTS else v for k, v in json.loads(out).items()}
     except json.JSONDecodeError:
         raise SystemExit(f"地図を取れなかった（キャラクターが死んでいないか確かめる）: {out.strip()[:200]}")
 
