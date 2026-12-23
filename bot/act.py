@@ -290,7 +290,7 @@ def update_hud(r, st, look=None):
 
 
 SHOT_EVERY_TICKS = 4 if TOUR else 8  # 4 倍速（ツアーは 2 倍速）で動画の 1 秒に 30 コマ
-ZOOM = 0.8 if TOUR else 1.1
+ZOOM = 0.8 if TOUR else 0.95
 
 
 def start_recording(r, st, zoom=ZOOM):
@@ -515,6 +515,12 @@ def refuse_unknown_types(tasks):
         sys.exit(f"知らない種類の task: {'、'.join(sorted(extra))}。使えるのは {'・'.join(sorted(known))}。何も積んでいない")
 
 
+def nudge_pointing(text):
+    """場所を指すセリフで、指した物が字幕（左下）に隠れていないかを思い出させる"""
+    if m := re.search(r"ここ(?!まで)|こっち|あそこ|見て", text):
+        print(f"「{m[0]}」と言っている。指す物の左下（左へ 4・下へ 3 マスくらい）に立って話すと、字幕に隠れない")
+
+
 def nudge_side_loads(tasks):
     """束の中のベルトの、横からの合流を知らせる。片方の車線にしか乗らず、材料の漏れもここで起きる（第 29 話）"""
     move = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
@@ -639,6 +645,7 @@ if __name__ == "__main__":
             nudge_goal()
             nudge_yomi(text)
             nudge_length(text)
+            nudge_pointing(text)
         t0 = st["tick"]
         st = do(r, tasks, zoom=zoom)
         show(st, every)
