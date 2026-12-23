@@ -27,6 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
+from cast import CAST, of as cast_of
 import pace
 import yomi
 
@@ -39,7 +40,6 @@ TRANSCRIPTS = Path.home() / ".claude" / "projects"
 TRANSCRIPT_DIRS = "-Users-nana-codes-auto-factorio*"
 TEXTPNG = ROOT / "bin" / "textpng"
 VOICEVOX = "http://127.0.0.1:50021"
-SPEAKER = 8  # 春日部つむぎ ノーマル
 W, H = 1280, 720
 FPS = 30
 SPEED = 4  # 操作部の早回し倍率。8 では歩く場面が速すぎて何をしているか追えなかった
@@ -49,10 +49,18 @@ IDLE_MIN_TICKS = 300  # これより長い wait は棒立ちなので縮める
 RIDE_WAIT = re.compile(r"\[boarded (\d+), left (\d+)\]")  # bot.lua の ride の結果
 IDLE_SECONDS = 1.0  # 縮めた棒立ちの動画上の長さ
 CUT_SECONDS = 5.0  # act.py cut の区間を早送りで見せる長さ
-CREDIT = "VOICEVOX:春日部つむぎ"
-TACHIE = ROOT / "assets" / "tsumugi" / "frames"
-TACHIE_W = struct.unpack(">I", (TACHIE / "eye-open_mouth-open.png").read_bytes()[16:20])[0]
-SUB_CX = (W - TACHIE_W) / 2  # 字幕は立ち絵を避けて左寄せ
+
+
+def set_cast(who):
+    """話し手の声・クレジット・立ち絵を決める。"""
+    global SPEAKER, CREDIT, TACHIE, TACHIE_W, SUB_CX
+    SPEAKER, CREDIT = CAST[who]["voice"], CAST[who]["credit"]
+    TACHIE = ROOT / "assets" / who / "frames"
+    TACHIE_W = struct.unpack(">I", (TACHIE / "eye-open_mouth-open.png").read_bytes()[16:20])[0]
+    SUB_CX = (W - TACHIE_W) / 2  # 字幕は立ち絵を避けて左寄せ
+
+
+set_cast("tsumugi")
 
 
 def run(*cmd):
@@ -264,8 +272,9 @@ def is_tour(episode):
 
 
 def set_mode(episode):
-    """話の種類に合わせて早回しを決める。ツアーの wait は設備を見せるための物なので縮めない。"""
+    """話の種類に合わせて話し手と早回しを決める。ツアーの wait は設備を見せるための物なので縮めない。"""
     global SPEED, IDLE_MIN_TICKS
+    set_cast(cast_of(episode))
     if is_tour(episode):
         SPEED, IDLE_MIN_TICKS = TOUR_SPEED, float("inf")
 

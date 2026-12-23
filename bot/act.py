@@ -67,6 +67,7 @@ TIMELINE = LOGS / EPISODE / "timeline.jsonl" if EPISODE else LOGS / "timeline.js
 FRAME_DIR = f"frames/{EPISODE}" if EPISODE else "frames"
 # 工場ツアー（TOUR.md）。画面のパネルをミニマップにし、2 倍速で流すので細かく撮る
 TOUR = EPISODE.startswith("tour")
+NAME = "ずんだもん" if EPISODE.startswith("oss") else "つむぎ"  # 画面の左上に出す名前。声と立ち絵は video/cast.py
 TOUR_TASKS = {"walk", "ride", "wait"}
 SHOT_ROOT = Path(__file__).resolve().parent.parent / "camera" / "write" / "script-output"
 
@@ -362,7 +363,7 @@ def update_hud(r, st, look=None):
         r.lua(TOUR_LUA % lua_str(json.dumps({k: v for k, v in data.items() if v is not None}, ensure_ascii=False)))
         return
     doing = DOING.get(st.get("current"), "考え中") if st.get("current") else "考え中"
-    data = {"goal": current_goal(), "doing": doing, "inv": st.get("inventory", []), "title": "つむぎ", "held": "持ち物"}
+    data = {"goal": current_goal(), "doing": doing, "inv": st.get("inventory", []), "title": NAME, "held": "持ち物"}
     if ON:
         data |= {"title": f"つむぎ → {ON}", "held": f"{ON}の荷物", "away": True}
         data["inv"] = json.loads(r.lua(HUB_LUA).strip() or "[]") or []

@@ -48,6 +48,11 @@ TOOLS = [
 FINISH = tool("finish", "Say the closing lines and end the episode.", say="まとめと「また見てね」（日本語、90 字以内）")
 
 
+# 最初のあいさつは、話の前提（誰の工場を、なぜ遊ぶか）が決まっているので書いておく
+OPENING = ["ボク、ずんだもんなのだ！いつもつむぎがFactorioを楽しそうに遊んでるから、ボクもちょっとやってみるのだ。",
+           "これがつむぎの工場なのだ！とっても大きいのだ。今日だけ借りて、ロケットのじゅんびをボクが進めちゃうのだ。"]
+
+
 class BadCommand(Exception):
     pass
 
@@ -233,7 +238,7 @@ class Player:
             "# いまの状態\n" + state,
             f"目標: {s['goal'] or 'まだない（goal で決める）'}\n動画の長さ: いま {s['minutes']:.1f} 分 / 目安 {self.a.minutes} 分",
             "# あなたのメモ\n" + (s["memo"] or "（空）"),
-            "# 直近の操作と結果（下が新しい）\n" + ("\n".join(hist) or "（まだない。最初の act では「今回もFactorioをプレイしていくよ。」と話し始め、今回の目標を言う）"),
+            "# 直近の操作と結果（下が新しい）\n" + ("\n".join(hist) or "（まだない。最初のあいさつは済んでいる。最初の act では、今回やってみたい事を話しながら動く）"),
         ]
         if s["says"]:
             parts.append("# 最近のセリフ（くり返さない）\n" + "\n".join(s["says"][-5:]))
@@ -338,6 +343,11 @@ class Player:
 
     def play(self):
         s = self.s
+        if not s["calls"] and not s["says"]:
+            for line in OPENING:
+                if not self.a.dry:
+                    act_py("say", line)
+                s["says"].append(line)
         while True:
             s["over"] = s["over"] or int(s["minutes"] >= self.a.minutes or s["calls"] >= self.a.calls or s["seconds"] >= self.a.hours * 3600)
             closing = s["over"] > CLOSING_CALLS

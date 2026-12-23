@@ -15,11 +15,13 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from cast import CAST, of as cast_of
+
 ROOT = Path(__file__).resolve().parent.parent
 DICT = ROOT / "logs" / "yomi.json"
 TIMELINE = ROOT / "logs" / "timeline.jsonl"
 VOICEVOX = "http://127.0.0.1:50021"
-SPEAKER = 8
+SPEAKER = 8  # check は、話の話し手の声に替える
 
 
 def load_dict():
@@ -70,6 +72,7 @@ def reading(q):
 
 
 def main():
+    global SPEAKER
     cmd = sys.argv[1]
     if cmd == "read":
         t = apply(sys.argv[2])
@@ -79,7 +82,9 @@ def main():
     since = int(sys.argv[sys.argv.index("--since-tick") + 1]) if "--since-tick" in sys.argv else 0
     timeline = TIMELINE
     if "--episode" in sys.argv:
-        timeline = ROOT / "logs" / sys.argv[sys.argv.index("--episode") + 1] / "timeline.jsonl"
+        episode = sys.argv[sys.argv.index("--episode") + 1]
+        timeline = ROOT / "logs" / episode / "timeline.jsonl"
+        SPEAKER = CAST[cast_of(episode)]["voice"]
     d = load_dict()
     for line in timeline.read_text().splitlines():
         ev = json.loads(line)

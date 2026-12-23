@@ -1,4 +1,4 @@
-"""サムネイルを作る: ゲーム画面＋つむぎ立ち絵＋タイトル文字。
+"""サムネイルを作る: ゲーム画面＋立ち絵＋タイトル文字。
 使い方: python3 video/thumbnail.py <背景のフレーム png> <out.png> <大見出し> [小見出し] [--crop X,Y,幅]
 --crop は背景の切り抜き（元の絵の左上の座標と幅。高さは 16:9 で決まる）。主役が左下の文字や右の立ち絵に隠れる時に使う。
 """
@@ -6,6 +6,8 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+
+from cast import of as cast_of
 
 ROOT = Path(__file__).resolve().parent.parent
 W, H = 1280, 720
@@ -29,7 +31,7 @@ def main():
                       "maxWidth": 760})
     subprocess.run([str(ROOT / "bin" / "textpng"), str(work), str(W), str(H)], input=json.dumps(items).encode(),
                    check=True)
-    tachie = ROOT / "assets" / "tsumugi" / "frames" / "eye-open_mouth-open.png"
+    tachie = ROOT / "assets" / cast_of(Path(out).resolve().parent.name) / "frames" / "eye-open_mouth-open.png"
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", bg, "-i", str(tachie), "-i", str(work), "-filter_complex",
                     f"[0]{crop}scale={W}:{H},eq=brightness=-0.08:saturation=1.2[b];[1]scale=-1:700[t];"
                     f"[b][t]overlay=W-w+20:H-h+40[c];[c][2]overlay", "-frames:v", "1", out], check=True)

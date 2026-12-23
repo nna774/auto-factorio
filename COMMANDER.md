@@ -60,7 +60,7 @@
 
 ## ローカルのモデルに遊ばせる（`local/play.py`）
 
-ユーザーの別の Mac で動く gpt-oss:20b（文脈 32k）に、同じ世界・同じ方針で 1 話遊ばせて比べる（2026-12-23、ユーザーから）。話の名前は `oss32` のように付け、普通の話とは別に残す。
+ユーザーの別の Mac で動く gpt-oss:20b（文脈 32k）に、同じ世界・同じ方針で 1 話遊ばせて比べる（2026-12-23、ユーザーから）。話の名前は `oss32` のように付け、普通の話とは別に残す。話し手はずんだもん（つむぎの話と聞き分けられるように、ユーザーから）。声・立ち絵・クレジットは、話の名前が `oss` で始まると `video/cast.py` で切り替わる。立ち絵は坂本アヒル氏の V3.2（https://seiga.nicovideo.jp/seiga/im11206626）を `assets/zundamon/` に展開し、`video/psd_extract.py` → `video/tachie.py zundamon` で作る。概要欄に「VOICEVOX:ずんだもん」を書き、公開の前にセリフを全部読んで、東北ずん子・ずんだもんプロジェクトのガイドライン（https://zunko.jp/guideline.html）に触れる物がないか見る。
 
 1. Ollama が `http://127.0.0.1:11434` に見えることを確かめる（`curl -s http://127.0.0.1:11434/api/tags`）。
 2. プレイ担当と同じように、`logs/current-episode` を `oss32` にし、`ep31-end` でサーバーを、続けてカメラを起こし、`act.py camera` を打つ。
