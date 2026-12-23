@@ -480,7 +480,12 @@ def render(m):
         lines.append(f"- 石炭切れのボイラー {len(m['boilers_no_fuel'])} 台: " + "、".join(at(p) for p in m["boilers_no_fuel"][:10]) + "（石炭のベルトと分配器の優先を見る）")
     # 同じ名前・同じ状態が並ぶ時は 1 行にまとめる（全部並べると長く、読むたびにトークンを食う）
     groups = defaultdict(list)
+    if empty := sorted((e for e in trouble if e["status"] == "no_minable_resources"), key=lambda e: e["position"]):
+        lines.append(f"- 掘り尽くした掘削機 {len(empty)} 台（もう何も掘れない。近くを通る時に `mine` で外し、新しい鉱山で使う）: "
+                     + "、".join(at(e["position"]) for e in empty))
     for e in trouble:
+        if e["status"] == "no_minable_resources":
+            continue
         groups[(e["name"], e["status"])].append(e)
     for (name, status), es in groups.items():
         if len(es) > 3 and not any(drop_lanes(e) for e in es):
