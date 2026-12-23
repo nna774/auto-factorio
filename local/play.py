@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""小さなローカルのモデル（Ollama）に 1 話遊ばせる。
+
+文脈が 32k しかないので、やり取りは積まず、毎回「決まり・方針・いまの状態・メモ・直近の数手」だけを渡す。
+操作と記録は bot/act.py にまかせるので、書き出しは普通の話と同じ道具でできる。
+
+  python3 local/play.py oss32 --direction local/direction-32.md [--model gpt-oss-32k] [--minutes 14] [--calls 400]
+  python3 local/play.py none --dry --calls 8 ...   ゲームなしで返事だけ試す
+途中で止めても、同じコマンドで続きから始まる。
+"""
+import argparse
+import json
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DIRS = {"north", "east", "south", "west"}
+SECTIONS = ["止まっている", "組立機", "かまど", "採掘機", "研究所", "箱", "発電", "敵", "見つけている資源", "インサーター", "ベルト", "その他"]
+RESULT_MAX = 4000  # 新しい結果の文字数
+OLD_MAX = 400
+RECENT = 3
+KEEP = 16
+PROMPT_TOKENS = 22000  # 残りは考えと返事に使う
+SAY_MAX = 110
+CLOSING_CALLS = 8  # 時間が来てから、自分で締めるのを待つ回数
+
+
+def tool(name, description, **props):
+    return {"type": "function", "function": {"name": name, "description": description, "parameters": {
+        "type": "object", "properties": {k: {"type": "string", "description": v} for k, v in props.items()},
+        "required": list(props)}}}
+
+
+TOOLS = [
+    tool("act", "Say one line in Japanese, then run commands in the game.",
+         say="実況のセリフ（日本語、90 字以内）", commands="1 行に 1 つの命令。例: walk 10 5\nplace inserter 12.5 4.5 north"),
+    tool("look", "Look at the factory without moving.", query="例: map / bottleneck / grid 0 0 30 20 / peek 10.5 5.5"),
+    tool("goal", "Set the current goal shown on screen.", text="いまの目標（20 字くらい）"),
+    tool("memo", "Replace your notes. Only this text survives.", text="覚えておく事の全部（800 字以内）"),
+]
+FINISH = tool("finish", "Say the closing lines and end the episode.", say="まとめと「また見てね」（日本語、90 字以内）")
+
+
+class BadCommand(Exception):
+    pass
+
+
+def num(s):
+    try:
+        return float(s.strip("(),"))
+    except ValueError:
+        raise BadCommand(f"数字のはずの所が {s}")
+
+
+def count(s):
+    return max(1, int(num(s)))
+
+
+def act_py(*args, timeout=900):
+    p = subprocess.run([sys.executable, "bot/act.py", *map(str, args)], cwd=ROOT, capture_output=True, text=True, timeout=timeout)
+    return (p.stdout + p.stderr).strip()
+
+
+def parse(commands, dry=False):
+    """1 行命令を act.py の task にする。"""
+    tasks = []
+    lines = [l.strip() for l in commands.replace("\\n", "\n").replace(";", "\n").splitlines()]
+    for line in lines:
+        line = re.sub(r"^[-*\d.]*\s+(?=[a-z])", "", re.sub(r"\s*(#|（).*$", "", line))
+        if not line:
+            continue
+        w = line.replace(",", " ").split()
+        op, a = w[0].lower(), w[1:]
+        try:
+            if op == "walk":
+                tasks.append({"type": "walk", "position": [num(a[0]), num(a[1])], "radius": 1})
+            elif op == "place":
+                t = {"type": "place", "name": a[0], "position": [num(a[1]), num(a[2])]}
+                if len(a) > 3:
+                    if a[3].lower() not in DIRS:
+                        raise BadCommand(f"向きは north east south west のどれか（{a[3]} ではない）")
+                    t["direction"] = a[3].lower()
+                tasks.append(t)
+            elif op == "belt":
+                x1, y1, x2, y2 = map(num, a[:4])
+                if dry:
+                    tasks.append({"type": "belt", "from": [x1, y1], "to": [x2, y2]})
+                    continue
+                out = ROOT / "logs" / "local-belt.json"
+                out.unlink(missing_ok=True)
+                said = act_py("belt_path", f"{x1},{y1}", f"{x2},{y2}", "--out", out)
+                if not out.exists():
+                    raise BadCommand(said[-300:])
+                tasks += json.loads(out.read_text())
+                out.unlink()
+            elif op in ("insert", "take"):
+                tasks.append({"type": op, "item": a[0], "count": count(a[1]), "position": [num(a[2]), num(a[3])]})
+            elif op == "mine":
+                t = {"type": "mine", "name": a[0], "position": [num(a[1]), num(a[2])]}
+                if len(a) > 3:
+                    t["count"] = count(a[3])
+                tasks.append(t)
+            elif op == "craft":
+                tasks.append({"type": "craft", "recipe": a[0], "count": count(a[1]) if len(a) > 1 else 1, "wait": False})
+            elif op == "recipe":
+                tasks.append({"type": "recipe", "position": [num(a[0]), num(a[1])], "recipe": a[2]})
+            elif op == "wait":
+                tasks.append({"type": "wait", "ticks": int(min(30, num(a[0])) * 60)})
+            elif op == "shoot":
+                tasks.append({"type": "shoot"})
+            else:
+                raise BadCommand("使えるのは walk place belt insert take mine craft recipe wait shoot")
+        except IndexError:
+            raise BadCommand(f"「{line}」は言葉が足りない。決まりの形を見る") from None
+        except BadCommand as e:
+            raise BadCommand(f"「{line}」: {e}") from None
+    if not tasks:
+        raise BadCommand("commands が空")
+    return tasks
+
+
+def clip(text, limit):
+    return text if len(text) <= limit else text[:limit] + f"\n…（あと {len(text) - limit} 字は省いた。範囲や品名を絞って見る）"
+
+
+def look(query, last_tasks):
+    w = query.replace(",", " ").split()
+    if not w:
+        return "query が空"
+    op, a = w[0].lower(), w[1:]
+    try:
+        if op == "map":
+            if not a:
+                return act_py("map")
+            hit = [s for s in SECTIONS if a[0] in s or s in a[0]]
+            return act_py("map", "--section", hit[0]) if hit else "節の名前: " + " / ".join(SECTIONS)
+        if op in ("grid", "area"):
+            x1, y1, x2, y2 = map(num, a[:4])
+            if op == "grid" and (abs(x2 - x1) > 40 or abs(y2 - y1) > 30):
+                return "grid は 40x30 マスまで。範囲を狭める"
+            return act_py(op, f"{x1:g},{y1:g}", f"{x2:g},{y2:g}", *(a[4:] if op == "area" else []))
+        if op == "peek":
+            return act_py("peek", f"{num(a[0]):g},{num(a[1]):g}")
+        if op == "rate":
+            return act_py("rate", "--1m", *a[:6])
+        if op == "check":
+            return act_py("check", json.dumps(last_tasks)) if last_tasks else "まだ失敗した操作はない"
+        if op in ("bottleneck", "recipe", "find", "research"):
+            return act_py(op, *a[:3])
+    except (IndexError, ValueError, BadCommand) as e:
+        return f"query の形が違う: {query}（{e}）"
+    return "使えるのは map bottleneck grid area peek rate recipe find research check"
+
+
+NOISE = re.compile(r"^(tick=|inv:|research:|装備:|替えられる:|読み:|長さ:|話が約|操作が短い|「.*」と言っている)")
+
+
+def tidy(out):
+    return "\n".join(l for l in out.splitlines() if not NOISE.match(l)).strip() or "変わりなし"
+
+
+class Player:
+    def __init__(self, args):
+        self.a = args
+        self.dir = ROOT / "logs" / args.episode
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.store = self.dir / "local-state.json"
+        self.s = json.loads(self.store.read_text()) if self.store.exists() else {
+            "calls": 0, "memo": "", "goal": "", "history": [], "minutes": 0.0, "says": [], "failed": [], "looks": 0, "over": 0}
+        self.rules = (ROOT / "local" / "RULES.md").read_text()
+        self.direction = Path(args.direction).read_text()
+
+    def save(self):
+        self.store.write_text(json.dumps(self.s, ensure_ascii=False, indent=1))
+
+    def log(self, event, **f):
+        with (self.dir / "local.jsonl").open("a") as fh:
+            fh.write(json.dumps({"at": datetime.now(timezone.utc).isoformat(), "event": event, **f}, ensure_ascii=False) + "\n")
+
+    def state(self):
+        if self.a.dry:
+            return "位置 (41.5, 32.5)\n持ち物: transport-belt 90、inserter 108、assembling-machine-2 5、stone-furnace 39、coal 438\n研究: rocket-silo 54%"
+        keep = [l for l in act_py("status").splitlines() if re.match(r"tick=|inv:|research:|ALERT|傷んだ", l)]
+        return "\n".join(clip(l, 900) for l in keep)
+
+    def prompt(self):
+        """枠に入るまで、結果を短く切って組み立てる。"""
+        state = self.state()
+        for limit in (RESULT_MAX, 2500, 1500, 800, 400):
+            text = self.build(state, limit)
+            ascii_ = sum(c < "\x80" for c in text)
+            if ascii_ / 2.5 + (len(text) - ascii_) < PROMPT_TOKENS:
+                break
+        return text
+
+    def build(self, state, limit):
+        s = self.s
+        hist = []
+        for i, h in enumerate(s["history"]):
+            recent = i >= len(s["history"]) - RECENT
+            hist.append(f"[{h['n']}] {clip(h['call'], 700 if recent else 160)}\n→ {clip(h['result'], limit if recent else min(limit, OLD_MAX))}")
+        parts = [
+            "# 今回の方針（全部しなくてよい。できそうな物から）\n" + self.direction,
+            "# いまの状態\n" + state,
+            f"目標: {s['goal'] or 'まだない（goal で決める）'}\n動画の長さ: いま {s['minutes']:.1f} 分 / 目安 {self.a.minutes} 分",
+            "# あなたのメモ\n" + (s["memo"] or "（空）"),
+            "# 直近の操作と結果（下が新しい）\n" + ("\n".join(hist) or "（まだない。最初の act では「今回もFactorioをプレイしていくよ。」と話し始め、今回の目標を言う）"),
+        ]
+        if s["says"]:
+            parts.append("# 最近のセリフ（くり返さない）\n" + "\n".join(s["says"][-5:]))
+        if s["looks"] >= 3:
+            parts.append("**続けて 3 回調べた。次は act で動く。**")
+        if s["over"]:
+            parts.append("**目安の長さになった。いまの作業を片付けて、finish で締める。**")
+        parts.append("次の一手を、道具を 1 つ呼んで答える。")
+        return "\n\n".join(parts)
+
+    def ask(self, tools):
+        body = {"model": self.a.model, "stream": False, "think": self.a.think, "tools": tools, "keep_alive": "60m",
+                "options": {"num_ctx": 32768, "num_predict": 7000, "temperature": self.a.temperature},
+                "messages": [{"role": "system", "content": self.rules}, {"role": "user", "content": self.prompt()}]}
+        for attempt in range(6):
+            try:
+                req = urllib.request.Request(self.a.url + "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
+                t0 = time.time()
+                r = json.load(urllib.request.urlopen(req, timeout=900))
+                break
+            except OSError as e:
+                # トンネルや相手の機械が一時的に切れても、撮影を捨てない
+                print(f"つながらない（{e}）。30 秒後にもう一度", flush=True)
+                time.sleep(30)
+        else:
+            sys.exit("Ollama につながらない。同じコマンドで続きから始められる")
+        pin, out = r.get("prompt_eval_count") or 0, r.get("eval_count") or 0
+        with (self.dir / "usage.jsonl").open("a") as fh:
+            fh.write(json.dumps({"at": datetime.now(timezone.utc).isoformat(), "input": pin, "output": out, "seconds": round(time.time() - t0, 1)}) + "\n")
+        self.log("reply", message=r["message"], input=pin, output=out)
+        return r["message"]
+
+    def bad_say(self, say):
+        if not re.search(r"[ぁ-んァ-ヶ]", say):
+            return "say は日本語で話す"
+        if len(say) > SAY_MAX:
+            return f"say が {len(say)} 字ある。90 字以内にする"
+        if say in self.s["says"]:
+            return "同じセリフを前に話した。違うセリフにする"
+        return None
+
+    def run(self, name, arg):
+        s = self.s
+        if name == "goal":
+            s["goal"] = str(arg.get("text", ""))[:40]
+            if not self.a.dry:
+                act_py("goal", s["goal"])
+            return "目標を決めた"
+        if name == "memo":
+            s["memo"] = clip(str(arg.get("text", "")), 1000)
+            return "メモを書き換えた"
+        if name == "look":
+            s["looks"] += 1
+            return "（試し）" if self.a.dry else look(str(arg.get("query", "")), s["failed"])
+        if name == "finish":
+            say = str(arg.get("say", ""))
+            if e := self.bad_say(say):
+                return e
+            if not s["over"]:
+                return "まだ短い。目安の長さになるまで続ける"
+            if not self.a.dry:
+                act_py("say", say)
+            return "END"
+        if name != "act":
+            return "使える道具は act look goal memo" + (" finish" if s["over"] else "")
+        say = str(arg.get("say", "")).strip().replace("\n", "")
+        if say.count("｜") + say.count("|") > 1:
+            head, *rest = re.split(r"[｜|]", say)
+            say = head + "｜" + "".join(rest)
+        say = say.strip("｜|")
+        if e := self.bad_say(say):
+            return "動かしていない。" + e
+        cmds = arg.get("commands", "")
+        try:
+            tasks = parse("\n".join(map(str, cmds)) if isinstance(cmds, list) else str(cmds), self.a.dry)
+        except BadCommand as e:
+            return f"動かしていない。{e}"
+        s["looks"] = 0
+        if self.a.dry:
+            s["says"].append(say)
+            return "ok " + json.dumps(tasks, ensure_ascii=False)
+        out = act_py("do", "--say", say, json.dumps(tasks, ensure_ascii=False))
+        s["failed"] = tasks if "FAIL" in out else []
+        if "セリフの記録を取り消した" not in out and "何も積んでいない" not in out:
+            s["says"].append(say)
+        if "棚上げ" in out or "interrupted" in out:
+            out += "\n敵が来た。shoot で倒すか、離れる"
+            act_py("do", "--drop", '[{"type":"wait","ticks":1}]')
+        return tidy(out)
+
+    def minutes(self):
+        if self.a.dry:
+            return self.s["minutes"] + 0.5
+        p = subprocess.run([sys.executable, "video/estimate.py", self.a.episode], cwd=ROOT, capture_output=True, text=True)
+        m = re.search(r"今の見込み (\d+)分(\d+)秒", p.stdout)
+        return int(m[1]) + int(m[2]) / 60 if m else self.s["minutes"]
+
+    def play(self):
+        s = self.s
+        while True:
+            s["over"] = s["over"] or int(s["minutes"] >= self.a.minutes or s["calls"] >= self.a.calls)
+            closing = s["over"] > CLOSING_CALLS
+            msg = self.ask([FINISH] if closing else TOOLS + ([FINISH] if s["over"] else []))
+            s["calls"] += 1
+            s["over"] += bool(s["over"])
+            call = (msg.get("tool_calls") or [{}])[0].get("function") or {}
+            name, arg = call.get("name", ""), call.get("arguments") or {}
+            if not name:
+                shown, result = "（道具を呼ばなかった）" + (msg.get("content") or "")[:200], "文章だけでは何も起きない。道具を 1 つ呼ぶ"
+            else:
+                shown, result = name + " " + json.dumps(arg, ensure_ascii=False), self.run(name, arg)
+            if result != "END" and [h["call"] for h in s["history"][-2:]] == [shown, shown]:
+                result += "\n同じ事を 3 回続けた。別の手にする"
+            s["history"] = (s["history"] + [{"n": s["calls"], "call": shown, "result": result}])[-KEEP:]
+            self.log("step", n=s["calls"], call=shown, result=result)
+            print(f"[{s['calls']}] {shown[:260]}\n   → {result[:260]}", flush=True)
+            if s["calls"] % 4 == 0:
+                s["minutes"] = self.minutes()
+                print(f"   動画 {s['minutes']:.1f} 分", flush=True)
+            self.save()
+            if result == "END" or s["over"] > CLOSING_CALLS + 12:
+                break
+        if not self.a.dry:
+            print(act_py("map", f"logs/{self.a.episode}/map.md")[:200])
+            print(act_py("save", f"{self.a.episode}-end"))
+        print(f"終わり: {s['calls']} 回、動画の見込み {self.minutes():.1f} 分")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("episode")
+    ap.add_argument("--direction", required=True)
+    ap.add_argument("--model", default="gpt-oss-32k")
+    ap.add_argument("--url", default="http://127.0.0.1:11434")
+    ap.add_argument("--minutes", type=float, default=14)
+    ap.add_argument("--calls", type=int, default=400)
+    ap.add_argument("--think", default="medium", choices=["low", "medium", "high"])
+    ap.add_argument("--temperature", type=float, default=0.7)
+    ap.add_argument("--dry", action="store_true")
+    args = ap.parse_args()
+    current = (ROOT / "logs" / "current-episode").read_text().strip()
+    if not args.dry and current != args.episode:
+        sys.exit(f"logs/current-episode は {current}。{args.episode} を遊ぶなら書き換える")
+    Player(args).play()
+
+
+if __name__ == "__main__":
+    main()

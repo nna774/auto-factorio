@@ -66,6 +66,15 @@ def parse_time(s):
 def token_curve():
     """セッション記録から (時刻, 累計トークン, 累計出力トークン) の列を作る。"""
     points = {}
+    # local/play.py で遊んだ話は、話ごとの記録がある
+    local = TIMELINE.with_name("usage.jsonl")
+    if local.exists():
+        curve, total, out = [], 0, 0
+        for d in map(json.loads, local.read_text().splitlines()):
+            total += d["input"] + d["output"]
+            out += d["output"]
+            curve.append((parse_time(d["at"]), total, out))
+        return curve
     for path in TRANSCRIPTS.glob(f"{TRANSCRIPT_DIRS}/*.jsonl"):
         try:
             text = path.read_text()

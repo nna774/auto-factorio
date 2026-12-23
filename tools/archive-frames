@@ -65,7 +65,7 @@ def move(place, ep):
     print(f"{place / ep} を {tar} へ移した。空き {shutil.disk_usage(ROOT).free / 1e9:.0f}GB", flush=True)
 
 
-if len(sys.argv) != 2 or not re.fullmatch(r"(ep|tour)\d+", sys.argv[1]):
+if len(sys.argv) != 2 or not re.fullmatch(r"(ep|tour|oss)\d+", sys.argv[1]):
     sys.exit(__doc__)
 ep = sys.argv[1]
 upload = ROOT / "logs" / "uploads" / f"{ep}.json"
