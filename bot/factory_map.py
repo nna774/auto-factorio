@@ -20,9 +20,11 @@ def fetch(r):
     out = r.lua(LUA.read_text())
     try:
         # Lua の空テーブルは JSON で {} になる
-        return {k: [] if v == {} and k in LISTS else v for k, v in json.loads(out).items()}
+        m = {k: [] if v == {} and k in LISTS else v for k, v in json.loads(out).items()}
     except json.JSONDecodeError:
         raise SystemExit(f"地図を取れなかった（キャラクターが死んでいないか確かめる）: {out.strip()[:200]}")
+    m["wasted"], m["narrow"] = belt_speed(r)
+    return m
 
 
 def items(d):
@@ -411,6 +413,17 @@ def trace(m, x, y, depth=3):
     return "\n".join(out)
 
 
+def belt_speed(r):
+    """速いベルトが生きていない所と、速い線の途中の遅い所。流れ込める最大の量から出すので、数は実際の流れではない"""
+    out = json.loads(r.lua(LUA.with_name("belt_speed.lua").read_text()))
+    # 1〜2 枚だけの物は、合流の手前や線の始まりで出るだけなので省く
+    return [w for w in out["wasted"] or [] if w["count"] >= 3 or "underground" in w["name"]], list(out["narrow"] or [])
+
+
+def wasted_text(w):
+    return f"{w['name']} {w['count']} 個 {w['from']}〜{w['to']}（入る量は最大でも 1 分 {w['cap']} 個）"
+
+
 def render(m):
     ents = m["entities"]
     by_type = defaultdict(list)
@@ -467,7 +480,12 @@ def render(m):
         lines.append(f"- 石炭切れのボイラー {len(m['boilers_no_fuel'])} 台: " + "、".join(at(p) for p in m["boilers_no_fuel"][:10]) + "（石炭のベルトと分配器の優先を見る）")
     # 同じ名前・同じ状態が並ぶ時は 1 行にまとめる（全部並べると長く、読むたびにトークンを食う）
     groups = defaultdict(list)
+    if empty := sorted((e for e in trouble if e["status"] == "no_minable_resources"), key=lambda e: e["position"]):
+        lines.append(f"- 掘り尽くした掘削機 {len(empty)} 台（もう何も掘れない。近くを通る時に `mine` で外し、新しい鉱山で使う）: "
+                     + "、".join(at(e["position"]) for e in empty))
     for e in trouble:
+        if e["status"] == "no_minable_resources":
+            continue
         groups[(e["name"], e["status"])].append(e)
     for (name, status), es in groups.items():
         if len(es) > 3 and not any(drop_lanes(e) for e in es):
@@ -529,6 +547,12 @@ def render(m):
     if gaps:
         lines.append(f"- ベルトが途切れている疑い {len(gaps)} か所（終わりの 2〜3 マス先に別のベルトがある）: "
                      + "、".join(at(b["position"]) for b in gaps[:15]))
+    if m.get("wasted"):
+        lines.append(f"- 速いのに意味のないベルト {len(m['wasted'])} か所（入る量が、1 つ遅いベルトでも足りる。先に入る側を増やすか、外して別の所で使う。急がない）: "
+                     + "、".join(wasted_text(w) for w in m["wasted"][:6]))
+    if m.get("narrow"):
+        lines.append(f"- 速い線の途中の遅いベルト {len(m['narrow'])} か所（ここで流れが細る。速い物に替える）: "
+                     + "、".join(f"{w['name']} {w['at']}（1 分 {w['carry']} 個まで）" for w in m["narrow"][:10]))
     # 地下ベルトの入り口へ横から流し込むと、トンネル側の半分の車線には乗らず、物が入り口の手前で止まる（第 18 話）
     ug_in = {(int(b["position"][0] // 1), int(b["position"][1] // 1)): b for b in m["belts"] if b.get("ug") == "input"}
     side = []
@@ -669,11 +693,21 @@ def render(m):
     if others:
         lines += ["", "## その他", "", f"- {'、'.join(others)}"]
 
-    lines += ["", "## 見つけている資源（マップに表示済みの範囲、キャラクターから 200 マス以内）", ""]
+    lines += ["", "## 見つけている資源（マップに表示済みの範囲）", ""]
+    far = []
+    here = m["character"]["position"]
     for p in resource_patches(m["resources"]):
         x0, y0, x1, y1 = p["box"]
+        if x1 < here[0] - 200 or x0 > here[0] + 200 or y1 < here[1] - 200 or y0 > here[1] + 200:
+            far.append(p)
+            continue
         lines.append(f"- {p['name']}: 中心 ({p['center'][0]:.0f}, {p['center'][1]:.0f})、範囲 x {x0:.0f}〜{x1:.0f}・y {y0:.0f}〜{y1:.0f}、"
                      f"{p['tiles']} マス（うち何も建っていないのは {p['free']} マス）、残り {p['amount']:,}")
+    if far:
+        lines += ["", "キャラクターから 200 マスより遠い物:", ""]
+        for name in sorted({p["name"] for p in far}):
+            lines.append(f"- {name}: " + "、".join(f"({p['center'][0]:.0f}, {p['center'][1]:.0f}) 残り {p['amount']:,}"
+                                                    for p in far if p["name"] == name))
     lines.append("")
     lines.append("鉱床の中の空き具合は `python3 bot/act.py grid X1,Y1 X2,Y2` で文字の絵にして見られる。")
     return "\n".join(lines) + "\n"

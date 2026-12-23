@@ -57,8 +57,8 @@ from pathlib import Path
 # --on で向けているプラットフォームの名前と、カメラの中心
 ON, LOOK = "", {"x": 0, "y": 0}
 ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb")
-ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "recipe": "recipe",
-            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly"}
+ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
+            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt"}
 
 LOGS = Path(__file__).resolve().parent.parent / "logs"
 # 撮影中の話数（logs/current-episode に "ep01" 等）。無ければ試運転時の置き場所を使う。
@@ -556,6 +556,10 @@ def show(st, every=False):
     gear = r.lua(GEAR_LUA).strip()
     if gear:
         print(gear)
+    hurt = st.get("hurt")
+    if hurt or st.get("health", 0) < st.get("max_health", 0):
+        print(f'体力 {st["health"]}/{st["max_health"]:.0f}'
+              + (f'。この間に {hurt["lost"]} 減った（一番低い時で {hurt["low"]}、相手: {"、".join(hurt["by"])}）' if hurt else ""))
     if st.get("damaged"):
         print(f'傷んだ建物が近くに {st["damaged"]} 個ある（repair_all で直せる）')
     if st.get("under_attack"):
@@ -730,10 +734,41 @@ LEFT_GHOSTS_LUA = (
     'local o={} for k,v in pairs(n) do o[#o+1]=k.." "..v.."（例 "..at[k].."）" end rcon.print(table.concat(o,"、"))')
 
 
+# 建設ロボットは、携帯ロボットポートの電気が容量の 2 割（7MJ）貯まるまで飛ばない
+PORTABLE_LUA = (
+    'local c=remote.call("claude","character") if not c or c.surface.platform or not c.grid then return end '
+    'if c.surface.count_entities_filtered{name="entity-ghost",force=c.force,position=c.position,radius=15}==0 then return end '
+    'for _,q in pairs(c.grid.equipment) do if q.type=="roboport-equipment" and q.energy<q.max_energy*0.2 then '
+    'rcon.print(string.format("携帯ロボットポートの電気が %.1f / %.0f MJ。%.0f MJ 貯まるまで建設ロボットは飛ばない",q.energy/1e6,q.max_energy/1e6,q.max_energy*0.2/1e6)) return end end')
+
+
+def nudge_portable(r):
+    if out := r.lua(PORTABLE_LUA).strip():
+        print(out)
+
+
 def nudge_left_ghosts(r):
     """壊された物の建て直しの印は、ロボットの届かない所だと残り続ける（第 36 話の南の巣）"""
     if out := r.lua(LEFT_GHOSTS_LUA).strip():
         print(f"建て直し待ちの印が残っている（100 マス以内、ロボットの届かない所）: {out}。要るなら手で置き、要らないなら clear_ghosts で消す")
+
+
+BROKEN_LUA = (
+    'local c=remote.call("claude","character") local f=game.forces.player local by={} '
+    'for _,l in pairs(storage.lost or {}) do if l.surface and not l.told and game.surfaces[l.surface] then l.told=true local k=l.surface.."/"..l.name '
+    'local b=by[k] or {n=0,l=l} by[k]=b b.n=b.n+1 end end '
+    'for _,b in pairs(by) do local l=b.l local s=game.surfaces[l.surface] local pf=s.platform '
+    'local o=(pf and pf.name.."の " or "")..l.name.." "..b.n.." 個（例 ("..l.position.x..", "..l.position.y..")" '
+    'if not pf then if c and c.surface==s then o=o.."、"..math.floor(((l.position.x-c.position.x)^2+(l.position.y-c.position.y)^2)^0.5).." マス先" end '
+    'local nets=s.find_logistic_networks_by_construction_area(l.position,f) local have=0 for _,n in pairs(nets) do have=have+n.get_item_count(l.name) end '
+    'if #nets==0 then o=o.."、ロボットの届かない所。手で置く" elseif have<b.n then o=o.."、ロボットの倉庫に "..have.." 個で建て直せない" else o=o.."、ロボットが建て直す" end end '
+    'rcon.print(o.."）") end')
+
+
+def nudge_broken(r):
+    """遠くや宇宙で壊された物は、画面を見ていないと気づかない（第 40 話の西の壁のタレット）"""
+    if out := r.lua(BROKEN_LUA).strip():
+        print("壊された: " + "、".join(out.splitlines()))
 
 
 def nudge_after_place(r, tasks):
@@ -744,6 +779,22 @@ def nudge_after_place(r, tasks):
         if out:
             lines = out.splitlines()
             print("\n".join(lines[:6]) + (f"\nほか {len(lines) - 6} 件" if len(lines) > 6 else ""))
+
+
+def nudge_belt_speed(r, tasks):
+    """速いベルトを置いた所に、遅いベルト 1 本ぶんしか流れ込まないなら知らせる"""
+    import factory_map
+    at = {tuple(t["position"]) for t in tasks if t.get("type") == "place" and "belt" in str(t.get("name"))
+          and not str(t["name"]).startswith(("transport", "underground")) and isinstance(t.get("position"), list)}
+    if not at:
+        return
+    wasted, narrow = factory_map.belt_speed(r)
+    if hit := [w for w in wasted if at & {tuple(c) for c in w["cells"]}]:
+        print("注意: 速くした意味がまだない: " + "、".join(factory_map.wasted_text(w) for w in hit[:3])
+              + "。その上流も速くするか、別の線を合流させる")
+    pos = [tuple(map(float, w["at"].strip("()").split(","))) for w in narrow]
+    if narrow := [w for w, p in zip(narrow, pos) if any(abs(p[0] - x) + abs(p[1] - y) <= 40 for x, y in at)]:
+        print("注意: 速い線の途中に遅いベルトが残っている: " + "、".join(w["at"] for w in narrow[:5]))
 
 
 def nudge_split(tasks):
@@ -798,6 +849,10 @@ if __name__ == "__main__":
         print(f"cut {a}-{b}")
         sys.exit(0)
     aim_at_platform(sys.argv)
+    if sys.argv[1] == "do":
+        # 積む前に断った時も、結果と同じ FAIL で探せるようにする
+        plain_exit = sys.exit
+        sys.exit = lambda why=None: plain_exit(f"  FAIL do: {why}" if isinstance(why, str) else why)
     r = SurfaceRCON()
     r.lua("rcon.print(1)")  # 初回の実績無効化警告を吸収
     if ON and r.lua('rcon.print(game.surfaces[1] and 1 or 0)').strip() != "1":
@@ -870,13 +925,16 @@ if __name__ == "__main__":
         t0 = st["tick"]
         st = do(r, tasks, zoom=zoom)
         show(st, every)
+        nudge_broken(r)
         nudge_after_place(r, tl)
+        nudge_belt_speed(r, tl)
         show_beacons(r, tl, planned=False)
         nudge_trapped(r, tl)
         nudge_split(tl)
         nudge_coal(r, tl)
         if not ON:
             nudge_left_ghosts(r)
+            nudge_portable(r)
         if ON:
             print(platform_state(r, ON))
         elif any(t.get("type") in ("ghost", "build_wait") for t in tl) and (stuck := robots_stuck(r)):
@@ -910,6 +968,7 @@ if __name__ == "__main__":
             print("棚上げした作業はない")
         else:
             show(do(r, []))
+            nudge_broken(r)
     elif cmd == "spot" and sys.argv[2] == "turret":
         # spot turret <x> <y> [n] [safe|attack]: タレットの置き場所を (x, y) から近い順に探す（20 マス以内）。
         # safe はどのワームからも 26 マス以上（ワームに撃たれない）、attack は最寄りのワームから 18 マス以内（タレットが届く）
@@ -1323,7 +1382,7 @@ if __name__ == "__main__":
         show_beacons(r, tasks, planned=True)
         code = (
             f'local ts=helpers.json_to_table({lua_str(json.dumps(places))}) local s=game.surfaces[1] '
-            'local c=remote.call("claude","character") local o={} local need={} local bad=0 local done_n=0 '
+            'local c=remote.call("claude","character") local o={} local need={} local bad=0 local done_n=0 local turn_n=0 '
             'for i,t in ipairs(ts) do local name=t.name local item=nil '
             'if not prototypes.entity[name] and prototypes.item[name] and prototypes.item[name].place_result then item=name name=prototypes.item[name].place_result.name end '
             'local pe=prototypes.entity[name] '
@@ -1334,7 +1393,16 @@ if __name__ == "__main__":
             'local pos={x=t.position[1] or t.position.x,y=t.position[2] or t.position.y} '
             # 途中で止まった工事の続きで、もう置いた物とまだの物を分けられるように（第 24 話は Lua で判定していた）
             'local same=s.find_entities_filtered{name=name,position=pos,limit=1}[1] '
+            # direction は拾う側の向き。運ぶ先の向きと取り違えやすい（第 38 話）
+            'if pe.type=="inserter" then local U={[0]={0,-1},[4]={1,0},[8]={0,1},[12]={-1,0}} local v=U[d] local l=name:find("long") and 2 or 1 '
+            'if v then local function at(k) local q={pos.x+v[1]*l*k,pos.y+v[2]*l*k} local e for _,x in pairs(s.find_entities_filtered{area={{q[1]-0.1,q[2]-0.1},{q[1]+0.1,q[2]+0.1}}}) do if x.type~="resource" and x.type~="character" then e=x end end '
+            'local n=e and (e.type=="entity-ghost" and e.ghost_name.."(印)" or e.name) or nil '
+            'if not n then for _,u in ipairs(ts) do local ux=u.position[1] or u.position.x local uy=u.position[2] or u.position.y local up=prototypes.entity[u.name] or (prototypes.item[u.name] and prototypes.item[u.name].place_result) '
+            'if up and u~=t and math.abs(ux-q[1])<=up.tile_width/2 and math.abs(uy-q[2])<=up.tile_height/2 then n=u.name.."(この束)" end end end '
+            'return string.format("(%g,%g) %s",q[1],q[2],n or "何もない") end '
+            'o[#o+1]=string.format("%d. %s (%g,%g): %s から拾い、%s へ置く",i,name,pos.x,pos.y,at(1),at(-1)) end end '
             'if same and (not t.direction or same.direction==d) then done_n=done_n+1 if item then need[item]=need[item]-((its and its[1] and its[1].count) or 1) end '
+            'elseif same and same.supports_direction and (pe.tile_width==pe.tile_height or (same.direction-d)%8==0) then turn_n=turn_n+1 if item then need[item]=need[item]-1 end '
             'elseif not s.can_place_entity{name=name,position=pos,direction=t.underground=="output" and (d+8)%16 or d,force="player",build_check_type=defines.build_check_type.manual} then bad=bad+1 '
             'local bb=pe.collision_box local box={{pos.x+bb.left_top.x,pos.y+bb.left_top.y},{pos.x+bb.right_bottom.x,pos.y+bb.right_bottom.y}} '
             'local w={} for _,e in pairs(s.find_entities_filtered{area=box}) do if e.type~="resource" and e.type~="character" then w[#w+1]=string.format("%s (%g,%g)",e.name,e.position.x,e.position.y) end end '
@@ -1349,7 +1417,7 @@ if __name__ == "__main__":
             'if not planned[x..","..y] and not s.find_entities_filtered{name=nm,position={x-v[1],y-v[2]},limit=1}[1] then local b=s.find_entities_filtered{position={x,y},type={"transport-belt","underground-belt","splitter"},limit=1}[1] '
             'if b then o[#o+1]=string.format("%d. %s (%g,%g) %s: 注意。先の (%g,%g) の %s へ流れ込む（終わりにするなら向きか場所を変える）",i,nm,x-v[1],y-v[2],t.direction or "north",x,y,b.name) end end end end end '
             'local lack={} for it,n in pairs(need) do local h=c.get_item_count(it) if h<n then lack[#lack+1]=it.." "..n.." 要る・手持ち "..h end end '
-            'o[#o+1]=string.format("place %d 個のうち置けない %d 個%s",#ts,bad,done_n>0 and ("、もう置いてある "..done_n.." 個（task から外してよい）") or "") '
+            'o[#o+1]=string.format("place %d 個のうち置けない %d 個%s",#ts,bad,done_n>0 and ("、もう置いてある "..done_n.." 個（task から外してよい）") or "")..(turn_n>0 and ("、向きだけ変える "..turn_n.." 個（手持ちは減らない）") or "") '
             'o[#o+1]=#lack>0 and ("足りない: "..table.concat(lack,"、")) or "手持ちは足りている" '
             'rcon.print(table.concat(o,"\\n"))')
         if ON:

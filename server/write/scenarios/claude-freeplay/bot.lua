@@ -163,8 +163,8 @@ local function approach_point(c, target, keep)
   return best
 end
 
--- 発射台に重なっている、手の届かない部品
-local NOT_TARGET = { character = true, ["rocket-silo-rocket"] = true, ["rocket-silo-rocket-shadow"] = true, ["cargo-pod"] = true }
+-- 発射台に重なっている手の届かない部品と、箱の上を飛ぶロボット
+local NOT_TARGET = { character = true, ["logistic-robot"] = true, ["construction-robot"] = true, ["rocket-silo-rocket"] = true, ["rocket-silo-rocket-shadow"] = true, ["cargo-pod"] = true }
 
 local function find_target_entity(c, task)
   local s = c.surface
@@ -653,6 +653,18 @@ handlers.equip = function(c, task)
   local name = task.item or task.name
   local proto = name and prototypes.item[name]
   if not proto then return finish(task, false, "unknown item " .. tostring(name)) end
+  if proto.place_as_equipment_result then
+    local armor = c.get_inventory(defines.inventory.character_armor)[1]
+    local grid = armor.valid_for_read and armor.grid
+    if not grid then return finish(task, false, "wear an armor with an equipment grid first") end
+    local put, want = 0, math.min(task.count or 1000, c.get_item_count(name))
+    if want == 0 then return finish(task, false, "no " .. name .. " in inventory") end
+    while put < want and grid.put { name = proto.place_as_equipment_result.name } do
+      c.remove_item { name = name, count = 1 }
+      put = put + 1
+    end
+    return finish(task, put > 0, string.format("put %d %s into %s%s", put, name, armor.name, put < want and "; no room for the rest" or ""))
+  end
   local slot = ({ ammo = "character_ammo", gun = "character_guns", armor = "character_armor" })[proto.type]
   if not slot then return finish(task, false, name .. " is not a gun, ammo or armor") end
   local main = c.get_main_inventory()
@@ -736,6 +748,20 @@ local function clear_spot(c, name, p, dir, from)
   return best
 end
 
+-- 回せる向きは建物ごとに違うので、ゲームの回転に任せる。目当ての向きにならなければ元へ戻す
+local function turn_to(e, dir, underground)
+  local function there() return e.direction == dir and (e.type ~= "underground-belt" or e.belt_to_ground_type == (underground or "input")) end
+  local n = 0
+  while n < 4 do
+    if there() then return true end
+    if not e.rotate() then break end
+    n = n + 1
+  end
+  if there() then return true end
+  for _ = 1, n do e.rotate { reverse = true } end
+  return false
+end
+
 handlers.place = function(c, task)
   local p = pos_of(task.position)
   local name, item, need = resolve_place(task)
@@ -747,7 +773,8 @@ handlers.place = function(c, task)
   -- 組立機は、向きを書いた時だけ向きを比べる。向きは液体を使うレシピの時にだけある
   if same and same.type == "assembling-machine" and not task.direction then dir = same.direction end
   if same and (same.direction ~= dir or (same.type == "underground-belt" and same.belt_to_ground_type ~= (task.underground or "input"))) then same = nil end
-  if not same and c.get_item_count(item) < need then return finish(task, false, "need " .. need .. " " .. item .. " in inventory") end
+  local turn = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
+  if not same and not turn and c.get_item_count(item) < need then return finish(task, false, "need " .. need .. " " .. item .. " in inventory") end
   if dist(c.position, p) > c.build_distance then
     -- walk の radius の分だけ遠くで止まり、届かないことがある（第 19 話）。一度だけ近づいてから置き直す
     if task.approached then return finish(task, false, "too far to place") end
@@ -762,16 +789,11 @@ handlers.place = function(c, task)
     return finish(task, true, "already there: " .. name .. " at " .. serpent.line(p))
   end
   -- 同じ物が違う向きで置いてあれば、普通のプレイと同じく向きだけ変える
-  local turn = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
-  if turn and turn.type == "assembling-machine" then
+  if turn then
     apply_settings(turn, task)
-    if turn.direction ~= dir then return finish(task, false, "cannot turn " .. name .. ": only a recipe with fluid has a direction") end
-    return finish(task, true, "turned " .. name .. " at " .. serpent.line(p))
-  end
-  if turn and (turn.type == "transport-belt" or turn.type == "inserter") then
-    turn.direction = dir
-    apply_settings(turn, task)
-    return finish(task, true, "turned " .. name .. " at " .. serpent.line(p))
+    if turn_to(turn, dir, task.underground) then return finish(task, true, "turned " .. name .. " at " .. serpent.line(p)) end
+    if turn.type == "assembling-machine" then return finish(task, false, "cannot turn " .. name .. ": only a recipe with fluid has a direction") end
+    if c.get_item_count(item) < need then return finish(task, false, "cannot turn " .. name .. " in place; hold one and place it again, or mine it first") end
   end
   -- 地下ベルトの出口を置き換えられるかは、逆向きで聞かないと断られる
   local ask = task.underground == "output" and (dir + 8) % 16 or dir
@@ -813,7 +835,8 @@ function apply_settings(e, task)
     set_splitter(e, task)
   elseif task.filter then
     if kind == "inserter" then e.use_filters = true end
-    e.set_filter(1, task.filter)
+    local want = type(task.filter) == "table" and task.filter or { task.filter }
+    for i = 1, e.filter_slot_count do e.set_filter(i, want[i]) end
   end
   if task.recipe and kind == "assembling-machine" then e.set_recipe(task.recipe) end
   -- 液体の口の向きは、レシピが決まるまで捨てられる（第 32 話）
@@ -831,7 +854,15 @@ handlers.ghost = function(c, task)
   if not c.force.is_chunk_charted(s, { math.floor(p.x / 32), math.floor(p.y / 32) }) then return finish(task, false, "not charted yet: " .. serpent.line(p)) end
   local where = name .. " at " .. serpent.line(p)
   local same = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
-  if same and same.direction == dir then return finish(task, true, "already there: " .. where) end
+  if same and same.direction == dir then
+    apply_settings(same, task)
+    return finish(task, true, "already there: " .. where)
+  end
+  if same and turn_to(same, dir, task.underground) then
+    if same.to_be_deconstructed() then same.cancel_deconstruction(c.force) end
+    apply_settings(same, task)
+    return finish(task, true, "turned " .. where)
+  end
   local g = s.find_entities_filtered { ghost_name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
   if g and g.direction == dir then
     apply_settings(g, task)
@@ -872,6 +903,101 @@ handlers.unbuild = function(c, task)
   finish(task, false, "no entity at " .. serpent.line(task.position))
 end
 
+-- module: {type="module", position, item, count?}  機械のモジュールの枠を手持ちの item で埋める。前のモジュールは持ち物に戻す
+-- on を付けるとプラットフォームの機械に印を付け、本体が荷物から挿す
+handlers.module = function(c, task)
+  local e
+  if task.on then
+    for _, x in pairs(surface_of(c, task).find_entities_filtered { position = pos_of(task.position), radius = 0.8, force = c.force }) do
+      if x.type ~= "entity-ghost" and x.get_module_inventory() then e = x end
+    end
+  else
+    e = find_target_entity(c, task)
+  end
+  local inv = e and e.get_module_inventory()
+  if not inv or #inv == 0 then return finish(task, false, "no module slots at " .. serpent.line(task.position)) end
+  local item = prototypes.item[task.item or ""]
+  if not item or item.type ~= "module" then return finish(task, false, tostring(task.item) .. " is not a module") end
+  if task.on then
+    local ask, out, left = {}, {}, task.count or #inv
+    for i = 1, #inv do
+      local st = inv[i]
+      if left > 0 and not (st.valid_for_read and st.name == task.item) then
+        if st.valid_for_read then
+          out[#out + 1] = { id = { name = st.name, quality = st.quality.name }, items = { in_inventory = { { inventory = inv.index, stack = i - 1, count = 1 } } } }
+        end
+        ask[#ask + 1] = { inventory = inv.index, stack = i - 1, count = 1 }
+        left = left - 1
+      end
+    end
+    if #ask == 0 then return finish(task, true, "already full of " .. task.item .. ": " .. e.name) end
+    if e.item_request_proxy then e.item_request_proxy.destroy() end
+    local x = e.surface.create_entity { name = "item-request-proxy", position = e.position, force = c.force, target = e,
+      modules = { { id = { name = task.item, quality = "normal" }, items = { in_inventory = ask } } }, removal_plan = out }
+    return finish(task, x ~= nil, string.format("marked %d %s for %s", #ask, task.item, e.name))
+  end
+  if not reach_or_walk(c, task, e) then return end
+  local want, put, back = math.min(task.count or #inv, #inv), 0, {}
+  local slots = {}
+  for i = 1, #inv do
+    if inv[i].valid_for_read and inv[i].name == task.item then want = want - 1 else slots[#slots + 1] = i end
+  end
+  table.sort(slots, function(a, b)
+    local fa, fb = not inv[a].valid_for_read, not inv[b].valid_for_read
+    if fa ~= fb then return fa end
+    return a < b
+  end)
+  for _, i in ipairs(slots) do
+    if put >= want or c.get_item_count(task.item) == 0 then break end
+    if not inv[i].can_set_stack { name = task.item, count = 1 } then break end
+    local old = inv[i].valid_for_read and inv[i].name
+    if old and c.insert(inv[i]) == 0 then break end
+    if inv[i].set_stack { name = task.item, count = 1 } and inv[i].valid_for_read and inv[i].name == task.item then
+      c.remove_item { name = task.item, count = 1 }
+      put = put + 1
+      if old then back[old] = (back[old] or 0) + 1 end
+    elseif old then
+      inv[i].set_stack { name = old, count = 1 }
+      c.remove_item { name = old, count = 1 }
+      break
+    else
+      break
+    end
+  end
+  local o = {}
+  for n, k in pairs(back) do o[#o + 1] = k .. " " .. n end
+  finish(task, put >= want, string.format("put %d %s into %s (%d/%d slots)%s%s", put, task.item, e.name, inv.get_item_count(task.item), #inv,
+    #o > 0 and ", took back " .. table.concat(o, ", ") or "", put < want and "; stopped: none left in hand, or this machine or recipe does not accept it" or ""))
+end
+
+-- chest_request: {type="chest_request", position, item, count}  要求チェストにロボットが運ぶ品と数を決める（count 0 で取り消し）
+handlers.chest_request = function(c, task)
+  local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 0.8, type = "logistic-container", force = c.force, limit = 1 }[1]
+  local point = e and e.get_requester_point()
+  if not point then return finish(task, false, "no requester chest at " .. serpent.line(task.position)) end
+  if not prototypes.item[task.item or ""] then return finish(task, false, "no item " .. tostring(task.item)) end
+  local sec = point.get_section(1) or point.add_section()
+  local at, free
+  for i = 1, sec.filters_count + 1 do
+    local v = i <= sec.filters_count and sec.get_slot(i).value
+    if v and v.name == task.item then at = i elseif not v and not free then free = i end
+  end
+  if task.count == 0 then
+    if at then sec.clear_slot(at) end
+  else
+    sec.set_slot(at or free, { value = { type = "item", name = task.item, quality = "normal", comparator = "=" }, min = task.count or 20 })
+  end
+  local o = {}
+  for i = 1, sec.filters_count do
+    local v = sec.get_slot(i)
+    if v.value then o[#o + 1] = v.value.name .. " " .. (v.min or 0) end
+  end
+  local net = e.logistic_network
+  local seen = not net and "outside every logistic network" or string.format("network holds %d %s, free logistic robots %d/%d",
+    net.get_item_count(task.item) - e.get_item_count(task.item), task.item, net.available_logistic_robots, net.all_logistic_robots)
+  finish(task, net ~= nil, e.name .. " requests: " .. (#o > 0 and table.concat(o, ", ") or "none") .. "; " .. seen)
+end
+
 -- pad_request: {type="pad_request", position, item, count}  着陸パッドが宇宙から取り寄せる品と数を決める（count 0 で取り消し）
 handlers.pad_request = function(c, task)
   local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 5, type = "cargo-landing-pad", force = c.force, limit = 1 }[1]
@@ -900,7 +1026,7 @@ end
 -- clear_ghosts: {type="clear_ghosts", position, radius, name?}  建て直し待ちの印を消す（壊されたタレットの跡など）
 handlers.clear_ghosts = function(c, task)
   local n = 0
-  for _, g in pairs(surface_of(c, task).find_entities_filtered { type = "entity-ghost", force = c.force, position = pos_of(task.position), radius = task.radius or 10 }) do
+  for _, g in pairs(surface_of(c, task).find_entities_filtered { type = task.on and { "entity-ghost", "tile-ghost" } or "entity-ghost", force = c.force, position = pos_of(task.position), radius = task.radius or 10 }) do
     if not task.name or g.ghost_name == task.name then
       g.destroy()
       n = n + 1
@@ -970,6 +1096,19 @@ handlers.board = function(c, task)
   task.flying, task.left = true, 7200
 end
 
+local function ammo_on(pf)
+  local function count(inv)
+    local n = 0
+    for _, x in pairs(inv and inv.get_contents() or {}) do
+      if prototypes.item[x.name].type == "ammo" then n = n + x.count end
+    end
+    return n
+  end
+  local n = count(pf.hub.get_inventory(defines.inventory.hub_main))
+  for _, t in pairs(pf.surface.find_entities_filtered { type = "ammo-turret" }) do n = n + count(t.get_inventory(defines.inventory.turret_ammo)) end
+  return n
+end
+
 -- fly: {type="fly", platform, to, wait?}  プラットフォームを別の星へ飛ばす。wait=false なら出発だけ見て終わる
 handlers.fly = function(c, task)
   local pf = platform_named(c, task.platform)
@@ -983,11 +1122,11 @@ handlers.fly = function(c, task)
     if pf.surface.count_entities_filtered { type = "thruster", force = c.force } == 0 then return finish(task, false, "no thruster on " .. pf.name) end
     pf.schedule = { current = 1, records = { { station = task.to } } }
     pf.paused = false
-    task.started, task.still = game.tick, 0
+    task.started, task.still, task.ammo = game.tick, 0, ammo_on(pf)
     return
   end
   if pf.space_location and pf.space_location.name == task.to then
-    return finish(task, true, string.format("%s arrived at %s in %.0f s", pf.name, task.to, (game.tick - task.started) / 60))
+    return finish(task, true, string.format("%s arrived at %s in %.0f s; magazines %d -> %d (hub + turrets)", pf.name, task.to, (game.tick - task.started) / 60, task.ammo, ammo_on(pf)))
   end
   if pf.state == S.no_path then return finish(task, false, "no route to " .. task.to) end
   task.still = pf.speed > 0.05 and 0 or task.still + 1
@@ -996,6 +1135,14 @@ handlers.fly = function(c, task)
     return finish(task, false, pf.name .. " is not moving (" .. where .. "); check fuel and oxidizer with act.py platform")
   end
   if task.wait == false and pf.space_connection and pf.speed > 0.05 then return finish(task, true, pf.name .. " departed for " .. task.to) end
+end
+
+-- halt: {type="halt", platform, off?}  飛んでいるプラットフォームの推進を止める。off=true で再開
+handlers.halt = function(c, task)
+  local pf = platform_named(c, task.platform)
+  if not pf then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
+  pf.paused = not task.off
+  finish(task, true, pf.name .. (pf.paused and " paused" or " resumed"))
 end
 
 -- land: {type="land", position?}  プラットフォームから、いま上にいる星へ降りる
@@ -1401,6 +1548,10 @@ handlers.take = function(c, task)
     inv = e.get_inventory(e.type == "lab" and defines.inventory.lab_input or defines.inventory.crafter_input)
     if not inv then return finish(task, false, e.name .. " has no input inventory") end
   end
+  -- 発射台からは、ロケットに積んだ荷物を降ろす
+  if e.type == "rocket-silo" and e.rocket_silo_status == defines.rocket_silo_status.rocket_ready then
+    inv = e.get_inventory(defines.inventory.rocket_silo_attached_cargo_unit)
+  end
   inv = inv or e.type == "character-corpse" and e.get_inventory(defines.inventory.character_corpse) or e.get_output_inventory()
   if not inv then return finish(task, false, "no output inventory") end
   local moved = {}
@@ -1530,12 +1681,69 @@ end
 -- 普通のプレイの「攻撃されています」の警告に当たる。自分の建物が敵に攻撃されたら、どこでも止める。
 -- 攻撃が 10 秒途切れるまでは同じ襲撃とみなし、一度だけ止める。
 local ATTACK_QUIET = 600
+-- つむぎ自身が受けた傷。積んだ作業の間の合計を覚えておき、結果に添える
+local function on_hurt(event)
+  local e = event.entity
+  if event.final_damage_amount <= 0 then return end
+  local h = storage.hurt or { lost = 0, low = e.max_health, by = {} }
+  storage.hurt = h
+  h.lost = h.lost + event.final_damage_amount
+  h.low = math.min(h.low, e.health)
+  h.last = game.tick
+  h.by[event.cause and event.cause.valid and event.cause.name or event.damage_type.name] = true
+  if event.cause and event.cause.valid and event.cause.type == "unit" then storage.bitten = game.tick end
+end
+
+-- つむぎ号への傷。1 分途切れるまでは同じ一続きとみなし、地上の作業を一度だけ止める
+local SHIP_QUIET = 3600
+local function ship_hit(pf, at, name)
+  local a = storage.ship_attack
+  if not a or game.tick - a.last > SHIP_QUIET then
+    a = { names = {} }
+    storage.ship_attack = a
+  end
+  a.last, a.platform, a.position = game.tick, pf.name, { x = at.x, y = at.y }
+  a.names[name] = true
+end
+
+-- 足場の傷には、知らせてくれるイベントがない
+local function watch_tiles()
+  if game.tick % 60 ~= 0 then return end
+  storage.hurt_tiles = storage.hurt_tiles or {}
+  for _, pf in pairs(game.forces.player.platforms) do
+    if pf.valid and pf.surface then
+      local sum, worst = 0, nil
+      for _, t in pairs(pf.damaged_tiles) do
+        sum = sum + t.damage
+        if not worst or t.damage > worst.damage then worst = t end
+      end
+      if sum > (storage.hurt_tiles[pf.index] or sum) then ship_hit(pf, worst.position, "space-platform-foundation") end
+      storage.hurt_tiles[pf.index] = sum
+    end
+  end
+end
+
+local function ship_alert(c, task)
+  local a = storage.ship_attack
+  if not a or a.alerted or not task then return end
+  -- その船を見ながらの作業なら、絵と結果で分かる
+  if task.on == a.platform or task.platform == a.platform then a.alerted = true return end
+  a.alerted = true
+  local names = {}
+  for n in pairs(a.names) do names[#names + 1] = n end
+  suspend(c, string.format("space platform %s is being hit: %s at (%.1f, %.1f)", a.platform, table.concat(names, ", "), a.position.x, a.position.y))
+end
+
 local function on_damaged(event)
   local e = event.entity
+  if e.valid and e == storage.char then return on_hurt(event) end
+  if e.valid and e.force.name == "player" and e.surface.platform and event.final_damage_amount > 0 then
+    return ship_hit(e.surface.platform, e.position, e.name)
+  end
   if not (e.valid and e.force.name == "player" and event.force and event.force.name == "enemy") then return end
   -- 襲撃は虫（unit）が来ること。ワームや地面に残った酸の火は、こちらが巣を攻めた跡なので数えない
   if not (event.cause and event.cause.valid and event.cause.type == "unit") then return end
-  if e.type == "character" then storage.bitten = game.tick return end
+  if e.type == "character" then return end
   local a = storage.attack
   if not a or game.tick - a.last > ATTACK_QUIET then
     a = { first = game.tick, hits = 0, names = {} }
@@ -1557,18 +1765,37 @@ local function attack_alert(c, task)
     a.position.x, a.position.y, dist(a.position, c.position)))
 end
 
+local HURT_RECENT = 60
+local function hurt_alert(c, task)
+  local h = storage.hurt
+  if c.health > c.max_health * 0.7 then storage.low_alerted = nil end
+  if not h or not task or game.tick - (h.last or 0) > HURT_RECENT then return false end
+  local by = {}
+  for n in pairs(h.by) do by[#by + 1] = n end
+  local health = string.format("health %d/%d (hurt by %s)", c.health, c.max_health, table.concat(by, ", "))
+  -- 体力が半分を切ったら、相手や作業によらず止める。戻るまでは一度きり
+  if c.health < c.max_health / 2 and not storage.low_alerted then
+    storage.low_alerted, storage.bitten_alert = true, game.tick
+    suspend(c, "you are badly hurt, " .. health)
+    return true
+  end
+  -- 見張りが一度知らせた後に別の群れが来ても、噛まれたら知らせ直す（第 37 話）。
+  -- 逃げている walk（unsafe）と、撃っている間は止めない
+  if storage.guard ~= false and task.type ~= "shoot" and not (task.type == "walk" and task.unsafe)
+    and storage.bitten and game.tick - storage.bitten < HURT_RECENT
+    and game.tick - (storage.bitten_alert or -math.huge) > ATTACK_QUIET then
+    storage.bitten_alert, storage.enemy_handled = game.tick, true
+    suspend(c, "you are being bitten, " .. health)
+    return true
+  end
+  return false
+end
+
 local function guard(c, task)
   if game.tick % 15 ~= 0 or c.vehicle then return end
-  if storage.guard == false then
-    -- 巣を攻める間も、体力が半分を切ったら止める。作業を続けたまま死んだ（第 31 話）
-    if task and task.type ~= "walk" and task.type ~= "shoot" and storage.bitten and game.tick - storage.bitten < 60
-      and c.health < c.max_health / 2 and game.tick - (storage.bitten_alert or -math.huge) > ATTACK_QUIET then
-      storage.bitten_alert = game.tick
-      suspend(c, string.format("you are being bitten, health %d/%d", c.health, c.max_health))
-    end
-    return
-  end
+  if hurt_alert(c, task) or storage.guard == false then return end
   attack_alert(c, task)
+  ship_alert(c, storage.queue[1])
   task = storage.queue[1]
   local units = c.surface.find_entities_filtered { type = "unit", force = "enemy", position = c.position, radius = GUARD_RADIUS }
   if #units == 0 then
@@ -1698,6 +1925,7 @@ local function on_tick()
   record_frame()
   sample_trains()
   tally_machines()
+  watch_tiles()
   local c = char()
   if not c then
     if not storage.death then return end
@@ -1761,7 +1989,7 @@ for k, v in pairs(defines.direction) do DIR_NAME[v] = k end
 local function remember_lost(e)
   if e.force.name ~= "player" or e.type == "character" or e.type == "entity-ghost" then return end
   local lost = storage.lost or {}
-  local rec = { name = e.name, position = { x = e.position.x, y = e.position.y }, direction = DIR_NAME[e.direction], tick = game.tick }
+  local rec = { name = e.name, position = { x = e.position.x, y = e.position.y }, direction = DIR_NAME[e.direction], tick = game.tick, surface = e.surface.name }
   if e.type == "assembling-machine" and e.get_recipe() then rec.recipe = e.get_recipe().name end
   if e.type == "inserter" and e.use_filters then rec.filter = e.get_filter(1) and e.get_filter(1).name end
   lost[#lost + 1] = rec
@@ -1823,6 +2051,13 @@ local function status()
       for _, x in ipairs(storage.suspended or {}) do t[#t + 1] = x.type end
       return t
     end)(),
+    health = math.floor(c.health),
+    max_health = c.max_health,
+    hurt = storage.hurt and { lost = math.floor(storage.hurt.lost + 0.5), low = math.floor(storage.hurt.low), by = (function()
+      local t = {}
+      for n in pairs(storage.hurt.by) do t[#t + 1] = n end
+      return t
+    end)() } or nil,
     deaths = storage.deaths or 0,
     last_death = storage.death,
     current = storage.queue[1] and storage.queue[1].type or nil,
@@ -1859,6 +2094,7 @@ bot.add_remote_interface = function()
       for _, t in ipairs(tasks) do if t.type ~= "wait" then only_wait = false end end
       if #tasks > 0 and not only_wait then storage.suspended = nil end
       storage.last_contact = game.tick
+      storage.hurt = nil
       game.tick_paused = false
       return #storage.queue
     end,
