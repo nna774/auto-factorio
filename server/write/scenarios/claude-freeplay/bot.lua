@@ -163,12 +163,15 @@ local function approach_point(c, target, keep)
   return best
 end
 
+-- 発射台に重なっている、手の届かない部品
+local NOT_TARGET = { character = true, ["rocket-silo-rocket"] = true, ["rocket-silo-rocket-shadow"] = true, ["cargo-pod"] = true }
+
 local function find_target_entity(c, task)
   local s = c.surface
   local p = pos_of(task.position)
   local best, bd
   for _, e in pairs(s.find_entities_filtered { position = p, radius = 0.8, name = task.name }) do
-    if e.type ~= "character" and (not task.item or e.type ~= "item-entity" or e.stack.name == task.item) then
+    if not NOT_TARGET[e.type] and (not task.item or e.type ~= "item-entity" or e.stack.name == task.item) then
       local d = dist(e.position, p)
       if not bd or d < bd then best, bd = e, d end
     end
@@ -1105,6 +1108,26 @@ handlers.recipe = function(c, task)
   finish(task, true, "recipe " .. task.recipe)
 end
 
+-- ロケット 1 機に積める重さ（1 トン。単位は g）
+local ROCKET_LIFT = 1000000
+local PART_ITEMS = { ["processing-unit"] = true, ["low-density-structure"] = true, ["rocket-fuel"] = true, ["space-platform-starter-pack"] = true }
+
+-- 発射台へ入れる物が荷物なら、完成したロケットの荷室へ入れる。部品の材料は、cargo = true の時だけ荷物とみなす。
+-- LuaEntity.insert だと荷室の手前の枠に入り、積まずに飛ぶ
+local function load_rocket(c, e, task, n)
+  if e.rocket_silo_status ~= defines.rocket_silo_status.rocket_ready then
+    return finish(task, false, "rocket is not ready (parts " .. e.rocket_parts .. ")")
+  end
+  local hold = e.get_inventory(defines.inventory.rocket_silo_attached_cargo_unit)
+  local loaded = 0
+  for _, it in pairs(hold.get_contents()) do loaded = loaded + it.count * prototypes.item[it.name].weight end
+  local fit = math.min(n, math.floor((ROCKET_LIFT - loaded) / prototypes.item[task.item].weight))
+  local put = fit > 0 and hold.insert { name = task.item, count = fit } or 0
+  if put > 0 then c.remove_item { name = task.item, count = put } end
+  loaded = loaded + put * prototypes.item[task.item].weight
+  finish(task, put > 0, string.format("loaded %d %s into the rocket (%.0f/1000 kg)", put, task.item, loaded / 1000))
+end
+
 handlers.insert = function(c, task)
   local e = find_target_entity(c, task)
   if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
@@ -1112,6 +1135,7 @@ handlers.insert = function(c, task)
   local have = c.get_item_count(task.item)
   local n = math.min(have, task.count or have)
   if n <= 0 then return finish(task, false, "no " .. task.item) end
+  if e.type == "rocket-silo" and (task.cargo or not PART_ITEMS[task.item]) then return load_rocket(c, e, task, n) end
   local inserted = e.insert { name = task.item, count = n }
   if inserted > 0 then c.remove_item { name = task.item, count = inserted } end
   finish(task, inserted > 0, "inserted " .. inserted .. " " .. task.item .. " into " .. e.name
@@ -1173,7 +1197,8 @@ handlers.take = function(c, task)
 end
 
 -- launch: {type="launch", position, platform="名前"}  スターターパックを積んだロケットで、新しい宇宙プラットフォームを作りに行く。
--- プラットフォームを作ると、パックを積んだ発射台が次の tick に自分で打ち上げる
+-- プラットフォームを作ると、パックを積んだ発射台が次の tick に自分で打ち上げる。
+-- 同じ名前のプラットフォームがもうあれば、ロケットの荷物をその本体へ届ける
 handlers.launch = function(c, task)
   if task.made then
     if task.made.state == defines.space_platform_state.starter_pack_on_the_way then
@@ -1191,6 +1216,19 @@ handlers.launch = function(c, task)
   if not reach_or_walk(c, task, e) then return end
   if e.rocket_silo_status ~= defines.rocket_silo_status.rocket_ready then
     return finish(task, false, "rocket is not ready (parts " .. e.rocket_parts .. ")")
+  end
+  for _, pf in pairs(c.force.platforms) do
+    if pf.valid and pf.name == task.platform and pf.hub then
+      if not pf.space_location or pf.space_location.name ~= c.surface.planet.name then
+        return finish(task, false, pf.name .. " is not in orbit here")
+      end
+      local load = {}
+      for _, it in pairs(e.get_inventory(defines.inventory.rocket_silo_attached_cargo_unit).get_contents()) do load[#load + 1] = it.count .. " " .. it.name end
+      if #load == 0 then return finish(task, false, "the rocket is empty; insert cargo into the silo first") end
+      -- 2 つ目の引数のキャラは乗客になり、宇宙へ運ばれる
+      local ok = e.launch_rocket { type = defines.cargo_destination.station, station = pf.hub }
+      return finish(task, ok, (ok and "launched " or "launch failed: ") .. table.concat(load, ", ") .. " to " .. pf.name)
+    end
   end
   local pack = "space-platform-starter-pack"
   if e.get_inventory(defines.inventory.rocket_silo_rocket).get_item_count(pack) == 0 then

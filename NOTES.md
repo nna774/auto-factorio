@@ -204,4 +204,5 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 
 - この世界は Space Age 入り（base 2.1.28）で、人工衛星はない。最初のロケットには `space-platform-starter-pack` を積み、宇宙プラットフォームを作る。
 - `force.create_space_platform` を呼ぶと、パックを積んだ発射台が次の tick に自分で打ち上げる。同じ tick に `launch_rocket` も呼ぶと、パックを残したまま空で飛んだ。
+- 荷物は発射台の `rocket_silo_attached_cargo_unit` に入れる（`LuaEntity.insert` は手前の枠に入り、積まずに飛ぶ）。`launch_rocket` の 2 つ目の引数のキャラは乗客で、渡すとつむぎが宇宙へ運ばれる。
 - プラットフォームの上に建てる道具（`act.py`）はまだない。

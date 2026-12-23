@@ -593,6 +593,13 @@ def nudge_after_place(r, tasks):
             print("\n".join(lines[:6]) + (f"\nほか {len(lines) - 6} 件" if len(lines) > 6 else ""))
 
 
+def nudge_split(tasks):
+    """優先を決めずに分配器を置くと、元の列が半分に細る（第 34 話は鋼を分けすぎて、紫のパックが 1 分 12 → 3 個に落ちた）"""
+    if at := [t["position"] for t in tasks if t.get("type") in ("place", "ghost") and str(t.get("name")).endswith("splitter")
+              and not {"priority", "filter"} & set(t)]:
+        print(f"分配器 {'、'.join(f'({x:g}, {y:g})' for x, y in at[:3])} は流れを半分ずつに分ける。枝を作ったなら、元の列の側に priority を付け、枝には余りだけを流す")
+
+
 def nudge_trapped(r, tasks):
     """置いた物で自分の出口をふさいでいたら、その場で知らせる（第 33 話は 2 回閉じ込められ、次の walk まで気づかなかった）"""
     if any(t.get("type") == "place" for t in tasks):
@@ -689,6 +696,7 @@ if __name__ == "__main__":
         show(st, every)
         nudge_after_place(r, tl)
         nudge_trapped(r, tl)
+        nudge_split(tl)
         nudge_coal(r, tl)
         if any(t.get("type") in ("ghost", "build_wait") for t in tl) and (stuck := robots_stuck(r)):
             print(stuck)
