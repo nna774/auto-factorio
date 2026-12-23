@@ -1330,7 +1330,7 @@ if __name__ == "__main__":
         show_beacons(r, tasks, planned=True)
         code = (
             f'local ts=helpers.json_to_table({lua_str(json.dumps(places))}) local s=game.surfaces[1] '
-            'local c=remote.call("claude","character") local o={} local need={} local bad=0 local done_n=0 '
+            'local c=remote.call("claude","character") local o={} local need={} local bad=0 local done_n=0 local turn_n=0 '
             'for i,t in ipairs(ts) do local name=t.name local item=nil '
             'if not prototypes.entity[name] and prototypes.item[name] and prototypes.item[name].place_result then item=name name=prototypes.item[name].place_result.name end '
             'local pe=prototypes.entity[name] '
@@ -1350,6 +1350,7 @@ if __name__ == "__main__":
             'return string.format("(%g,%g) %s",q[1],q[2],n or "何もない") end '
             'o[#o+1]=string.format("%d. %s (%g,%g): %s から拾い、%s へ置く",i,name,pos.x,pos.y,at(1),at(-1)) end end '
             'if same and (not t.direction or same.direction==d) then done_n=done_n+1 if item then need[item]=need[item]-((its and its[1] and its[1].count) or 1) end '
+            'elseif same and (pe.type=="inserter" or pe.type=="transport-belt" or pe.type=="mining-drill") then turn_n=turn_n+1 if item then need[item]=need[item]-1 end '
             'elseif not s.can_place_entity{name=name,position=pos,direction=t.underground=="output" and (d+8)%16 or d,force="player",build_check_type=defines.build_check_type.manual} then bad=bad+1 '
             'local bb=pe.collision_box local box={{pos.x+bb.left_top.x,pos.y+bb.left_top.y},{pos.x+bb.right_bottom.x,pos.y+bb.right_bottom.y}} '
             'local w={} for _,e in pairs(s.find_entities_filtered{area=box}) do if e.type~="resource" and e.type~="character" then w[#w+1]=string.format("%s (%g,%g)",e.name,e.position.x,e.position.y) end end '
@@ -1364,7 +1365,7 @@ if __name__ == "__main__":
             'if not planned[x..","..y] and not s.find_entities_filtered{name=nm,position={x-v[1],y-v[2]},limit=1}[1] then local b=s.find_entities_filtered{position={x,y},type={"transport-belt","underground-belt","splitter"},limit=1}[1] '
             'if b then o[#o+1]=string.format("%d. %s (%g,%g) %s: 注意。先の (%g,%g) の %s へ流れ込む（終わりにするなら向きか場所を変える）",i,nm,x-v[1],y-v[2],t.direction or "north",x,y,b.name) end end end end end '
             'local lack={} for it,n in pairs(need) do local h=c.get_item_count(it) if h<n then lack[#lack+1]=it.." "..n.." 要る・手持ち "..h end end '
-            'o[#o+1]=string.format("place %d 個のうち置けない %d 個%s",#ts,bad,done_n>0 and ("、もう置いてある "..done_n.." 個（task から外してよい）") or "") '
+            'o[#o+1]=string.format("place %d 個のうち置けない %d 個%s",#ts,bad,done_n>0 and ("、もう置いてある "..done_n.." 個（task から外してよい）") or "")..(turn_n>0 and ("、向きだけ変える "..turn_n.." 個（手持ちは減らない）") or "") '
             'o[#o+1]=#lack>0 and ("足りない: "..table.concat(lack,"、")) or "手持ちは足りている" '
             'rcon.print(table.concat(o,"\\n"))')
         if ON:

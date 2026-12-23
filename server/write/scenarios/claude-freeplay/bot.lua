@@ -736,6 +736,8 @@ local function clear_spot(c, name, p, dir, from)
   return best
 end
 
+local TURNABLE = { ["transport-belt"] = true, inserter = true, ["mining-drill"] = true }
+
 handlers.place = function(c, task)
   local p = pos_of(task.position)
   local name, item, need = resolve_place(task)
@@ -747,7 +749,8 @@ handlers.place = function(c, task)
   -- 組立機は、向きを書いた時だけ向きを比べる。向きは液体を使うレシピの時にだけある
   if same and same.type == "assembling-machine" and not task.direction then dir = same.direction end
   if same and (same.direction ~= dir or (same.type == "underground-belt" and same.belt_to_ground_type ~= (task.underground or "input"))) then same = nil end
-  if not same and c.get_item_count(item) < need then return finish(task, false, "need " .. need .. " " .. item .. " in inventory") end
+  local turn = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
+  if not same and not (turn and TURNABLE[turn.type]) and c.get_item_count(item) < need then return finish(task, false, "need " .. need .. " " .. item .. " in inventory") end
   if dist(c.position, p) > c.build_distance then
     -- walk の radius の分だけ遠くで止まり、届かないことがある（第 19 話）。一度だけ近づいてから置き直す
     if task.approached then return finish(task, false, "too far to place") end
@@ -762,13 +765,12 @@ handlers.place = function(c, task)
     return finish(task, true, "already there: " .. name .. " at " .. serpent.line(p))
   end
   -- 同じ物が違う向きで置いてあれば、普通のプレイと同じく向きだけ変える
-  local turn = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
   if turn and turn.type == "assembling-machine" then
     apply_settings(turn, task)
     if turn.direction ~= dir then return finish(task, false, "cannot turn " .. name .. ": only a recipe with fluid has a direction") end
     return finish(task, true, "turned " .. name .. " at " .. serpent.line(p))
   end
-  if turn and (turn.type == "transport-belt" or turn.type == "inserter") then
+  if turn and TURNABLE[turn.type] then
     turn.direction = dir
     apply_settings(turn, task)
     return finish(task, true, "turned " .. name .. " at " .. serpent.line(p))
@@ -832,6 +834,12 @@ handlers.ghost = function(c, task)
   local where = name .. " at " .. serpent.line(p)
   local same = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
   if same and same.direction == dir then return finish(task, true, "already there: " .. where) end
+  if same and TURNABLE[same.type] then
+    if same.to_be_deconstructed() then same.cancel_deconstruction(c.force) end
+    same.direction = dir
+    apply_settings(same, task)
+    return finish(task, true, "turned " .. where)
+  end
   local g = s.find_entities_filtered { ghost_name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
   if g and g.direction == dir then
     apply_settings(g, task)
