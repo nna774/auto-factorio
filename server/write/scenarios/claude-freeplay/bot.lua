@@ -105,6 +105,8 @@ local function request_walk_path(c, task, goal, radius)
     entity_to_ignore = c,
     -- 既定では閉じた門を壁とみなす。キャラが近づけば門は開く
     can_open_gates = true,
+    -- 既定の 1 マスの升目は、各マスの中心しか通れない。並んだアームや組立機の隙間はマスの境にあるので、1/8 マスで探す
+    path_resolution_modifier = task.fine and 3 or 0,
     pathfind_flags = { cache = false, prefer_straight_paths = true },
   }
   storage.path_waiting = storage.path_waiting or {}
@@ -266,6 +268,11 @@ handlers.walk = function(c, task)
     task.fallback, task.path_failed, task.path_requested = nil, nil, nil
     return
   end
+  if task.path_failed and not task.fine then
+    task.fine, task.fine_from, task.path_failed = true, { x = c.position.x, y = c.position.y }, nil
+    request_walk_path(c, task, goal, radius)
+    return
+  end
   if task.path_failed then
     stop_char(c)
     -- 範囲を広げて道を探し直し、行ける一番近い所を返す（歩きはしない）
@@ -309,7 +316,14 @@ handlers.walk = function(c, task)
   end
   task.wp = task.wp or 1
   local wp = task.path[task.wp]
-  while wp and dist(c.position, wp.position) < 0.3 do
+  -- 細かい道は歩みが遅いので、隙間を抜けたら普通の道に引き直す
+  if task.fine and dist(c.position, task.fine_from) > 12 and dist(c.position, goal) > 12 then
+    task.fine, task.path_requested, task.path, task.wp, task.last_pos = nil, nil, nil, nil, nil
+    stop_char(c)
+    return
+  end
+  -- 狭い隙間は、入口の正面まで来てから曲がらないと角に当たる
+  while wp and dist(c.position, wp.position) < (task.fine and 0.12 or 0.3) do
     task.wp = task.wp + 1
     wp = task.path[task.wp]
   end
