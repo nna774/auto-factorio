@@ -653,6 +653,18 @@ handlers.equip = function(c, task)
   local name = task.item or task.name
   local proto = name and prototypes.item[name]
   if not proto then return finish(task, false, "unknown item " .. tostring(name)) end
+  if proto.place_as_equipment_result then
+    local armor = c.get_inventory(defines.inventory.character_armor)[1]
+    local grid = armor.valid_for_read and armor.grid
+    if not grid then return finish(task, false, "wear an armor with an equipment grid first") end
+    local put, want = 0, math.min(task.count or 1000, c.get_item_count(name))
+    if want == 0 then return finish(task, false, "no " .. name .. " in inventory") end
+    while put < want and grid.put { name = proto.place_as_equipment_result.name } do
+      c.remove_item { name = name, count = 1 }
+      put = put + 1
+    end
+    return finish(task, put > 0, string.format("put %d %s into %s%s", put, name, armor.name, put < want and "; no room for the rest" or ""))
+  end
   local slot = ({ ammo = "character_ammo", gun = "character_guns", armor = "character_armor" })[proto.type]
   if not slot then return finish(task, false, name .. " is not a gun, ammo or armor") end
   local main = c.get_main_inventory()
@@ -823,7 +835,8 @@ function apply_settings(e, task)
     set_splitter(e, task)
   elseif task.filter then
     if kind == "inserter" then e.use_filters = true end
-    e.set_filter(1, task.filter)
+    local want = type(task.filter) == "table" and task.filter or { task.filter }
+    for i = 1, e.filter_slot_count do e.set_filter(i, want[i]) end
   end
   if task.recipe and kind == "assembling-machine" then e.set_recipe(task.recipe) end
   -- 液体の口の向きは、レシピが決まるまで捨てられる（第 32 話）
@@ -841,7 +854,10 @@ handlers.ghost = function(c, task)
   if not c.force.is_chunk_charted(s, { math.floor(p.x / 32), math.floor(p.y / 32) }) then return finish(task, false, "not charted yet: " .. serpent.line(p)) end
   local where = name .. " at " .. serpent.line(p)
   local same = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
-  if same and same.direction == dir then return finish(task, true, "already there: " .. where) end
+  if same and same.direction == dir then
+    apply_settings(same, task)
+    return finish(task, true, "already there: " .. where)
+  end
   if same and turn_to(same, dir, task.underground) then
     if same.to_be_deconstructed() then same.cancel_deconstruction(c.force) end
     apply_settings(same, task)
@@ -888,12 +904,38 @@ handlers.unbuild = function(c, task)
 end
 
 -- module: {type="module", position, item, count?}  機械のモジュールの枠を手持ちの item で埋める。前のモジュールは持ち物に戻す
+-- on を付けるとプラットフォームの機械に印を付け、本体が荷物から挿す
 handlers.module = function(c, task)
-  local e = find_target_entity(c, task)
+  local e
+  if task.on then
+    for _, x in pairs(surface_of(c, task).find_entities_filtered { position = pos_of(task.position), radius = 0.8, force = c.force }) do
+      if x.type ~= "entity-ghost" and x.get_module_inventory() then e = x end
+    end
+  else
+    e = find_target_entity(c, task)
+  end
   local inv = e and e.get_module_inventory()
   if not inv or #inv == 0 then return finish(task, false, "no module slots at " .. serpent.line(task.position)) end
   local item = prototypes.item[task.item or ""]
   if not item or item.type ~= "module" then return finish(task, false, tostring(task.item) .. " is not a module") end
+  if task.on then
+    local ask, out, left = {}, {}, task.count or #inv
+    for i = 1, #inv do
+      local st = inv[i]
+      if left > 0 and not (st.valid_for_read and st.name == task.item) then
+        if st.valid_for_read then
+          out[#out + 1] = { id = { name = st.name, quality = st.quality.name }, items = { in_inventory = { { inventory = inv.index, stack = i - 1, count = 1 } } } }
+        end
+        ask[#ask + 1] = { inventory = inv.index, stack = i - 1, count = 1 }
+        left = left - 1
+      end
+    end
+    if #ask == 0 then return finish(task, true, "already full of " .. task.item .. ": " .. e.name) end
+    if e.item_request_proxy then e.item_request_proxy.destroy() end
+    local x = e.surface.create_entity { name = "item-request-proxy", position = e.position, force = c.force, target = e,
+      modules = { { id = { name = task.item, quality = "normal" }, items = { in_inventory = ask } } }, removal_plan = out }
+    return finish(task, x ~= nil, string.format("marked %d %s for %s", #ask, task.item, e.name))
+  end
   if not reach_or_walk(c, task, e) then return end
   local want, put, back = math.min(task.count or #inv, #inv), 0, {}
   local slots = {}
@@ -926,6 +968,34 @@ handlers.module = function(c, task)
   for n, k in pairs(back) do o[#o + 1] = k .. " " .. n end
   finish(task, put >= want, string.format("put %d %s into %s (%d/%d slots)%s%s", put, task.item, e.name, inv.get_item_count(task.item), #inv,
     #o > 0 and ", took back " .. table.concat(o, ", ") or "", put < want and "; stopped: none left in hand, or this machine or recipe does not accept it" or ""))
+end
+
+-- chest_request: {type="chest_request", position, item, count}  要求チェストにロボットが運ぶ品と数を決める（count 0 で取り消し）
+handlers.chest_request = function(c, task)
+  local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 0.8, type = "logistic-container", force = c.force, limit = 1 }[1]
+  local point = e and e.get_requester_point()
+  if not point then return finish(task, false, "no requester chest at " .. serpent.line(task.position)) end
+  if not prototypes.item[task.item or ""] then return finish(task, false, "no item " .. tostring(task.item)) end
+  local sec = point.get_section(1) or point.add_section()
+  local at, free
+  for i = 1, sec.filters_count + 1 do
+    local v = i <= sec.filters_count and sec.get_slot(i).value
+    if v and v.name == task.item then at = i elseif not v and not free then free = i end
+  end
+  if task.count == 0 then
+    if at then sec.clear_slot(at) end
+  else
+    sec.set_slot(at or free, { value = { type = "item", name = task.item, quality = "normal", comparator = "=" }, min = task.count or 20 })
+  end
+  local o = {}
+  for i = 1, sec.filters_count do
+    local v = sec.get_slot(i)
+    if v.value then o[#o + 1] = v.value.name .. " " .. (v.min or 0) end
+  end
+  local net = e.logistic_network
+  local seen = not net and "outside every logistic network" or string.format("network holds %d %s, free logistic robots %d/%d",
+    net.get_item_count(task.item) - e.get_item_count(task.item), task.item, net.available_logistic_robots, net.all_logistic_robots)
+  finish(task, net ~= nil, e.name .. " requests: " .. (#o > 0 and table.concat(o, ", ") or "none") .. "; " .. seen)
 end
 
 -- pad_request: {type="pad_request", position, item, count}  着陸パッドが宇宙から取り寄せる品と数を決める（count 0 で取り消し）
@@ -1026,6 +1096,19 @@ handlers.board = function(c, task)
   task.flying, task.left = true, 7200
 end
 
+local function ammo_on(pf)
+  local function count(inv)
+    local n = 0
+    for _, x in pairs(inv and inv.get_contents() or {}) do
+      if prototypes.item[x.name].type == "ammo" then n = n + x.count end
+    end
+    return n
+  end
+  local n = count(pf.hub.get_inventory(defines.inventory.hub_main))
+  for _, t in pairs(pf.surface.find_entities_filtered { type = "ammo-turret" }) do n = n + count(t.get_inventory(defines.inventory.turret_ammo)) end
+  return n
+end
+
 -- fly: {type="fly", platform, to, wait?}  プラットフォームを別の星へ飛ばす。wait=false なら出発だけ見て終わる
 handlers.fly = function(c, task)
   local pf = platform_named(c, task.platform)
@@ -1039,11 +1122,11 @@ handlers.fly = function(c, task)
     if pf.surface.count_entities_filtered { type = "thruster", force = c.force } == 0 then return finish(task, false, "no thruster on " .. pf.name) end
     pf.schedule = { current = 1, records = { { station = task.to } } }
     pf.paused = false
-    task.started, task.still = game.tick, 0
+    task.started, task.still, task.ammo = game.tick, 0, ammo_on(pf)
     return
   end
   if pf.space_location and pf.space_location.name == task.to then
-    return finish(task, true, string.format("%s arrived at %s in %.0f s", pf.name, task.to, (game.tick - task.started) / 60))
+    return finish(task, true, string.format("%s arrived at %s in %.0f s; magazines %d -> %d (hub + turrets)", pf.name, task.to, (game.tick - task.started) / 60, task.ammo, ammo_on(pf)))
   end
   if pf.state == S.no_path then return finish(task, false, "no route to " .. task.to) end
   task.still = pf.speed > 0.05 and 0 or task.still + 1

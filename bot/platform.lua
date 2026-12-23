@@ -39,6 +39,13 @@ for _, pf in pairs(f.platforms) do
       end
       table.sort(flow)
       if #flow > 0 then o[#o + 1] = "直近 10 分の 作った/使った: " .. table.concat(flow, "、") end
+      local guns, shots, low = 0, 0, 9999
+      for _, e in pairs(s.find_entities_filtered{type = "ammo-turret", force = f}) do
+        local k = 0
+        for _, x in pairs(e.get_inventory(defines.inventory.turret_ammo).get_contents()) do k = k + x.count end
+        guns, shots, low = guns + 1, shots + k, math.min(low, k)
+      end
+      if guns > 0 then o[#o + 1] = string.format("守り: 弾を撃つタレット %d 台に弾倉 %d 個（一番少ない台で %d 個）、本体に %d 個", guns, shots, low, hub.get_item_count("firearm-magazine") + hub.get_item_count("piercing-rounds-magazine")) end
       local have = {}
       local c = {}
       for _, it in pairs(hub.get_inventory(defines.inventory.hub_main).get_contents()) do
