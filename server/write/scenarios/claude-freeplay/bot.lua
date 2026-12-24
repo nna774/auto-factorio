@@ -2386,6 +2386,15 @@ local function record_frame()
   elseif rec.on then
     s, at = surface_of(c, rec), rec.position
   end
+  -- centered_on は別の星へついて行かないので、カメラの窓も映している所へ移す
+  if p.controller_type == defines.controllers.spectator then
+    local follow = not film and not rec.on and c or nil
+    if p.surface ~= s then
+      p.centered_on = nil
+      p.teleport(at, s)
+    end
+    if follow and p.centered_on ~= follow then p.centered_on = follow end
+  end
   local d = s.daytime
   if d > 0.5 then d = 1 - d end
   game.take_screenshot { player = p, surface = s, daytime = math.min(d, 0.32), position = at, resolution = { 1280, 720 },
