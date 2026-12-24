@@ -780,7 +780,11 @@ BROKEN_LUA = (
     'local o=(pf and pf.name.."の " or "")..l.name.." "..b.n.." 個（例 ("..l.position.x..", "..l.position.y..")" '
     'if not pf then if c and c.surface==s then o=o.."、"..math.floor(((l.position.x-c.position.x)^2+(l.position.y-c.position.y)^2)^0.5).." マス先" end '
     'local nets=s.find_logistic_networks_by_construction_area(l.position,f) local have=0 for _,n in pairs(nets) do have=have+n.get_item_count(l.name) end '
-    'if #nets==0 then o=o.."、ロボットの届かない所。手で置く" elseif have<b.n then o=o.."、ロボットの倉庫に "..have.." 個で建て直せない" else o=o.."、ロボットが建て直す" end end '
+    'if #nets==0 then o=o.."、ロボットの届かない所。手で置く" elseif have<b.n then o=o.."、ロボットの倉庫に "..have.." 個で建て直せない" else o=o.."、ロボットが建て直す" end '
+    # 5 分より間が空いたら別の襲撃として数える
+    'local raids,last=0,-math.huge for _,p in pairs(storage.lost) do if p.surface==l.surface and p.tick and (p.position.x-l.position.x)^2+(p.position.y-l.position.y)^2<900 then '
+    'if p.tick-last>18000 then raids=raids+1 end last=p.tick end end '
+    'if raids>1 then o=o.."、【このあたりで壊されたのは "..raids.." 回目。直すだけにせず、タレットか壁を増やす】" end end '
     'rcon.print(o.."）") end')
 
 
