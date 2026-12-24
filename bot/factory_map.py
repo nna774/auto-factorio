@@ -545,6 +545,9 @@ def render(m):
                                  + (f"・汚染 {pol}" if pol else "")
                                  + (f"・建物から {d} マス" if d is not None else "")
                                  for pol, d, k, n, new in spots[:10]))
+    if hoards := m.get("hoards"):
+        lines.append("- 上限のない供給チェストに 1000 個以上たまっている（`set_bar` で上限を付け、余りは使う所へ回す）: "
+                     + "、".join(f"{h['name']} {h['n']} {at(h['at'])}" for h in hoards))
     if floor := m.get("floor"):
         lines.append(f"- 床に落ちている物 {sum(g['n'] for g in floor.values())} 個（`clear` に `\"items\":true` を付けると、ロボットが拾う）: "
                      + "、".join(f"{k} {g['n']}（例 {at(g['at'])}）" for k, g in sorted(floor.items(), key=lambda kv: -kv[1]["n"])[:8]))

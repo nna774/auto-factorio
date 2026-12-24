@@ -810,6 +810,13 @@ def nudge_labs(r):
     """研究所が半分より多く止まっていても、手元の作業中は気づけない（第 43・44 話で 4 回）"""
     if out := r.lua(Path(__file__).with_name("labs.lua").read_text()).strip():
         print(out)
+    elif out := packs(r, soon=True):
+        print(out)
+
+
+def packs(r, soon=False):
+    """研究の列に要るパックの、作る速さ・要る速さ・在庫がもつ時間。soon なら、今の研究が 3 分以内に切れる時だけ"""
+    return r.lua(f"local SOON = {str(soon).lower()} " + Path(__file__).with_name("packs.lua").read_text()).strip()
 
 
 def nudge_portable(r):
@@ -1319,6 +1326,8 @@ if __name__ == "__main__":
         print(r.lua('local f=game.forces.player local t={} for i,x in ipairs(f.research_queue) do '
                     't[#t+1]=i..". "..x.name..(i==1 and string.format(" (%d%%)", math.floor(f.research_progress*100)) or "") end '
                     'rcon.print(#t>0 and "研究の列: "..table.concat(t," / ") or "研究の列は空（研究所が止まっている）")'))
+        if out := packs(r):
+            print("パック（1 分に作る / 全部の研究所を動かすのに要る）:\n" + out)
     elif cmd == "grid":
         # grid X1,Y1 X2,Y2: その範囲の資源・建物・ベルト・水を 1 マス 1 文字で描く
         (x1, y1), (x2, y2) = ([int(float(v)) for v in a.split(",")] for a in sys.argv[2:4])
@@ -1327,11 +1336,13 @@ if __name__ == "__main__":
             'local G={wall="W",gate="G",["ammo-turret"]="T",["electric-turret"]="T",["fluid-turret"]="T",roboport="R",["logistic-container"]="Q",pipe="p",["pipe-to-ground"]="p",'
             '["straight-rail"]="H",["half-diagonal-rail"]="H",["curved-rail-a"]="H",["curved-rail-b"]="H"} '
             'local skip={character=true,["construction-robot"]=true,["logistic-robot"]=true,["character-corpse"]=true} '
+            # 飛んでいる酸や弾も敵の物なので、虫と巣とワームだけを E にする
+            'local foe={unit=true,turret=true,["unit-spawner"]=true,["spider-unit"]=true,segment=true,["segmented-unit"]=true} '
             f'local rows={{}} for y={y1},{y2} do local line=string.format("%5d ",y) for x={x1},{x2} do local ch="." '
             'local area={{x+0.1,y+0.1},{x+0.9,y+0.9}} '
             'local t=s.get_tile(x,y) if t.name=="empty-space" then ch="_" elseif t.name:find("lava") then ch="!" elseif t.collides_with("water_tile") then ch="~" end '
             'for _,e in pairs(s.find_entities_filtered{area=area,type="resource"}) do ch=R[e.name] or "r" end '
-            'for _,e in pairs(s.find_entities_filtered{area=area}) do if e.type~="resource" and not skip[e.type] then '
+            'for _,e in pairs(s.find_entities_filtered{area=area}) do if e.type~="resource" and not skip[e.type] and (e.force.name~="enemy" or foe[e.type]) then '
             'if e.force.name=="player" then if e.type=="transport-belt" or e.type=="underground-belt" or e.type=="splitter" then ch="=" '
             'elseif e.type=="electric-pole" then ch="+" else ch=G[e.type] or "#" end '
             'elseif e.type=="tree" or e.type=="simple-entity" then if ch=="." then ch="t" end '

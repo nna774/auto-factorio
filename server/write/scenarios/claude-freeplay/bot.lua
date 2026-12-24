@@ -274,7 +274,8 @@ local function approach_point(c, target, keep)
 end
 
 -- 発射台に重なっている手の届かない部品と、箱の上を飛ぶロボット
-local NOT_TARGET = { character = true, ["logistic-robot"] = true, ["construction-robot"] = true, ["rocket-silo-rocket"] = true, ["rocket-silo-rocket-shadow"] = true, ["cargo-pod"] = true }
+local NOT_TARGET = { character = true, ["logistic-robot"] = true, ["construction-robot"] = true, ["rocket-silo-rocket"] = true, ["rocket-silo-rocket-shadow"] = true, ["cargo-pod"] = true,
+  corpse = true, ["rail-remnants"] = true, fire = true, stream = true, projectile = true, beam = true, sticker = true, explosion = true, ["smoke-with-trigger"] = true }
 
 local function find_target_entity(c, task)
   local s = c.surface
@@ -605,7 +606,9 @@ end
 
 handlers.mine = function(c, task)
   local p = pos_of(task.position)
-  local e = find_target_entity(c, task)
+  -- 掘り終えた後、そばの別の物を続けて掘らないよう、始めた相手だけを見る
+  local e
+  if task.started and task.target then e = task.target.valid and task.target or nil else e = find_target_entity(c, task) end
   if not e then
     c.mining_state = { mining = false }
     if task.started then return finish(task, true, "target gone") end
@@ -622,6 +625,7 @@ handlers.mine = function(c, task)
         e.name, e.position.x, e.position.y, cut.position.x, cut.position.y))
     end
     task.started = true
+    if e.type ~= "resource" then task.target = e end
     task.before = c.get_item_count(task.item or (e.type == "resource" and e.name or nil) or "wood")
   end
   if e.type == "item-entity" then
@@ -635,10 +639,10 @@ handlers.mine = function(c, task)
     return mine_resource(c, task, e)
   end
   task.ticks = (task.ticks or 0) + 1
-  if task.ticks > 600 and c.get_item_count(task.item or "wood") == task.before then
+  if task.ticks > 1200 or task.ticks > 600 and c.get_item_count(task.item or "wood") == task.before then
     c.mining_state = { mining = false }
     local full = c.get_main_inventory().count_empty_stacks() == 0
-    return finish(task, false, "mining did not start: " .. e.name .. (full and " (inventory full)" or ""))
+    return finish(task, false, "mining did not finish: " .. e.name .. (full and " (inventory full)" or ""))
   end
   -- 位置で選ぶと、重なった木や死骸が選ばれて掘れないことがある
   c.selected = e

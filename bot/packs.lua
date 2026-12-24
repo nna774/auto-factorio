@@ -1,0 +1,31 @@
+local f = game.forces.player
+local s = game.surfaces[1]
+local labs = s.find_entities_filtered{type = "lab", force = f}
+if #labs == 0 or not f.current_research then return end
+local power = 0
+for _, l in pairs(labs) do power = power + l.prototype.get_researching_speed() * (1 + f.laboratory_speed_modifier) end
+local st = f.get_item_production_statistics(s)
+local stock, order = {}, {}
+local queue = SOON and {f.current_research} or f.research_queue
+for _, t in ipairs(queue) do for _, i in pairs(t.research_unit_ingredients) do if not stock[i.name] then stock[i.name] = 0 order[#order + 1] = i.name end end end
+for _, e in pairs(s.find_entities_filtered{type = {"lab", "transport-belt", "underground-belt", "splitter", "container", "logistic-container"}, force = f}) do
+  for _, n in pairs(order) do stock[n] = stock[n] + e.get_item_count(n) end
+end
+local made = {}
+for _, n in pairs(order) do
+  made[n] = st.get_flow_count{name = n, category = "input", precision_index = defines.flow_precision_index.ten_minutes}
+end
+for _, t in ipairs(queue) do
+  local o, first = {}, nil
+  for _, i in pairs(t.research_unit_ingredients) do
+    local need = 3600 * power / t.research_unit_energy * i.amount
+    local left = need > made[i.name] and stock[i.name] / (need - made[i.name]) or nil
+    if left and (not first or left < first[1]) then first = {left, i.name, need} end
+    o[#o + 1] = string.format("%s %.0f/%.0f・在庫 %d", i.name:gsub("%-science%-pack", ""), made[i.name], need, stock[i.name])
+  end
+  if not SOON then
+    rcon.print(string.format("  %s: %s → %s", t.name, table.concat(o, "、"), first and string.format("%s が先に切れる。約 %.0f 分もつ", first[2], first[1]) or "足りる"))
+  elseif first and first[1] < 3 then
+    rcon.print(string.format("研究のパックがもうすぐ切れる: %s は約 %.0f 分ぶん（在庫 %d、1 分に作る %.0f / 全部動かすのに要る %.0f）。作る線を直すか、足りるパックだけの研究を先頭にする", first[2], first[1], stock[first[2]], made[first[2]], first[3]))
+  end
+end
