@@ -10,6 +10,8 @@
   act.py lua '<code>'           任意 Lua（観察用）
   act.py map [--section 名前]... [--full] [out.md]
                                 工場の地図。既定は研究・困りごと・敵だけ表示（out.md には全部書く）
+  act.py stock [品名 ...]       ロボットの空き台数と、その品が入っている箱
+  act.py nests X,Y [半径]       地図に表示済みの巣とワームを近い順に
   act.py grid X1,Y1 X2,Y2       その範囲の資源・建物・ベルトを文字の絵で表示（置き場所を探す時に）
   act.py area X1,Y1 X2,Y2 [種類 ...] [--enemy] [--max 数]
                                 範囲の建物を 1 行ずつ（状態・レシピ・中身・向き・インサーターの from/to・ベルトの車線など）
@@ -498,6 +500,8 @@ DESCRIBE_LUA = (
     'if e.type=="underground-belt" then l=l.." "..e.belt_to_ground_type end end '
     'if e.type=="splitter" then l=l.." out="..e.splitter_output_priority.." in="..e.splitter_input_priority..(e.splitter_filter and (" filter="..nm(e.splitter_filter)) or "") end '
     'local okf,fc=pcall(function() return e.get_fluid_contents() end) if okf and fc then local fl={} for k,v in pairs(fc) do fl[#fl+1]=string.format("%s %.0f",nm(k),v) end if #fl>0 then l=l.." fluid("..table.concat(fl,",")..")" end end '
+    'if e.type=="reactor" or e.type=="heat-pipe" or e.name=="heat-exchanger" then local okt,tp=pcall(function() return e.temperature end) if okt and tp then l=l..string.format(" %.0f度",tp) end end '
+    'if e.type=="generator" then l=l..string.format(" 発電 %.2fMW",e.energy_generated_last_tick*60/1e6) end '
     'if e.type=="train-stop" then l=l.." name="..e.backer_name end '
     'if e.type=="locomotive" or e.type=="cargo-wagon" or e.type=="fluid-wagon" then l=l.." train="..e.train.id.." "..(e.train.manual_mode and "manual" or "auto").." "..(ts[e.train.state] or "") end '
     'return l end '
@@ -601,6 +605,41 @@ COAL_LUA = ('local st=game.forces.player.get_item_production_statistics(game.sur
 
 PLACE_KEYS = {"type", "name", "item", "position", "direction", "underground", "filter", "priority", "input_priority",
               "unsafe", "recipe", "bar", "optional", "on"}
+
+
+def spread(tasks):
+    """line・box を付けた task を、1 個ずつの position に開く。壁の座標を作るプログラムを毎話書いていた（第 43・44 話）"""
+    out = []
+    for t in tasks if isinstance(tasks, list) else [tasks]:
+        if not isinstance(t, dict) or not ("line" in t or "box" in t):
+            out.append(t)
+            continue
+        rest = {k: v for k, v in t.items() if k not in ("line", "box", "step", "gates")}
+        if "line" in t:
+            sides = [t["line"]]
+        else:
+            (x1, y1), (x2, y2) = t["box"]
+            sides = [[[x1, y1], [x2, y1]], [[x2, y1], [x2, y2]], [[x2, y2], [x1, y2]], [[x1, y2], [x1, y1]]]
+        step, gates = t.get("step", 1), {tuple(map(float, g)) for g in t.get("gates", [])}
+        seen = set()
+        for (xa, ya), (xb, yb) in sides:
+            if step <= 0 or (xa != xb and ya != yb):
+                sys.exit(f"line と box の辺は縦か横だけ、step は正の数（{t}）。何も積んでいない")
+            size = max(abs(xb - xa), abs(yb - ya))
+            for i in range(int(size / step + 1e-6) + 1):
+                d = i * step / size if size else 0
+                at = (float(xa + (xb - xa) * d), float(ya + (yb - ya) * d))
+                if at in seen:
+                    continue
+                seen.add(at)
+                one = {**rest, "position": list(at)}
+                if at in gates:
+                    one = {**one, "item": "gate", "direction": "north" if xa == xb else "east"}
+                    one.pop("name", None)
+                out.append(one)
+        if lost := gates - seen:
+            sys.exit(f"gates の {sorted(lost)} が線の上にない。何も積んでいない")
+    return out
 
 
 def refuse_unknown_types(tasks):
@@ -925,6 +964,7 @@ if __name__ == "__main__":
             say_text, tasks = args[1], json.loads(args[2])
         else:
             tasks = json.loads(args[0])
+        tasks = spread(tasks)
         if ghost:
             tasks = [{**t, "type": "ghost"} if t.get("type") == "place" else t for t in (tasks if isinstance(tasks, list) else [tasks])]
         if ON:
@@ -1278,17 +1318,20 @@ if __name__ == "__main__":
         (x1, y1), (x2, y2) = ([int(float(v)) for v in a.split(",")] for a in sys.argv[2:4])
         print(r.lua(
             f'local s=game.surfaces[1] local R={{["iron-ore"]="i",["copper-ore"]="c",coal="k",stone="s",["crude-oil"]="o",["uranium-ore"]="u"}} '
+            'local G={wall="W",gate="G",["ammo-turret"]="T",["electric-turret"]="T",["fluid-turret"]="T",roboport="R",["logistic-container"]="Q",pipe="p",["pipe-to-ground"]="p",'
+            '["straight-rail"]="H",["half-diagonal-rail"]="H",["curved-rail-a"]="H",["curved-rail-b"]="H"} '
+            'local skip={character=true,["construction-robot"]=true,["logistic-robot"]=true,["character-corpse"]=true} '
             f'local rows={{}} for y={y1},{y2} do local line=string.format("%5d ",y) for x={x1},{x2} do local ch="." '
             'local area={{x+0.1,y+0.1},{x+0.9,y+0.9}} '
             'local t=s.get_tile(x,y) if t.name=="empty-space" then ch="_" elseif t.name:find("lava") then ch="!" elseif t.collides_with("water_tile") then ch="~" end '
             'for _,e in pairs(s.find_entities_filtered{area=area,type="resource"}) do ch=R[e.name] or "r" end '
-            'for _,e in pairs(s.find_entities_filtered{area=area}) do if e.type~="resource" then '
+            'for _,e in pairs(s.find_entities_filtered{area=area}) do if e.type~="resource" and not skip[e.type] then '
             'if e.force.name=="player" then if e.type=="transport-belt" or e.type=="underground-belt" or e.type=="splitter" then ch="=" '
-            'elseif e.type=="electric-pole" then ch="+" else ch="#" end '
+            'elseif e.type=="electric-pole" then ch="+" else ch=G[e.type] or "#" end '
             'elseif e.type=="tree" or e.type=="simple-entity" then if ch=="." then ch="t" end '
             'elseif e.force.name=="enemy" then ch="E" end end end '
             'line=line..ch end rows[#rows+1]=line end '
-            f'rcon.print("      x={x1}..{x2}  i鉄 c銅 k石炭 s石 o油 rほかの資源 ~水 !溶岩 #建物 =ベルト +電柱 t木・岩 E敵 .空き _宇宙") '
+            f'rcon.print("      x={x1}..{x2}  i鉄 c銅 k石炭 s石 o油 rほかの資源 ~水 !溶岩 #建物 =ベルト +電柱 W壁 G門 Tタレット Rロボットポート Q物流チェスト pパイプ H線路 t木・岩 E敵 .空き _宇宙") '
             'rcon.print(table.concat(rows,"\\n"))'))
     elif cmd == "trace":
         # trace <x>,<y> [深さ]: その建物か車線の上流（どこから何が来るか）と下流（どこへ行くか）をたどる
@@ -1398,6 +1441,14 @@ if __name__ == "__main__":
             'local function list(t) local o={} for _,x in pairs(t) do o[#o+1]=x.name.."x"..(x.amount or ((x.amount_min or 0).."-"..(x.amount_max or 0))) end return table.concat(o,"、") end '
             'local made=0 for _,e in pairs(game.surfaces[1].find_entities_filtered{force="player",type={"assembling-machine","furnace"}}) do local r=e.get_recipe() if r and r.name==n then made=made+1 end end '
             'rcon.print(string.format("%s: 材料 %s → %s、%.1f 秒、%s。作っている設備 %d 台",n,list(rc.ingredients),list(rc.products),rc.energy,rc.enabled and "研究で解けている" or "まだ解けていない",made))'))
+    elif cmd == "stock":
+        # stock [品名 ...]: ロボットの網ごとの空き台数と、その品が入っている箱
+        print(r.lua(Path(__file__).with_name("stock.lua").read_text().replace("NAMES", lua_str(json.dumps(sys.argv[2:])) if sys.argv[2:] else '"{}"', 1)).strip())
+    elif cmd == "nests":
+        # nests X,Y [半径]: 地図に表示済みの巣とワームを近い順に、いま見えている虫の数も
+        x, y = (float(v) for v in sys.argv[2].split(","))
+        radius = float(sys.argv[3]) if len(sys.argv) > 3 else 150
+        print(r.lua(Path(__file__).with_name("nests.lua").read_text().replace("XYR", f"{x}, {y}, {radius}", 1)).strip())
     elif cmd == "ghosts":
         # ghosts: ロボットに頼んだ印の残りと、建たない理由（範囲の外・材料・ロボット・電気）
         print(r.lua(Path(__file__).with_name("ghosts.lua").read_text()).strip())
@@ -1407,6 +1458,7 @@ if __name__ == "__main__":
         tasks = json.loads(sys.argv[2])
         if isinstance(tasks, dict):
             tasks = [tasks]
+        tasks = spread(tasks)
         # do と同じく、置く物を item だけで書いても読む
         tasks = named(tasks)
         if ON:

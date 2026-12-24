@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""プレイ担当が打ったコマンドを見返す。道具にない事を自分で書いていた所を探す。
+
+  tools/played-commands <セッションの記録.jsonl>
+
+記録は ~/.claude/projects/ の下の <Claude Code のセッション id>.jsonl。
+"""
+import collections
+import json
+import re
+import sys
+
+commands = []
+for line in open(sys.argv[1]):
+    try:
+        content = (json.loads(line).get("message") or {}).get("content")
+    except (json.JSONDecodeError, AttributeError):
+        continue
+    for b in content if isinstance(content, list) else []:
+        if b.get("type") == "tool_use" and b.get("name") == "Bash":
+            commands.append(b["input"].get("command", ""))
+
+used = collections.Counter(m for c in commands for m in re.findall(r"act\.py (?:--on \S+ (?:--look \S+ )?)?([a-z_]+)", c))
+print(f"コマンド {len(commands)} 回。act.py: " + "、".join(f"{k} {n}" for k, n in used.most_common()))
+print("\n## 自分で書いた Lua")
+for c in commands:
+    for _, body in re.findall(r"\blua (['\"])(.*?)\1(?=\s*(?:$|[|;&)]|2>))", c, re.S | re.M):
+        print("-", " ".join(body.split())[:300])
+print("\n## 自分で書いた Python とスクリプト")
+for c in commands:
+    if re.search(r"python3 (- |-c)|cat > \S+\.(?:sh|py)", c):
+        print("-", " ⏎ ".join(c.split("\n"))[:400])
