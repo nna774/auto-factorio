@@ -25,6 +25,7 @@ def fetch(r):
         raise SystemExit(f"地図を取れなかった（キャラクターが死んでいないか確かめる）: {out.strip()[:200]}")
     m["wasted"], m["narrow"] = belt_speed(r)
     m["outside"] = outside_walls(r)
+    m["train_fuel"] = train_fuel(r)
     return m
 
 
@@ -421,6 +422,14 @@ def belt_speed(r):
     return [w for w in out["wasted"] or [] if w["count"] >= 3 or "underground" in w["name"]], list(out["narrow"] or [])
 
 
+def train_fuel(r):
+    """燃料が切れたか、もうすぐ切れる自動運転の列車を、1 本 1 行で返す。前後に機関車がある列車は、片方だけ切れても止まる"""
+    return [f"列車 {t['id']}（{t['stations']}）: "
+            + "、".join(f"機関車 ({l['at'][0]:.0f}, {l['at'][1]:.0f}) " + (f"残り {l['fuel']} 個" if l["fuel"] else "燃料切れ") for l in t["low"])
+            + ("。【線路の途中で止まっている】" if t["stuck"] else "")
+            for t in json.loads(r.lua(LUA.with_name("train_fuel.lua").read_text()))]
+
+
 def outside_walls(r):
     """基地のまわりで、壁の外にある設備の [名前, x, y]。1〜2 マスのすき間は閉じている物として数える"""
     return list(json.loads(r.lua(LUA.with_name("outside.lua").read_text())))
@@ -476,6 +485,7 @@ def render(m):
     trouble = [e for e in ents if e.get("status") in TROUBLE
                and not (e["type"] == "inserter" and e["status"] == "waiting_for_space_in_destination")]
     lines += ["", "## 止まっている・詰まっている設備", ""]
+    lines += [f"- 燃料の少ない{t}" for t in m.get("train_fuel") or []]
     weak = sum(e["status"] in ("low_power", "no_power") for e in trouble)
     if weak >= 5:
         lines.append(f"- 電気が足りない・来ていない設備が {weak} 台。発電（ボイラー・蒸気機関）が足りているか、電柱がつながっているか見る")

@@ -754,6 +754,13 @@ def nudge_power(r):
         print(out + "。【機械やモジュールを足す前に、発電と石炭を増やすか、使う電気を減らす】")
 
 
+def nudge_train_fuel(r):
+    """列車が燃料切れで線路の途中に止まっても、trains を打つまで気づけなかった（第 43 話の南の鉄の列車）"""
+    import factory_map
+    for t in factory_map.train_fuel(r):
+        print(f"燃料の少ない{t}。機関車に `insert` で石炭を入れ、駅で補充するインサーターと箱も見る")
+
+
 def nudge_portable(r):
     if out := r.lua(PORTABLE_LUA).strip():
         print(out)
@@ -964,6 +971,7 @@ if __name__ == "__main__":
         if not ON:
             nudge_left_ghosts(r)
             nudge_portable(r)
+            nudge_train_fuel(r)
         if ON:
             print(platform_state(r, ON))
         elif any(t.get("type") in ("ghost", "build_wait") for t in tl) and (stuck := robots_stuck(r)):
