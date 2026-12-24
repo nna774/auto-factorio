@@ -265,7 +265,7 @@ local p = game.players[1]
 if not (p and p.connected) then return end
 local data = helpers.json_to_table(%s)
 local root = p.gui.screen.claude_hud
-if root and not (root.research and root.equip and root.equip.column_count == 6 and root.craft and root.held) then root.destroy() root = nil end
+if root and not (root.research and root.equip and root.equip.column_count == 6 and root.craft and root.craft.head and root.held) then root.destroy() root = nil end
 if not root then
   root = p.gui.screen.add{type="frame", name="claude_hud", direction="vertical", caption="つむぎ"}
   root.add{type="label", name="goal"}
@@ -281,7 +281,7 @@ if not root then
     eq.add{type="table", name=k, column_count=3}
   end
   local cr = root.add{type="flow", name="craft", direction="vertical"}
-  cr.add{type="label", caption="クラフト中"}
+  cr.add{type="label", name="head", caption="クラフト中"}
   cr.add{type="progressbar", name="bar"}.style.horizontally_stretchable = true
   cr.add{type="table", name="queue", column_count=10}
   root.add{type="label", name="held", caption="持ち物"}
@@ -342,6 +342,7 @@ for _, it in ipairs(q) do
   end
 end
 cr.visible = #q > 0
+cr.head.caption = data.away and "つむぎがクラフト中" or "クラフト中"
 if #q > 0 then cr.bar.value = c.crafting_queue_progress end
 
 root.inv.clear()
@@ -355,7 +356,7 @@ HUB_LUA = ('local out={} local s=game.surfaces[1] local hub=s and s.find_entitie
            'rcon.print(#out>0 and helpers.table_to_json(out) or "[]")')
 # 画面に入り切るように、数の多い 60 種類だけ
 DEPOT_LUA = ('local net=game.surfaces[1].find_closest_logistic_network_by_position({%s,%s},"player") local out={} '
-             'for _,it in pairs(net and net.get_contents() or {}) do out[#out+1]={name=it.name,count=it.count} end '
+             'for _,it in pairs(net and net.get_contents() or {}) do if it.count>0 then out[#out+1]={name=it.name,count=it.count} end end '
              'table.sort(out,function(a,b) return a.count>b.count end) for i=#out,61,-1 do out[i]=nil end '
              'rcon.print(#out>0 and helpers.table_to_json(out) or "[]")')
 
