@@ -5,6 +5,8 @@
   2. 操作部: 次の say までのスクショを SPEED 倍速でつなぐ
 の順に並べる。
 
+say の行に "who": "tsumugi" のように書くと、そのセリフだけ話し手（video/cast.py の CAST）が替わる。
+
 使い方: python3 video/make_video.py --episode ep01 [--since-tick N] [--out out.mp4]
 
 入力が前回と同じ場面は work/ の部品を使い回すので、セリフを直した後の書き出しは速い。
@@ -512,7 +514,8 @@ def main():
         if ev["event"] == "say" and ev["tick"] >= args.since_tick:
             # text は字幕（読みの指定を外す）、raw は読み上げの元
             scenes.append({"tick": ev["tick"], "text": yomi.display(ev["text"]), "raw": ev["text"],
-                           "at": parse_time(ev["at"]), "goal": goal, "frame": ev.get("frame"), "live": ev.get("live", False)})
+                           "at": parse_time(ev["at"]), "goal": goal, "frame": ev.get("frame"), "live": ev.get("live", False),
+                           "who": ev.get("who") or cast_of(args.episode)})
 
     idle = idle_spans(events)
     switches = surface_switches([ev for ev in events if ev["event"] != "say" or ev["tick"] >= args.since_tick])
@@ -574,12 +577,23 @@ def main():
             clips.append(clip2)
         print(f"scene {i}: tick {sc['tick']}-{end}, {len(moving)} frames: {sc['text']}", flush=True)
 
+    def build_clips():
+        print(f"building {len(jobs)} clips with {args.jobs} jobs", flush=True)
+        with ThreadPoolExecutor(args.jobs) as pool:
+            for f in [pool.submit(j) for j in jobs]:
+                f.result()
+        jobs.clear()
+
+    who = cast_of(args.episode)
     for i, sc in enumerate(scenes):
+        if sc["who"] != who:
+            # 積んだ仕事も部品の鍵も話し手の大域変数を読むので、替える前に作り終える
+            build_clips()
+            who = sc["who"]
+            set_cast(who)
+            _code_fingerprints.clear()
         scene(i, sc)
-    print(f"building {len(jobs)} clips with {args.jobs} jobs", flush=True)
-    with ThreadPoolExecutor(args.jobs) as pool:
-        for f in [pool.submit(j) for j in jobs]:
-            f.result()
+    build_clips()
 
     lst = work / "clips.txt"
     lst.write_text("".join(f"file '{c}'\n" for c in clips))

@@ -66,7 +66,7 @@
 1. Ollama が `http://127.0.0.1:11434` に見えることを確かめる（`curl -s http://127.0.0.1:11434/api/tags`）。
 2. ワークツリーで、下の「2 組目を立てる」のとおりにサーバーとカメラを起こす。本編の撮影と同時に進められる。`logs/current-episode` を `oss01` にし、`oss-start` で起こして `act.py camera` を打つ。
 3. 同じワークツリーで `python3 -u local/play.py oss01 --direction local/direction-start.md --minutes 9 > logs/oss01/out.txt 2>&1` を裏で流す（1 手 30〜100 秒、返事を待つ時間は合計 7 時間まで。`--hours` で変えられる）。止まったら同じコマンドで続きから始まる。
-4. 終わると地図と `oss01-end` のセーブができる。サムネイル・概要欄を用意して `tools/finish-episode oss01 <BGM> --no-upload`。やり取りは `logs/oss01/local.jsonl`、トークンは `usage.jsonl`。
+4. 終わると地図と `oss01-end` のセーブができる。gpt-oss のセリフは崩れていても原文のまま使い、最後に、つむぎがプレイを評価する場面を足す（どちらもユーザーから）。`timeline.jsonl` の `say` に `"who": "tsumugi"` と、話す物が写ったコマの `"frame": "frames/oss01/<tick>.jpg"` を書く。サムネイル・概要欄を用意して `tools/finish-episode oss01 <BGM> --no-upload`。やり取りは `logs/oss01/local.jsonl`、トークンは `usage.jsonl`。
 5. 比べる物: 同じ品の 1 分の数、研究、建てた物、失敗した操作の割合、死んだ回数、トークン、動画。渡す手順と道具が違うので、モデルだけの比較ではない。
 
 ## 道具を試す
