@@ -52,6 +52,10 @@ for _, pf in pairs(f.platforms) do
         for _, x in pairs(e.get_inventory(defines.inventory.turret_ammo).get_contents()) do k = k + x.count end
         guns, shots, low = guns + 1, shots + k, math.min(low, k)
       end
+      local made = n10("firearm-magazine", "input") + n10("piercing-rounds-magazine", "input")
+      local used = n10("firearm-magazine", "output") + n10("piercing-rounds-magazine", "output")
+      local mags = shots + hub.get_item_count("firearm-magazine") + hub.get_item_count("piercing-rounds-magazine")
+      if used > made then o[#o + 1] = string.format("弾の減り: 直近 10 分で 作る %.0f・使う %.0f。このままだと約 %.0f 分で切れる", made, used, mags / (used - made) * 10) end
       if guns > 0 then o[#o + 1] = string.format("守り: 弾を撃つタレット %d 台に弾倉 %d 個（一番少ない台で %d 個）、本体に %d 個。リペアキット %d 個", guns, shots, low, hub.get_item_count("firearm-magazine") + hub.get_item_count("piercing-rounds-magazine"), hub.get_item_count("repair-pack")) end
       local hurt = {}
       for _, e in pairs(s.find_entities_filtered{force = f}) do

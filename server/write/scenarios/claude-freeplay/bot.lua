@@ -2139,7 +2139,10 @@ handlers.take = function(c, task)
       end
     end
   end
-  finish(task, true, "took " .. (#moved > 0 and table.concat(moved, ", ") or "nothing"))
+  -- 品を名指しして 0 個だった時を ok にすると、取れたつもりで話してしまう（第 51 話）
+  local miss = #moved == 0 and task.item and not task.optional
+  finish(task, not miss, "took " .. (#moved > 0 and table.concat(moved, ", ") or "nothing")
+    .. (miss and " (" .. (c.can_insert { name = task.item } and "no " .. task.item .. " there; for materials waiting to be used add \"from\": \"input\"" or "inventory full") .. ")" or ""))
 end
 
 -- 荷物を全部入れるのに要る枠の数と、今の空き枠。同じ品の積みかけの枠に入る分は数えない

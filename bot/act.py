@@ -70,7 +70,7 @@ from pathlib import Path
 ON, LOOK = "", {"x": 0, "y": 0}
 LOOK_GIVEN = False
 PLANETS = {"ナウヴィス": "nauvis", "ヴルカヌス": "vulcanus", "フルゴラ": "fulgora", "グレバ": "gleba", "アクィロ": "aquilo"}
-ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb")
+ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb", "rate", "power")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
             "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop", "hub_request": "hub_request"}
 PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "belt_down", "trains", "research")
@@ -866,6 +866,16 @@ POWER_LUA = (
     'if cap>0 and (ALWAYS or now/cap>0.95 or dry>2) then rcon.print(string.format("発電 %.0f / %.0f MW（%.0f%%）、燃料切れのボイラー %d 台%s",now*60/1e6,cap*60/1e6,100*now/cap,dry,#cold>0 and "、燃料切れの原子炉 "..table.concat(cold," ") or "")) end')
 
 
+SOLAR_LUA = (
+    'local s=game.surfaces[1] local n,now=0,0 for _,e in pairs(s.find_entities_filtered{type="solar-panel",force="player"}) do n=n+1 '
+    'now=now+e.prototype.get_max_energy_production(e.quality)*s.solar_power_multiplier*s.get_property("solar-power")/100 end '
+    'local m,has,room=0,0,0 for _,e in pairs(s.find_entities_filtered{type="accumulator",force="player"}) do m=m+1 has=has+e.energy room=room+e.electric_buffer_size end '
+    'if n+m>0 then local o=string.format("太陽電池 %d 枚（昼の最大 %.1f MW）、蓄電池 %d 台（%.0f / %.0f MJ）",n,now*60/1e6,m,has/1e6,room/1e6) '
+    'if not s.platform then local d=s.daytime local function to(x) return ((x-d)%1)*s.ticks_per_day/60 end '
+    'if d>=s.dusk and d<s.dawn then o=o..string.format("。今は%s。太陽電池が全力に戻るまでゲーム内 %.0f 秒",d<s.evening and "夕方" or d<s.morning and "夜" or "朝方",to(s.dawn)) '
+    'else o=o..string.format("。今は昼。暗くなりはじめるまでゲーム内 %.0f 秒",to(s.dusk)) end end rcon.print(o) end')
+
+
 def nudge_power(r):
     """機械を速くした後に停電しかけるのをくり返したので、余裕がない時だけ出す（第 32・41 話）"""
     if out := r.lua(POWER_LUA.replace("ALWAYS", "false")).strip():
@@ -1269,7 +1279,9 @@ if __name__ == "__main__":
             'o[#o+1]=k..": "..(#hit>0 and table.concat(hit," ",1,math.min(12,#hit))..(#hit>12 and " ほか "..(#hit-12) or "") or "置ける所がない") end '
             'rcon.print(table.concat(o,"\n"))'))
     elif cmd == "power":
-        print(r.lua(POWER_LUA.replace("ALWAYS", "true").replace("game.surfaces.nauvis", "game.surfaces[1]" if ON else "game.surfaces.nauvis")).strip() or "発電機がない")
+        print(r.lua(POWER_LUA.replace("ALWAYS", "true").replace("game.surfaces.nauvis", "game.surfaces[1]")).strip() or "蒸気や燃料の発電機はない")
+        if out := r.lua(SOLAR_LUA).strip():
+            print(out)
     elif cmd == "platform":
         print(platform_state(r, sys.argv[2] if len(sys.argv) > 2 else ""))
     elif cmd == "resume":
@@ -1571,10 +1583,11 @@ if __name__ == "__main__":
             'for _,e in pairs(s.find_entities_filtered{area=area}) do if e.type~="resource" and not skip[e.type] and (e.force.name~="enemy" or foe[e.type]) then '
             'if e.force.name=="player" then if e.type=="transport-belt" or e.type=="underground-belt" or e.type=="splitter" then ch="=" '
             'elseif e.type=="electric-pole" then ch="+" else ch=G[e.type] or "#" end '
+            'elseif e.type=="cliff" then ch="^" '
             'elseif e.type=="tree" or e.type=="simple-entity" then if ch=="." then ch="t" end '
             'elseif e.force.name=="enemy" then ch="E" end end end '
             'line=line..ch end rows[#rows+1]=line end '
-            f'rcon.print("      x={x1}..{x2}  i鉄 c銅 k石炭 s石 o油 rほかの資源 ~水 !溶岩 #建物 =ベルト +電柱 W壁 G門 Tタレット Rロボットポート Q物流チェスト pパイプ H線路 t木・岩 E敵 .空き _宇宙") '
+            f'rcon.print("      x={x1}..{x2}  i鉄 c銅 k石炭 s石 o油 rほかの資源 ~水 !溶岩 #建物 =ベルト +電柱 W壁 G門 Tタレット Rロボットポート Q物流チェスト pパイプ H線路 t木・岩 ^崖 E敵 .空き _宇宙") '
             'rcon.print(table.concat(rows,"\\n"))'))
     elif cmd in ("turrets", "belt_down"):
         at = [float(v) for v in sys.argv[2].split(",")] if cmd == "belt_down" else [0, 0]
