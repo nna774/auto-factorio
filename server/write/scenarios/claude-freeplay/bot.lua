@@ -317,6 +317,105 @@ local function surface_of(c, task)
   error("no space platform named " .. tostring(task.on))
 end
 
+-- 酸や火の中心からこの距離までは踏んだとみなす。唾吐きとワームの酸は半径 1〜2
+local ACID_NEAR = 2
+local ACID_LOOK = 10
+
+local function near_fire(fires, p)
+  for _, q in pairs(fires) do
+    if dist(q, p) < ACID_NEAR then return true end
+  end
+  return false
+end
+
+-- 道の先に酸があれば、その手前から先までを、よける道に差し替える。
+-- 道探しは酸を避けないので、近くの 0.5 マスの升目を自分で探す。酸は通れない所にせず重くするだけなので、
+-- 酸の中から歩き始める時や、ほかに道がない狭い所でも道が見つかる
+local function around_acid(c, task)
+  local s = c.surface
+  local fires = {}
+  for _, f in pairs(s.find_entities_filtered { type = "fire", position = c.position, radius = ACID_LOOK + 8 }) do
+    fires[#fires + 1] = { x = f.position.x, y = f.position.y }
+  end
+  if #fires == 0 then return end
+  local first, back
+  local prev, run = c.position, 0
+  for k = task.wp, #task.path do
+    local q = task.path[k].position
+    local d = dist(prev, q)
+    local hot = false
+    for i = 1, math.max(1, math.ceil(d * 2)) do
+      local t = i / math.max(1, math.ceil(d * 2))
+      if near_fire(fires, { x = prev.x + (q.x - prev.x) * t, y = prev.y + (q.y - prev.y) * t }) then hot = true end
+    end
+    run = run + d
+    if hot then
+      if not first and run > ACID_LOOK then return end
+      first, back = first or k, nil
+    elseif first and not back then
+      back = k
+    end
+    if first and back and dist(task.path[back].position, q) >= 2 or run > ACID_LOOK + 8 then break end
+    prev = q
+  end
+  if not first or not back then return end
+
+  local sx, sy = c.position.x, c.position.y
+  local goal = task.path[back].position
+  local gx, gy = math.floor((goal.x - sx) * 2 + 0.5), math.floor((goal.y - sy) * 2 + 0.5)
+  local lim = 2 * (ACID_LOOK + 8)
+  local free = {}
+  local function blocked(x, y)
+    if x == 0 and y == 0 then return false end
+    local k = x .. "," .. y
+    if free[k] == nil then
+      local px, py = sx + x / 2, sy + y / 2
+      local area = { { px - 0.3, py - 0.3 }, { px + 0.3, py + 0.3 } }
+      free[k] = s.count_tiles_filtered { area = area, collision_mask = "player", limit = 1 } == 0
+      for _, e in pairs(free[k] and s.find_entities_filtered { area = area, collision_mask = "player" } or {}) do
+        -- 門は近づけば開く
+        if e ~= c and e.type ~= "gate" then free[k] = false break end
+      end
+    end
+    return not free[k]
+  end
+  local function guess(x, y) return dist({ x = x, y = y }, { x = gx, y = gy }) end
+  local open, seen = { { x = 0, y = 0, g = 0, f = guess(0, 0) } }, { ["0,0"] = 0 }
+  local last
+  for _ = 1, 3000 do
+    local bi
+    for i, n in ipairs(open) do if not bi or n.f < open[bi].f then bi = i end end
+    if not bi then break end
+    local n = table.remove(open, bi)
+    if n.x == gx and n.y == gy then last = n break end
+    if n.g <= seen[n.x .. "," .. n.y] then
+      for dx = -1, 1 do
+        for dy = -1, 1 do
+          local x, y = n.x + dx, n.y + dy
+          if (dx ~= 0 or dy ~= 0) and math.abs(x) <= lim and math.abs(y) <= lim and not blocked(x, y)
+            and not (dx ~= 0 and dy ~= 0 and (blocked(n.x + dx, n.y) or blocked(n.x, n.y + dy))) then
+            local g = n.g + ((dx ~= 0 and dy ~= 0) and 1.42 or 1) * (near_fire(fires, { x = sx + x / 2, y = sy + y / 2 }) and 8 or 1)
+            local k = x .. "," .. y
+            if not seen[k] or g < seen[k] then
+              seen[k] = g
+              open[#open + 1] = { x = x, y = y, g = g, f = g + guess(x, y), from = n }
+            end
+          end
+        end
+      end
+    end
+  end
+  if not last then return end
+  local way = {}
+  while last.from do
+    table.insert(way, 1, { position = { x = sx + last.x / 2, y = sy + last.y / 2 } })
+    last = last.from
+  end
+  for k = back, #task.path do way[#way + 1] = task.path[k] end
+  task.path, task.wp = way, 1
+  task.around = (task.around or 0) + 1
+end
+
 local NEAR_ENOUGH = 5
 
 -- walk: {type="walk", position={x,y}, radius?}
@@ -349,6 +448,7 @@ handlers.walk = function(c, task)
       notes[#notes + 1] = string.format("waited %.0f s before the rails for a train to pass", task.train_wait / 60)
     end
     if task.short then notes[#notes + 1] = task.short end
+    if task.around then notes[#notes + 1] = "went around acid or fire on the ground" end
     if task.gear_warning then notes[#notes + 1] = task.gear_warning end
     -- ベルトの上で止まると、その後の wait の間に運ばれる（第 19 話）
     if c.surface.find_entities_filtered { position = c.position, type = { "transport-belt", "underground-belt", "splitter" }, limit = 1 }[1] then
@@ -500,6 +600,15 @@ handlers.walk = function(c, task)
     c.walking_state = { walking = false, direction = defines.direction.north }
     task.train_wait = (task.train_wait or 0) + 1
     return
+  end
+  if wp and not task.sidestep and game.tick >= (task.acid_next or 0) then
+    task.acid_next = game.tick + 10
+    local before = task.around
+    around_acid(c, task)
+    if task.around ~= before then
+      task.acid_next = game.tick + 45
+      wp = task.path[task.wp]
+    end
   end
   local target = wp and wp.position or goal
   local dx, dy = target.x - c.position.x, target.y - c.position.y
