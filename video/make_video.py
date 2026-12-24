@@ -86,8 +86,12 @@ def token_curve():
             out += d["output"]
             curve.append((parse_time(d["at"]), total, out))
         return curve
+    begin = parse_time(json.loads(TIMELINE.open().readline())["at"]).timestamp()
     for path in TRANSCRIPTS.glob(f"{TRANSCRIPT_DIRS}/*.jsonl"):
         try:
+            # 前の話の記録は、始まりの数を引くので結果に出ない。iCloud に追い出されていると、読むだけで何分も止まる
+            if path.stat().st_mtime < begin:
+                continue
             text = path.read_text()
         except OSError:
             continue  # iCloud の置き場所で一時的に読めないことがある
@@ -151,12 +155,12 @@ def overlay_png(path, play_tick, tokens, goal, subtitle=None):
 def tts(text, path):
     text = yomi.apply(text)  # 読み間違いの置き換え（字幕は元の表記のまま）
     q = urllib.request.urlopen(urllib.request.Request(
-        f"{VOICEVOX}/audio_query?" + urllib.parse.urlencode({"text": text, "speaker": SPEAKER}), method="POST"))
+        f"{VOICEVOX}/audio_query?" + urllib.parse.urlencode({"text": text, "speaker": SPEAKER}), method="POST"), timeout=120)
     query = json.load(q)
     query["speedScale"] = 1.15
     req = urllib.request.Request(f"{VOICEVOX}/synthesis?speaker={SPEAKER}", data=json.dumps(query).encode(),
                                  headers={"Content-Type": "application/json"}, method="POST")
-    path.write_bytes(urllib.request.urlopen(req).read())
+    path.write_bytes(urllib.request.urlopen(req, timeout=120).read())
 
 
 def duration(path):
