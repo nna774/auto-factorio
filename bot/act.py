@@ -40,6 +40,7 @@
                                 つむぎは地上にいたまま、そのプラットフォームに向けて打つ。使える命令は do・say・check・spot <設備>（置ける所）・area・grid・peek・states・belts・fluid。
                                 do の place は印になり、本体が荷物から建てる。mine は撤去の印。カメラは --look（省くと 0,0）を映す
   act.py thumb X,Y epNN [zoom] サムネイル用に GUI なし・昼のスクショを thumb/epNN.png に撮る
+  act.py power                  今の発電と出せる量、燃料切れのボイラーと原子炉
   act.py save <name>            サーバーで <name>.zip にセーブし、書き終えるまで待つ
   act.py stop                   作業用の写しにセーブしてからサーバーを止める（/quit を直に打たない）
   act.py cut <from> <to>        その tick の区間を動画では 1 秒の早送りにする（消えない）
@@ -179,7 +180,7 @@ AMBIGUOUS = {"入れ": "「いれ」と読まれる。はいれる（入るこ�
 
 
 def noted(f):
-    """f が出す行の頭に「知らせ:」を付ける。結果を grep で絞っても、同じ言葉で残せるようにする（ユーザーから）"""
+    """f が出す行の頭に「結果の知らせ:」を付ける。結果を grep で絞っても残るように、よく使われる「結果」と「知らせ」の両方を入れる"""
     @functools.wraps(f)
     def run(*args, **kw):
         buf = io.StringIO()
@@ -188,7 +189,7 @@ def noted(f):
                 return f(*args, **kw)
         finally:
             for line in buf.getvalue().splitlines():
-                print(f"知らせ: {line}" if line.strip() else line)
+                print(f"結果の知らせ: {line}" if line.strip() else line)
     return run
 
 
@@ -583,15 +584,15 @@ def show(st, every=False, brief=False):
         print(gear)
     hurt = st.get("hurt")
     if hurt or st.get("health", 0) < st.get("max_health", 0):
-        print(f'知らせ: 体力 {st["health"]}/{st["max_health"]:.0f}'
+        print(f'結果の知らせ: 体力 {st["health"]}/{st["max_health"]:.0f}'
               + (f'。この間に {hurt["lost"]} 減った（一番低い時で {hurt["low"]}、相手: {"、".join(hurt["by"])}）' if hurt else ""))
     if st.get("damaged"):
-        print(f'知らせ: 傷んだ建物が近くに {st["damaged"]} 個ある（repair_all で直せる）')
+        print(f'結果の知らせ: 傷んだ建物が近くに {st["damaged"]} 個ある（repair_all で直せる）')
     if st.get("under_attack"):
         ua = st["under_attack"]
         a = ua["position"]
         ago = (st["tick"] - ua.get("last", st["tick"])) / 60
-        print(f'知らせ: ALERT: 建物が攻撃されている ({a["x"]:.1f}, {a["y"]:.1f})、最後の被弾は {ago:.0f} 秒前'
+        print(f'結果の知らせ: ALERT: 建物が攻撃されている ({a["x"]:.1f}, {a["y"]:.1f})、最後の被弾は {ago:.0f} 秒前'
               '（10 秒被弾がなければ消える）')
     finished = st.get("finished", [])
     plain = {}
@@ -814,12 +815,12 @@ POWER_LUA = (
     'now=now+e.energy_generated_last_tick if e.get_fluid_count()>=1 then cap=cap+e.prototype.get_max_energy_production() end end '
     'for _,e in pairs(game.surfaces.nauvis.find_entities_filtered{type="reactor",force="player"}) do if e.status==defines.entity_status.no_fuel then cold[#cold+1]=string.format("(%.0f, %.0f)",e.position.x,e.position.y) end end '
     'for _,b in pairs(game.surfaces.nauvis.find_entities_filtered{type="boiler",force="player"}) do if b.status==defines.entity_status.no_fuel then dry=dry+1 end end '
-    'if cap>0 and (now/cap>0.95 or dry>2) then rcon.print(string.format("発電 %.0f / %.0f MW（%.0f%%）、燃料切れのボイラー %d 台%s",now*60/1e6,cap*60/1e6,100*now/cap,dry,#cold>0 and "、燃料切れの原子炉 "..table.concat(cold," ") or "")) end')
+    'if cap>0 and (ALWAYS or now/cap>0.95 or dry>2) then rcon.print(string.format("発電 %.0f / %.0f MW（%.0f%%）、燃料切れのボイラー %d 台%s",now*60/1e6,cap*60/1e6,100*now/cap,dry,#cold>0 and "、燃料切れの原子炉 "..table.concat(cold," ") or "")) end')
 
 
 def nudge_power(r):
     """機械を速くした後に停電しかけるのをくり返したので、余裕がない時だけ出す（第 32・41 話）"""
-    if out := r.lua(POWER_LUA).strip():
+    if out := r.lua(POWER_LUA.replace("ALWAYS", "false")).strip():
         print(out + "。【機械やモジュールを足す前に、発電と石炭を増やすか、使う電気を減らす】")
 
 
@@ -893,6 +894,19 @@ def nudge_still_broken(r):
     """壊れた 5 マスのうち 3 マスだけ直して「なおった」と話した（第 46 話）"""
     if out := r.lua(STILL_BROKEN_LUA).strip():
         print("近くで壊れたまま、まだ直っていない: " + out + "。「直った」と話すのは、これが消えてから")
+
+
+NO_FUEL_LUA = (
+    'local by,n={},0 for _,e in pairs(game.surfaces.nauvis.find_entities_filtered{type={"furnace","mining-drill","inserter"},force="player"}) do '
+    'if e.status==defines.entity_status.no_fuel then n=n+1 local b=by[e.name] or {n=0,p=e.position} by[e.name]=b b.n=b.n+1 end end '
+    'local told=storage.told_no_fuel or 0 if n<told then storage.told_no_fuel=n end if n<told+3 then return end storage.told_no_fuel=n '
+    'local o={} for k,b in pairs(by) do o[#o+1]=string.format("%s %d 台（例 (%g, %g)）",k,b.n,b.p.x,b.p.y) end table.sort(o) rcon.print(table.concat(o,"、"))')
+
+
+def nudge_no_fuel(r):
+    """手前の線を速くしたら、ベルトの終わりのかまど 24 台が燃料切れになり、しばらく気づかなかった（第 47 話）"""
+    if out := r.lua(NO_FUEL_LUA).strip():
+        print("燃料切れの設備が増えた: " + out + "。石炭のベルトを上流へたどる。手前で足した機械が取っていないかも見る")
 
 
 REQUESTS_LUA = (
@@ -1113,16 +1127,19 @@ if __name__ == "__main__":
             nudge_left_ghosts(r)
             nudge_portable(r)
             nudge_requests(r)
+            nudge_no_fuel(r)
             nudge_train_fuel(r)
             nudge_labs(r)
         if ON:
             print(platform_state(r, ON))
         elif any(t.get("type") in ("ghost", "build_wait") for t in tl) and (stuck := robots_stuck(r)):
-            print(f"知らせ: {stuck}")
+            print(f"結果の知らせ: {stuck}")
         if say_text is not None:
             first = (st.get("finished") or [{}])[0]
             if first.get("ok") is False and first.get("type") != "interrupted" and st["tick"] - t0 < 60:
                 withdraw_say(say_text)
+            elif any(f.get("type") == "interrupted" for f in st.get("finished") or []):
+                print("結果の知らせ: セリフは録れた。残りの操作は resume で続ける（同じセリフを言い直さない）")
             else:
                 nudge_short_action(say_text, st["tick"] - t0)
     elif cmd == "spot" and ON:
@@ -1139,6 +1156,8 @@ if __name__ == "__main__":
             'hit[#hit+1]=string.format("(%g,%g)",x+ax,y+ay) end end end '
             'o[#o+1]=k..": "..(#hit>0 and table.concat(hit," ",1,math.min(12,#hit))..(#hit>12 and " ほか "..(#hit-12) or "") or "置ける所がない") end '
             'rcon.print(table.concat(o,"\n"))'))
+    elif cmd == "power":
+        print(r.lua(POWER_LUA.replace("ALWAYS", "true")).strip() or "発電機がない")
     elif cmd == "platform":
         print(platform_state(r, sys.argv[2] if len(sys.argv) > 2 else ""))
     elif cmd == "resume":
