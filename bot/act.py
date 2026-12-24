@@ -799,6 +799,15 @@ def nudge_after_place(r, tasks):
             print("\n".join(lines[:6]) + (f"\nほか {len(lines) - 6} 件" if len(lines) > 6 else ""))
 
 
+def nudge_outside(r, tasks):
+    """壁の外に置いた設備は、襲われるとすぐ壊れる（第 43 話のロボットポート）"""
+    import factory_map
+    at = {tuple(t["position"]) for t in tasks if t.get("type") == "place" and isinstance(t.get("position"), list)}
+    if at and (out := [e for e in factory_map.outside_walls(r) if any(abs(e[1] - x) <= 1 and abs(e[2] - y) <= 1 for x, y in at)]):
+        print("壁の外に置いた: " + "、".join(f"{n} ({x:g}, {y:g})" for n, x, y in out[:6]) + (f" ほか {len(out) - 6} 個" if len(out) > 6 else "")
+              + "。壁の中へ移すか、壁を引き直して中に入れる")
+
+
 def nudge_belt_speed(r, tasks):
     """速いベルトを置いた所に、遅いベルト 1 本ぶんしか流れ込まないなら知らせる"""
     import factory_map
@@ -945,6 +954,7 @@ if __name__ == "__main__":
         show(st, every)
         nudge_broken(r)
         nudge_after_place(r, tl)
+        nudge_outside(r, tl)
         nudge_belt_speed(r, tl)
         show_beacons(r, tl, planned=False)
         nudge_trapped(r, tl)

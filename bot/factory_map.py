@@ -24,6 +24,7 @@ def fetch(r):
     except json.JSONDecodeError:
         raise SystemExit(f"地図を取れなかった（キャラクターが死んでいないか確かめる）: {out.strip()[:200]}")
     m["wasted"], m["narrow"] = belt_speed(r)
+    m["outside"] = outside_walls(r)
     return m
 
 
@@ -420,6 +421,11 @@ def belt_speed(r):
     return [w for w in out["wasted"] or [] if w["count"] >= 3 or "underground" in w["name"]], list(out["narrow"] or [])
 
 
+def outside_walls(r):
+    """基地のまわりで、壁の外にある設備の [名前, x, y]。1〜2 マスのすき間は閉じている物として数える"""
+    return list(json.loads(r.lua(LUA.with_name("outside.lua").read_text())))
+
+
 def wasted_text(w):
     return f"{w['name']} {w['count']} 個 {w['from']}〜{w['to']}（入る量は最大でも 1 分 {w['cap']} 個）"
 
@@ -529,6 +535,13 @@ def render(m):
                                  + (f"・汚染 {pol}" if pol else "")
                                  + (f"・建物から {d} マス" if d is not None else "")
                                  for pol, d, k, n, new in spots[:10]))
+    if m.get("outside"):
+        g = defaultdict(list)
+        for n, x, y in m["outside"]:
+            g[(round(x / 40) * 40, round(y / 40) * 40)].append(n)
+        lines.append(f"- 壁の外にある設備 {len(m['outside'])} 個（基地のまわりだけ数える。タレット・電柱・ベルト・パイプ・線路は除く。壁で囲うか、中へ移す）: "
+                     + "、".join(f"({k[0]}, {k[1]}) のあたり {len(v)} 個（{'・'.join(n for n, _ in Counter(v).most_common(3))}）"
+                                 for k, v in sorted(g.items(), key=lambda kv: -len(kv[1]))[:8]))
     ends = m.get("wall_ends") or []
     if ends:
         lines.append(f"- 壁の端 {len(ends)} か所（壁が途切れている所。門・水辺・建物でふさがっていなければ穴）: "

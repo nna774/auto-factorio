@@ -1124,7 +1124,24 @@ local function ammo_on(pf)
   return n
 end
 
--- fly: {type="fly", platform, to, wait?}  プラットフォームを別の星へ飛ばす。wait=false なら出発だけ見て終わる
+local FLY_KITS = 30
+
+-- 出発できないわけ。傷んだ設備・建っていない設備・足りないリペアキット
+local function not_ready(pf)
+  local why, hurt = {}, {}
+  for _, e in pairs(pf.surface.find_entities_filtered { force = pf.force }) do
+    if e.health and e.get_health_ratio() < 1 then hurt[#hurt + 1] = string.format("%s (%g, %g) %.0f/%.0f", e.name, e.position.x, e.position.y, e.health, e.max_health) end
+  end
+  if #hurt > 0 then why[#why + 1] = #hurt .. " damaged: " .. table.concat(hurt, ", ", 1, math.min(5, #hurt)) end
+  local ghosts = pf.surface.count_entities_filtered { type = { "entity-ghost", "tile-ghost" } }
+  if ghosts > 0 then why[#why + 1] = ghosts .. " not built yet" end
+  local kits = pf.hub.get_item_count("repair-pack")
+  if kits < FLY_KITS then why[#why + 1] = kits .. " repair packs, want " .. FLY_KITS end
+  return #why > 0 and table.concat(why, "; ")
+end
+
+-- fly: {type="fly", platform, to, wait?, force?}  プラットフォームを別の星へ飛ばす。wait=false なら出発だけ見て終わる。
+-- 傷やキットの不足があれば出発しない。force=true でそのまま飛ばす
 handlers.fly = function(c, task)
   local pf = platform_named(c, task.platform)
   if not pf then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
@@ -1135,6 +1152,10 @@ handlers.fly = function(c, task)
     end
     if pf.space_location and pf.space_location.name == task.to then return finish(task, true, "already at " .. task.to) end
     if pf.surface.count_entities_filtered { type = "thruster", force = c.force } == 0 then return finish(task, false, "no thruster on " .. pf.name) end
+    local why = pf.space_location and not task.force and not_ready(pf)
+    if why then
+      return finish(task, false, pf.name .. " is not ready to leave (" .. why .. "). Load repair packs and wait for the hub to repair, or add \"force\": true")
+    end
     pf.schedule = { current = 1, records = { { station = task.to } } }
     pf.paused = false
     task.started, task.still, task.ammo = game.tick, 0, ammo_on(pf)

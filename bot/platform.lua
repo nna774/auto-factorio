@@ -46,6 +46,11 @@ for _, pf in pairs(f.platforms) do
         guns, shots, low = guns + 1, shots + k, math.min(low, k)
       end
       if guns > 0 then o[#o + 1] = string.format("守り: 弾を撃つタレット %d 台に弾倉 %d 個（一番少ない台で %d 個）、本体に %d 個。リペアキット %d 個", guns, shots, low, hub.get_item_count("firearm-magazine") + hub.get_item_count("piercing-rounds-magazine"), hub.get_item_count("repair-pack")) end
+      local hurt = {}
+      for _, e in pairs(s.find_entities_filtered{force = f}) do
+        if e.health and e.get_health_ratio() < 1 then hurt[#hurt + 1] = string.format("%s (%g, %g) %.0f/%.0f", e.name, e.position.x, e.position.y, e.health, e.max_health) end
+      end
+      if #hurt > 0 then o[#o + 1] = string.format("傷んだ設備 %d 個: %s", #hurt, table.concat(hurt, "、", 1, math.min(8, #hurt))) end
       local have = {}
       local c = {}
       for _, it in pairs(hub.get_inventory(defines.inventory.hub_main).get_contents()) do
