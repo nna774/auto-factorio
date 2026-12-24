@@ -2263,7 +2263,7 @@ local function guard(c, task)
 end
 
 -- 酸よけ: 止まってする作業（置く・入れる・撃つ・待つなど）の途中で足元に酸（ワームの酸の火）があれば、火のない近くへずれる。
--- 立ち止まったまま酸を浴び続けていた（第 22 話の後でユーザーから）。歩いている間は歩き終われば抜けるので見ない
+-- 立ち止まったまま酸を浴び続けていた（第 22 話の後でユーザーから）。歩いている間は around_acid がよける
 local function dodge_acid(c, task)
   if game.tick % 15 ~= 0 or not task or task.type == "walk" or c.vehicle then return end
   local s = c.surface
