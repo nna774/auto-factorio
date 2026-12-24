@@ -93,6 +93,108 @@ local function stop_char(c)
 end
 
 -- 半径の中に候補が複数あれば、指定の位置に一番近いものを選ぶ（落ちている物を並べて拾う時に取り違えないため）
+local RAIL_TYPES = { "straight-rail", "curved-rail-a", "curved-rail-b", "half-diagonal-rail" }
+local BELTS = { "transport-belt", "underground-belt", "splitter" }
+local BAND = 3
+
+-- ゲームの道探しはベルトの流れを見ない。道から BAND マス以内で、流れに乗って早く着く道に引き直す。
+-- 0.25 秒も縮まないなら nil を返す
+local function ride_belts(c, path)
+  if #path < 10 then return end
+  local s, walk = c.surface, c.character_running_speed
+  local function key(x, y) return x * 100000 + y end
+  local tiles, on_path, xs, ys = {}, {}, {}, {}
+  for i = 2, #path - 1 do
+    local x, y = math.floor(path[i].position.x), math.floor(path[i].position.y)
+    on_path[key(x, y)] = true
+    xs[#xs + 1], ys[#ys + 1] = x, y
+  end
+  local any = false
+  local function tile(x, y)
+    local k = key(x, y)
+    if tiles[k] ~= nil then return tiles[k] end
+    local at = { x + 0.5, y + 0.5 }
+    local t = false
+    if on_path[k] or not s.entity_prototype_collides("character", at, false)
+      and s.count_entities_filtered { type = RAIL_TYPES, position = at, radius = 1.5, limit = 1 } == 0 then
+      t = { x = x, y = y, k = k, vx = 0, vy = 0 }
+      local b = s.find_entities_filtered { type = BELTS, position = at, limit = 1 }[1]
+      if b then
+        any = true
+        local v = b.prototype.belt_speed
+        if b.direction == defines.direction.north then t.vy = -v elseif b.direction == defines.direction.south then t.vy = v
+        elseif b.direction == defines.direction.east then t.vx = v else t.vx = -v end
+      end
+    end
+    tiles[k] = t
+    return t
+  end
+  local band = {}
+  for i = 1, #xs do
+    for dx = -BAND, BAND do for dy = -BAND, BAND do band[key(xs[i] + dx, ys[i] + dy)] = true end end
+    tile(xs[i], ys[i])
+  end
+  if not any then
+    for i = 1, #xs, 2 do
+      for d = -BAND, BAND do tile(xs[i] + d, ys[i]) tile(xs[i], ys[i] + d) end
+    end
+    if not any then return end
+  end
+  local function cost(a, b)
+    local dx, dy = b.x - a.x, b.y - a.y
+    local len = (dx ~= 0 and dy ~= 0) and 1.41421 or 1
+    local flow = ((a.vx + b.vx) * dx + (a.vy + b.vy) * dy) / 2 / len
+    return len / (walk + flow) * (on_path[b.k] and 1 or 1.02)
+  end
+  local first, last = tile(xs[1], ys[1]), tile(xs[#xs], ys[#ys])
+  local old = 0
+  for i = 2, #xs do
+    local a, b = tile(xs[i - 1], ys[i - 1]), tile(xs[i], ys[i])
+    if a ~= b then
+      if math.abs(a.x - b.x) > 1 or math.abs(a.y - b.y) > 1 then return end
+      old = old + cost(a, b)
+    end
+  end
+  local best, from, queued = { [first.k] = 0 }, {}, {}
+  local todo, i, tail = { first }, 1, 1
+  while i <= tail do
+    local a = todo[i]
+    todo[i], queued[a.k] = nil, nil
+    i = i + 1
+    for dx = -1, 1 do
+      for dy = -1, 1 do
+        local x, y = a.x + dx, a.y + dy
+        if (dx ~= 0 or dy ~= 0) and band[key(x, y)] then
+          local b = tile(x, y)
+          -- 斜めは、両脇も空いている所だけ。角に引っかかる
+          if b and (dx == 0 or dy == 0 or (on_path[a.k] and on_path[b.k]) or (tile(a.x, y) and tile(x, a.y))) then
+            local n = best[a.k] + cost(a, b)
+            if n < (best[b.k] or math.huge) - 1e-6 and n < old then
+              best[b.k], from[b.k] = n, a
+              if not queued[b.k] then
+                queued[b.k] = true
+                tail = tail + 1
+                todo[tail] = b
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  if not best[last.k] or old - best[last.k] < 15 then return end
+  local back, t = {}, last
+  while t do
+    back[#back + 1] = t
+    t = from[t.k]
+  end
+  local new = { path[1] }
+  for j = #back, 1, -1 do new[#new + 1] = { position = { x = back[j].x + 0.5, y = back[j].y + 0.5 } } end
+  new[#new + 1] = path[#path]
+  log_line(string.format("belts: %.1f s -> %.1f s", old / 60, best[last.k] / 60))
+  return new
+end
+
 -- target へ向かう線の上で、target から keep マス以内の、歩ける升（水でない）の点を、なるべく遠くから探す
 local function request_walk_path(c, task, goal, radius)
   task.path_id = c.surface.request_path {
@@ -113,12 +215,20 @@ local function request_walk_path(c, task, goal, radius)
   storage.path_waiting[task.path_id] = task
 end
 
-local RAIL_TYPES = { "straight-rail", "curved-rail-a", "curved-rail-b", "half-diagonal-rail" }
+-- 燃料の切れた機関車があるか。on_the_path のまま線路の途中に止まり、通り過ぎるのを待っても来ない（第 44 話）
+local function out_of_fuel(t)
+  for _, dir in pairs(t.locomotives) do
+    for _, e in pairs(dir) do
+      if e.get_fuel_inventory().is_empty() and e.burner.remaining_burning_fuel <= 0 then return true end
+    end
+  end
+  return false
+end
 
 -- p から within マス以内に、走っている（走り出す）列車があるか
 local function train_near(surface, p, within)
   for _, t in pairs(game.train_manager.get_trains { surface = surface }) do
-    if math.abs(t.speed) > 0.01 or t.state == defines.train_state.on_the_path then
+    if math.abs(t.speed) > 0.01 or t.state == defines.train_state.on_the_path and not out_of_fuel(t) then
       for _, loco in pairs({ t.front_stock, t.back_stock }) do
         if loco and loco.valid and dist(loco.position, p) < within then return true end
       end
@@ -164,7 +274,8 @@ local function approach_point(c, target, keep)
 end
 
 -- 発射台に重なっている手の届かない部品と、箱の上を飛ぶロボット
-local NOT_TARGET = { character = true, ["logistic-robot"] = true, ["construction-robot"] = true, ["rocket-silo-rocket"] = true, ["rocket-silo-rocket-shadow"] = true, ["cargo-pod"] = true }
+local NOT_TARGET = { character = true, ["logistic-robot"] = true, ["construction-robot"] = true, ["rocket-silo-rocket"] = true, ["rocket-silo-rocket-shadow"] = true, ["cargo-pod"] = true,
+  corpse = true, ["rail-remnants"] = true, fire = true, stream = true, projectile = true, beam = true, sticker = true, explosion = true, ["smoke-with-trigger"] = true }
 
 local function find_target_entity(c, task)
   local s = c.surface
@@ -343,7 +454,7 @@ handlers.walk = function(c, task)
     wp = task.path[task.wp]
   end
   -- 線路に沿って歩いている時に列車が来たら、脇へよけて、通り過ぎてから道を探し直す（第 26 話）
-  if game.tick % 5 == 0 and not task.dodge and on_rail(c.surface, c.position) and train_near(c.surface, c.position, 90) then
+  if game.tick % 5 == 0 and not task.dodge and (task.train_wait or 0) < 3600 and on_rail(c.surface, c.position) and train_near(c.surface, c.position, 90) then
     task.dodge = off_rail_point(c)
   end
   if task.dodge then
@@ -355,7 +466,7 @@ handlers.walk = function(c, task)
     end
     stop_char(c)
     task.train_wait = (task.train_wait or 0) + 1
-    if game.tick % 5 == 0 and not train_near(c.surface, c.position, 90) then
+    if game.tick % 5 == 0 and (task.train_wait > 3600 or not train_near(c.surface, c.position, 90)) then
       task.dodge, task.dodge_ticks, task.path, task.wp, task.last_pos = nil, nil, nil, nil, nil
       request_walk_path(c, task, goal, radius)
     end
@@ -495,7 +606,9 @@ end
 
 handlers.mine = function(c, task)
   local p = pos_of(task.position)
-  local e = find_target_entity(c, task)
+  -- 掘り終えた後、そばの別の物を続けて掘らないよう、始めた相手だけを見る
+  local e
+  if task.started and task.target then e = task.target.valid and task.target or nil else e = find_target_entity(c, task) end
   if not e then
     c.mining_state = { mining = false }
     if task.started then return finish(task, true, "target gone") end
@@ -512,6 +625,7 @@ handlers.mine = function(c, task)
         e.name, e.position.x, e.position.y, cut.position.x, cut.position.y))
     end
     task.started = true
+    if e.type ~= "resource" then task.target = e end
     task.before = c.get_item_count(task.item or (e.type == "resource" and e.name or nil) or "wood")
   end
   if e.type == "item-entity" then
@@ -525,10 +639,10 @@ handlers.mine = function(c, task)
     return mine_resource(c, task, e)
   end
   task.ticks = (task.ticks or 0) + 1
-  if task.ticks > 600 and c.get_item_count(task.item or "wood") == task.before then
+  if task.ticks > 1200 or task.ticks > 600 and c.get_item_count(task.item or "wood") == task.before then
     c.mining_state = { mining = false }
     local full = c.get_main_inventory().count_empty_stacks() == 0
-    return finish(task, false, "mining did not start: " .. e.name .. (full and " (inventory full)" or ""))
+    return finish(task, false, "mining did not finish: " .. e.name .. (full and " (inventory full)" or ""))
   end
   -- 位置で選ぶと、重なった木や死骸が選ばれて掘れないことがある
   c.selected = e
@@ -882,16 +996,26 @@ handlers.ghost = function(c, task)
     return finish(task, ok, (ok and "upgrade marked: " or "cannot mark upgrade: ") .. old.name .. " -> " .. where)
   end
   local ask = task.underground == "output" and (dir + 8) % 16 or dir
-  if not s.can_place_entity { name = name, position = p, direction = ask, force = c.force, build_check_type = defines.build_check_type.manual_ghost } then
+  local box = prototypes.entity[name].collision_box
+  local r = math.max(box.right_bottom.x, box.right_bottom.y)
+  local area = { { p.x - r, p.y - r }, { p.x + r, p.y + r } }
+  local plants = s.find_entities_filtered { type = { "tree", "simple-entity" }, area = area }
+  -- 木と岩だけがふさいでいるなら、切ってもらう印も一緒に付ける
+  local only_plants = #plants > 0
+  for _, o in pairs(s.find_entities_filtered { area = area, force = c.force }) do
+    if o.type ~= "character" and not o.type:find("robot$") then only_plants = false end
+  end
+  if not s.can_place_entity { name = name, position = p, direction = ask, force = c.force, build_check_type = defines.build_check_type.manual_ghost, forced = only_plants } then
     return finish(task, false, "cannot mark " .. where)
   end
   local e = s.create_entity { name = "entity-ghost", inner_name = name, position = p, direction = dir, force = c.force, type = task.underground }
   if not e then return finish(task, false, "create failed") end
   apply_settings(e, task)
+  for _, t in pairs(plants) do t.order_deconstruction(c.force) end
   finish(task, true, "marked " .. where)
 end
 
--- build_wait: {type="build_wait", ticks=3600?, position?, radius?}  印（ghost と置き換え）が全部建つまで待つ。position を付けると半径の中だけ
+-- build_wait: {type="build_wait", ticks=3600?, position?, radius?}  印（ghost・置き換え・撤去）が全部片付くまで待つ。position を付けると半径の中だけ
 -- unbuild: {type="unbuild", on="つむぎ号", position, name?}  印なら消し、建っている物なら撤去の印を付ける（本体が片付けて荷物に戻す）
 handlers.unbuild = function(c, task)
   local s = surface_of(c, task)
@@ -909,6 +1033,33 @@ handlers.unbuild = function(c, task)
     return finish(task, tile.order_deconstruction(c.force) ~= nil, "marked for removal: " .. tile.name .. " at " .. serpent.line(task.position))
   end
   finish(task, false, "no entity at " .. serpent.line(task.position))
+end
+
+-- clear: {type="clear", area={{x1,y1},{x2,y2}} か position と radius, name?, items?, cancel?}  建設ロボットに撤去を頼む。
+-- items=true は床に落ちている物だけを拾ってもらう。name がなければ木と岩を全部。name を付けると、その名前の物（建物も可）だけ。cancel=true で頼んだ印を取り消す
+handlers.clear = function(c, task)
+  local s = surface_of(c, task)
+  if not task.area and not task.position then return finish(task, false, "clear needs area or position") end
+  local at = task.area and { area = task.area } or { position = pos_of(task.position), radius = task.radius or 5 }
+  local q = { area = at.area, position = at.position, radius = at.radius, name = task.name, to_be_deconstructed = task.cancel or false }
+  if task.items then q.type, q.name = "item-entity", nil elseif not task.name then q.type = { "tree", "simple-entity" } end
+  local n, outside, where = 0, 0, nil
+  for _, e in pairs(s.find_entities_filtered(q)) do
+    local natural = e.type == "tree" or (e.type == "simple-entity" and e.prototype.count_as_rock_for_filtered_deconstruction)
+    if task.items or natural or (task.name and e.force == c.force and e.type ~= "character") then
+      if task.cancel then
+        e.cancel_deconstruction(c.force)
+        n = n + 1
+      elseif not task.on and #s.find_logistic_networks_by_construction_area(e.position, c.force) == 0 then
+        outside, where = outside + 1, where or e.position
+      elseif e.order_deconstruction(c.force) then
+        n = n + 1
+      end
+    end
+  end
+  local msg = (task.cancel and "cancelled " or "marked for removal: ") .. n
+  if outside > 0 then msg = msg .. string.format("; %d out of robot range, e.g. (%.0f, %.0f): use mine or add a roboport", outside, where.x, where.y) end
+  finish(task, n > 0, n + outside > 0 and msg or "nothing to clear there")
 end
 
 -- module: {type="module", position, item, count?}  機械のモジュールの枠を手持ちの item で埋める。前のモジュールは持ち物に戻す
@@ -1124,7 +1275,24 @@ local function ammo_on(pf)
   return n
 end
 
--- fly: {type="fly", platform, to, wait?}  プラットフォームを別の星へ飛ばす。wait=false なら出発だけ見て終わる
+local FLY_KITS = 30
+
+-- 出発できないわけ。傷んだ設備・建っていない設備・足りないリペアキット
+local function not_ready(pf)
+  local why, hurt = {}, {}
+  for _, e in pairs(pf.surface.find_entities_filtered { force = pf.force }) do
+    if e.health and e.get_health_ratio() < 1 then hurt[#hurt + 1] = string.format("%s (%g, %g) %.0f/%.0f", e.name, e.position.x, e.position.y, e.health, e.max_health) end
+  end
+  if #hurt > 0 then why[#why + 1] = #hurt .. " damaged: " .. table.concat(hurt, ", ", 1, math.min(5, #hurt)) end
+  local ghosts = pf.surface.count_entities_filtered { type = { "entity-ghost", "tile-ghost" } }
+  if ghosts > 0 then why[#why + 1] = ghosts .. " not built yet" end
+  local kits = pf.hub.get_item_count("repair-pack")
+  if kits < FLY_KITS then why[#why + 1] = kits .. " repair packs, want " .. FLY_KITS end
+  return #why > 0 and table.concat(why, "; ")
+end
+
+-- fly: {type="fly", platform, to, wait?, force?}  プラットフォームを別の星へ飛ばす。wait=false なら出発だけ見て終わる。
+-- 傷やキットの不足があれば出発しない。force=true でそのまま飛ばす
 handlers.fly = function(c, task)
   local pf = platform_named(c, task.platform)
   if not pf then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
@@ -1135,6 +1303,10 @@ handlers.fly = function(c, task)
     end
     if pf.space_location and pf.space_location.name == task.to then return finish(task, true, "already at " .. task.to) end
     if pf.surface.count_entities_filtered { type = "thruster", force = c.force } == 0 then return finish(task, false, "no thruster on " .. pf.name) end
+    local why = pf.space_location and not task.force and not_ready(pf)
+    if why then
+      return finish(task, false, pf.name .. " is not ready to leave (" .. why .. "). Load repair packs and wait for the hub to repair, or add \"force\": true")
+    end
     pf.schedule = { current = 1, records = { { station = task.to } } }
     pf.paused = false
     task.started, task.still, task.ammo = game.tick, 0, ammo_on(pf)
@@ -1284,6 +1456,7 @@ handlers.build_wait = function(c, task)
   local s = surface_of(c, task)
   local n = s.count_entities_filtered { name = task.on and { "entity-ghost", "tile-ghost" } or "entity-ghost", force = c.force, position = at.position, radius = at.radius }
     + s.count_entities_filtered { to_be_upgraded = true, force = c.force, position = at.position, radius = at.radius }
+    + s.count_entities_filtered { to_be_deconstructed = true, position = at.position, radius = at.radius }
   if n == 0 then return finish(task, true, "all built") end
   if task.left <= 0 then finish(task, false, n .. " still not built (see act.py " .. (task.on and "platform)" or "ghosts)")) end
 end
@@ -1717,9 +1890,22 @@ handlers.take = function(c, task)
   finish(task, true, "took " .. (#moved > 0 and table.concat(moved, ", ") or "nothing"))
 end
 
--- launch: {type="launch", position, platform="名前"}  スターターパックを積んだロケットで、新しい宇宙プラットフォームを作りに行く。
+-- 荷物を全部入れるのに要る枠の数と、今の空き枠。同じ品の積みかけの枠に入る分は数えない
+local function slots_needed(cargo, inv)
+  local need, room = 0, {}
+  for i = 1, #inv do
+    local st = inv[i]
+    if st.valid_for_read then room[st.name] = (room[st.name] or 0) + st.prototype.stack_size - st.count end
+  end
+  for _, it in pairs(cargo.get_contents()) do
+    need = need + math.ceil(math.max(0, it.count - (room[it.name] or 0)) / prototypes.item[it.name].stack_size)
+  end
+  return need, inv.count_empty_stacks()
+end
+
+-- launch: {type="launch", position, platform="名前", overflow?}  スターターパックを積んだロケットで、新しい宇宙プラットフォームを作りに行く。
 -- プラットフォームを作ると、パックを積んだ発射台が次の tick に自分で打ち上げる。
--- 同じ名前のプラットフォームがもうあれば、ロケットの荷物をその本体へ届ける
+-- 同じ名前のプラットフォームがもうあれば、ロケットの荷物をその本体へ届ける。本体に入りきらない時は overflow を付けないと打ち上げない
 handlers.launch = function(c, task)
   if task.made then
     if task.made.state == defines.space_platform_state.starter_pack_on_the_way then
@@ -1746,6 +1932,11 @@ handlers.launch = function(c, task)
       local load = {}
       for _, it in pairs(e.get_inventory(defines.inventory.rocket_silo_attached_cargo_unit).get_contents()) do load[#load + 1] = it.count .. " " .. it.name end
       if #load == 0 then return finish(task, false, "the rocket is empty; insert cargo into the silo first") end
+      local need, free = slots_needed(e.get_inventory(defines.inventory.rocket_silo_attached_cargo_unit), pf.hub.get_inventory(defines.inventory.hub_main))
+      if need > free and not task.overflow then
+        return finish(task, false, string.format("%s has %d free slots but this cargo needs %d; the rest would spill. Free some slots, take cargo back out of the silo, or add \"overflow\": true",
+          pf.name, free, need))
+      end
       -- 2 つ目の引数のキャラは乗客になり、宇宙へ運ばれる
       local ok = e.launch_rocket { type = defines.cargo_destination.station, station = pf.hub }
       return finish(task, ok, (ok and "launched " or "launch failed: ") .. table.concat(load, ", ") .. " to " .. pf.name)
@@ -2168,7 +2359,8 @@ local function on_path(event)
   local task = waiting[event.id]
   if not task then return end
   waiting[event.id] = nil
-  if event.path then task.path = event.path else task.path_failed = true end
+  local c = char()
+  if event.path then task.path = c and not task.fine and ride_belts(c, event.path) or event.path else task.path_failed = true end
 end
 
 -- remote -------------------------------------------------------------

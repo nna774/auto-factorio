@@ -24,6 +24,8 @@ def fetch(r):
     except json.JSONDecodeError:
         raise SystemExit(f"地図を取れなかった（キャラクターが死んでいないか確かめる）: {out.strip()[:200]}")
     m["wasted"], m["narrow"] = belt_speed(r)
+    m["outside"] = outside_walls(r)
+    m["train_fuel"] = train_fuel(r)
     return m
 
 
@@ -420,6 +422,19 @@ def belt_speed(r):
     return [w for w in out["wasted"] or [] if w["count"] >= 3 or "underground" in w["name"]], list(out["narrow"] or [])
 
 
+def train_fuel(r):
+    """燃料が切れたか、もうすぐ切れる自動運転の列車を、1 本 1 行で返す。前後に機関車がある列車は、片方だけ切れても止まる"""
+    return [f"列車 {t['id']}（{t['stations']}）: "
+            + "、".join(f"機関車 ({l['at'][0]:.0f}, {l['at'][1]:.0f}) " + (f"残り {l['fuel']} 個" if l["fuel"] else "燃料切れ") for l in t["low"])
+            + ("。【線路の途中で止まっている】" if t["stuck"] else "")
+            for t in json.loads(r.lua(LUA.with_name("train_fuel.lua").read_text()))]
+
+
+def outside_walls(r):
+    """基地のまわりで、壁の外にある設備の [名前, x, y]。1〜2 マスのすき間は閉じている物として数える"""
+    return list(json.loads(r.lua(LUA.with_name("outside.lua").read_text())))
+
+
 def wasted_text(w):
     return f"{w['name']} {w['count']} 個 {w['from']}〜{w['to']}（入る量は最大でも 1 分 {w['cap']} 個）"
 
@@ -470,6 +485,7 @@ def render(m):
     trouble = [e for e in ents if e.get("status") in TROUBLE
                and not (e["type"] == "inserter" and e["status"] == "waiting_for_space_in_destination")]
     lines += ["", "## 止まっている・詰まっている設備", ""]
+    lines += [f"- 燃料の少ない{t}" for t in m.get("train_fuel") or []]
     weak = sum(e["status"] in ("low_power", "no_power") for e in trouble)
     if weak >= 5:
         lines.append(f"- 電気が足りない・来ていない設備が {weak} 台。発電（ボイラー・蒸気機関）が足りているか、電柱がつながっているか見る")
@@ -529,6 +545,19 @@ def render(m):
                                  + (f"・汚染 {pol}" if pol else "")
                                  + (f"・建物から {d} マス" if d is not None else "")
                                  for pol, d, k, n, new in spots[:10]))
+    if hoards := m.get("hoards"):
+        lines.append("- 上限のない供給チェストに 1000 個以上たまっている（`set_bar` で上限を付け、余りは使う所へ回す）: "
+                     + "、".join(f"{h['name']} {h['n']} {at(h['at'])}" for h in hoards))
+    if floor := m.get("floor"):
+        lines.append(f"- 床に落ちている物 {sum(g['n'] for g in floor.values())} 個（`clear` に `\"items\":true` を付けると、ロボットが拾う）: "
+                     + "、".join(f"{k} {g['n']}（例 {at(g['at'])}）" for k, g in sorted(floor.items(), key=lambda kv: -kv[1]["n"])[:8]))
+    if m.get("outside"):
+        g = defaultdict(list)
+        for n, x, y in m["outside"]:
+            g[(round(x / 40) * 40, round(y / 40) * 40)].append(n)
+        lines.append(f"- 壁の外にある設備 {len(m['outside'])} 個（基地のまわりだけ数える。タレット・電柱・ベルト・パイプ・線路は除く。壁で囲うか、中へ移す）: "
+                     + "、".join(f"({k[0]}, {k[1]}) のあたり {len(v)} 個（{'・'.join(n for n, _ in Counter(v).most_common(3))}）"
+                                 for k, v in sorted(g.items(), key=lambda kv: -len(kv[1]))[:8]))
     ends = m.get("wall_ends") or []
     if ends:
         lines.append(f"- 壁の端 {len(ends)} か所（壁が途切れている所。門・水辺・建物でふさがっていなければ穴）: "

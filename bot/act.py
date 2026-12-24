@@ -10,6 +10,8 @@
   act.py lua '<code>'           任意 Lua（観察用）
   act.py map [--section 名前]... [--full] [out.md]
                                 工場の地図。既定は研究・困りごと・敵だけ表示（out.md には全部書く）
+  act.py stock [品名 ...]       ロボットの空き台数と、その品が入っている箱
+  act.py nests X,Y [半径]       地図に表示済みの巣とワームを近い順に
   act.py grid X1,Y1 X2,Y2       その範囲の資源・建物・ベルトを文字の絵で表示（置き場所を探す時に）
   act.py area X1,Y1 X2,Y2 [種類 ...] [--enemy] [--max 数]
                                 範囲の建物を 1 行ずつ（状態・レシピ・中身・向き・インサーターの from/to・ベルトの車線など）
@@ -58,7 +60,7 @@ from pathlib import Path
 ON, LOOK = "", {"x": 0, "y": 0}
 ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
-            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop"}
+            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop"}
 
 LOGS = Path(__file__).resolve().parent.parent / "logs"
 # 撮影中の話数（logs/current-episode に "ep01" 等）。無ければ試運転時の置き場所を使う。
@@ -306,7 +308,7 @@ HUB_LUA = ('local out={} local s=game.surfaces[1] local hub=s and s.find_entitie
            'if hub then for _,it in pairs(hub.get_inventory(defines.inventory.hub_main).get_contents()) do out[#out+1]={name=it.name,count=it.count} end end '
            'rcon.print(#out>0 and helpers.table_to_json(out) or "[]")')
 
-DOING = {"ghost": "建てる印を置いている", "tile": "足場の印を置いている", "build_wait": "建つのを見ている", "stow": "荷物を箱に預けている", "board": "ロケットで宇宙へ向かっている", "fly": "宇宙を飛んでいる", "land": "星へ降りている", "walk": "移動中", "mine": "採掘中", "craft": "クラフト中", "place": "設置中",
+DOING = {"ghost": "建てる印を置いている", "tile": "足場の印を置いている", "build_wait": "建つのを見ている", "clear": "撤去の印を付けている", "stow": "荷物を箱に預けている", "board": "ロケットで宇宙へ向かっている", "fly": "宇宙を飛んでいる", "land": "星へ降りている", "walk": "移動中", "mine": "採掘中", "craft": "クラフト中", "place": "設置中",
          "insert": "投入中", "take": "回収中", "wait": "様子見"}
 
 
@@ -499,6 +501,8 @@ DESCRIBE_LUA = (
     'if e.type=="underground-belt" then l=l.." "..e.belt_to_ground_type end end '
     'if e.type=="splitter" then l=l.." out="..e.splitter_output_priority.." in="..e.splitter_input_priority..(e.splitter_filter and (" filter="..nm(e.splitter_filter)) or "") end '
     'local okf,fc=pcall(function() return e.get_fluid_contents() end) if okf and fc then local fl={} for k,v in pairs(fc) do fl[#fl+1]=string.format("%s %.0f",nm(k),v) end if #fl>0 then l=l.." fluid("..table.concat(fl,",")..")" end end '
+    'if e.type=="reactor" or e.type=="heat-pipe" or e.name=="heat-exchanger" then local okt,tp=pcall(function() return e.temperature end) if okt and tp then l=l..string.format(" %.0f度",tp) end end '
+    'if e.type=="generator" then l=l..string.format(" 発電 %.2fMW",e.energy_generated_last_tick*60/1e6) end '
     'if e.type=="train-stop" then l=l.." name="..e.backer_name end '
     'if e.type=="locomotive" or e.type=="cargo-wagon" or e.type=="fluid-wagon" then l=l.." train="..e.train.id.." "..(e.train.manual_mode and "manual" or "auto").." "..(ts[e.train.state] or "") end '
     'return l end '
@@ -602,6 +606,41 @@ COAL_LUA = ('local st=game.forces.player.get_item_production_statistics(game.sur
 
 PLACE_KEYS = {"type", "name", "item", "position", "direction", "underground", "filter", "priority", "input_priority",
               "unsafe", "recipe", "bar", "optional", "on"}
+
+
+def spread(tasks):
+    """line・box を付けた task を、1 個ずつの position に開く。壁の座標を作るプログラムを毎話書いていた（第 43・44 話）"""
+    out = []
+    for t in tasks if isinstance(tasks, list) else [tasks]:
+        if not isinstance(t, dict) or not ("line" in t or "box" in t):
+            out.append(t)
+            continue
+        rest = {k: v for k, v in t.items() if k not in ("line", "box", "step", "gates")}
+        if "line" in t:
+            sides = [t["line"]]
+        else:
+            (x1, y1), (x2, y2) = t["box"]
+            sides = [[[x1, y1], [x2, y1]], [[x2, y1], [x2, y2]], [[x2, y2], [x1, y2]], [[x1, y2], [x1, y1]]]
+        step, gates = t.get("step", 1), {tuple(map(float, g)) for g in t.get("gates", [])}
+        seen = set()
+        for (xa, ya), (xb, yb) in sides:
+            if step <= 0 or (xa != xb and ya != yb):
+                sys.exit(f"line と box の辺は縦か横だけ、step は正の数（{t}）。何も積んでいない")
+            size = max(abs(xb - xa), abs(yb - ya))
+            for i in range(int(size / step + 1e-6) + 1):
+                d = i * step / size if size else 0
+                at = (float(xa + (xb - xa) * d), float(ya + (yb - ya) * d))
+                if at in seen:
+                    continue
+                seen.add(at)
+                one = {**rest, "position": list(at)}
+                if at in gates:
+                    one = {**one, "item": "gate", "direction": "north" if xa == xb else "east"}
+                    one.pop("name", None)
+                out.append(one)
+        if lost := gates - seen:
+            sys.exit(f"gates の {sorted(lost)} が線の上にない。何も積んでいない")
+    return out
 
 
 def refuse_unknown_types(tasks):
@@ -727,11 +766,17 @@ def show_beacons(r, tasks, planned):
 
 
 LEFT_GHOSTS_LUA = (
-    'local c=remote.call("claude","character") if not c or c.surface.platform then return end local s,f=c.surface,c.force local n,at={},{} '
-    'for _,g in pairs(s.find_entities_filtered{type="entity-ghost",force=f,position=c.position,radius=100}) do '
-    'if #s.find_logistic_networks_by_construction_area(g.position,f)==0 then n[g.ghost_name]=(n[g.ghost_name] or 0)+1 '
-    'at[g.ghost_name]=at[g.ghost_name] or string.format("(%g, %g)",g.position.x,g.position.y) end end '
-    'local o={} for k,v in pairs(n) do o[#o+1]=k.." "..v.."（例 "..at[k].."）" end rcon.print(table.concat(o,"、"))')
+    'local c=remote.call("claude","character") if not c or c.surface.platform then return end local s=c.surface local f=c.force local by,o={},{} '
+    'local function add(what,p) local b=by[what] or {n=0} by[what]=b b.n=b.n+1 '
+    'local d=((p.x-c.position.x)^2+(p.y-c.position.y)^2)^0.5 if not b.d or d<b.d then b.d=d b.p=p end end '
+    'for _,g in pairs(s.find_entities_filtered{name="entity-ghost",force=f}) do '
+    'if #s.find_logistic_networks_by_construction_area(g.position,f)==0 then add("建てる印 "..g.ghost_name,g.position) end end '
+    'for _,e in pairs(s.find_entities_filtered{to_be_deconstructed=true}) do '
+    'if #s.find_logistic_networks_by_construction_area(e.position,f)==0 then add("撤去の印 "..e.name,e.position) end end '
+    'for _,e in pairs(s.find_entities_filtered{type="logistic-container",force=f}) do '
+    'if not s.find_logistic_network_by_position(e.position,f) then add("荷物の届かない箱 "..e.name,e.position) end end '
+    'for k,b in pairs(by) do o[#o+1]=string.format("%s %d（近い物は (%g, %g)、%.0f マス先）",k,b.n,b.p.x,b.p.y,b.d) end table.sort(o) '
+    'rcon.print(table.concat(o,"、"))')
 
 
 # 建設ロボットは、携帯ロボットポートの電気が容量の 2 割（7MJ）貯まるまで飛ばない
@@ -755,15 +800,35 @@ def nudge_power(r):
         print(out + "。【機械やモジュールを足す前に、発電と石炭を増やすか、使う電気を減らす】")
 
 
+def nudge_train_fuel(r):
+    """列車が燃料切れで線路の途中に止まっても、trains を打つまで気づけなかった（第 43 話の南の鉄の列車）"""
+    import factory_map
+    for t in factory_map.train_fuel(r):
+        print(f"燃料の少ない{t}。機関車に `insert` で石炭を入れ、駅で補充するインサーターと箱も見る")
+
+
+def nudge_labs(r):
+    """研究所が半分より多く止まっていても、手元の作業中は気づけない（第 43・44 話で 4 回）"""
+    if out := r.lua(Path(__file__).with_name("labs.lua").read_text()).strip():
+        print(out)
+    elif out := packs(r, soon=True):
+        print(out)
+
+
+def packs(r, soon=False):
+    """研究の列に要るパックの、作る速さ・要る速さ・在庫がもつ時間。soon なら、今の研究が 3 分以内に切れる時だけ"""
+    return r.lua(f"local SOON = {str(soon).lower()} " + Path(__file__).with_name("packs.lua").read_text()).strip()
+
+
 def nudge_portable(r):
     if out := r.lua(PORTABLE_LUA).strip():
         print(out)
 
 
 def nudge_left_ghosts(r):
-    """壊された物の建て直しの印は、ロボットの届かない所だと残り続ける（第 36 話の南の巣）"""
+    """ロボットの届かない所の印は、手を出すまで残り続ける（第 36 話の南の巣）。遠くの物も、画面には警告が出続ける"""
     if out := r.lua(LEFT_GHOSTS_LUA).strip():
-        print(f"建て直し待ちの印が残っている（100 マス以内、ロボットの届かない所）: {out}。要るなら手で置き、要らないなら clear_ghosts で消す")
+        print(f"ロボットの届く範囲の外: {out}。手で片付けるか、ロボットポートを足すか、要らない印なら clear_ghosts で消す")
 
 
 BROKEN_LUA = (
@@ -774,7 +839,11 @@ BROKEN_LUA = (
     'local o=(pf and pf.name.."の " or "")..l.name.." "..b.n.." 個（例 ("..l.position.x..", "..l.position.y..")" '
     'if not pf then if c and c.surface==s then o=o.."、"..math.floor(((l.position.x-c.position.x)^2+(l.position.y-c.position.y)^2)^0.5).." マス先" end '
     'local nets=s.find_logistic_networks_by_construction_area(l.position,f) local have=0 for _,n in pairs(nets) do have=have+n.get_item_count(l.name) end '
-    'if #nets==0 then o=o.."、ロボットの届かない所。手で置く" elseif have<b.n then o=o.."、ロボットの倉庫に "..have.." 個で建て直せない" else o=o.."、ロボットが建て直す" end end '
+    'if #nets==0 then o=o.."、ロボットの届かない所。手で置く" elseif have<b.n then o=o.."、ロボットの倉庫に "..have.." 個で建て直せない" else o=o.."、ロボットが建て直す" end '
+    # 5 分より間が空いたら別の襲撃として数える
+    'local raids,last=0,-math.huge for _,p in pairs(storage.lost) do if p.surface==l.surface and p.tick and (p.position.x-l.position.x)^2+(p.position.y-l.position.y)^2<900 then '
+    'if p.tick-last>18000 then raids=raids+1 end last=p.tick end end '
+    'if raids>1 then o=o.."、【このあたりで壊されたのは "..raids.." 回目。直すだけにせず、タレットか壁を増やす】" end end '
     'rcon.print(o.."）") end')
 
 
@@ -784,14 +853,29 @@ def nudge_broken(r):
         print("壊された: " + "、".join(out.splitlines()))
 
 
+def named(tasks):
+    """place は品名を item だけでも書けるので、確かめる側が見る name をそろえる"""
+    return [{**t, "name": t["item"]} if t.get("type") == "place" and t.get("item") and not t.get("name") else t
+            for t in (tasks if isinstance(tasks, list) else [tasks])]
+
+
 def nudge_after_place(r, tasks):
-    """置いた物に電気が来ているか、混ざったベルトから箱へ取るインサーターにフィルターがあるかを見る（第 28 話）"""
+    """置いた物の電気・ロボットの網・門の前のふさぎと、混ざったベルトから取るインサーターのフィルターを見る（第 28・43 話）"""
     placed = [{"name": t["name"], "position": t["position"]} for t in tasks if t.get("type") == "place" and t.get("name")]
     if placed:
         out = r.lua(Path(__file__).with_name("after_place.lua").read_text().replace("ARGS", "[==[" + json.dumps(placed) + "]==]", 1)).strip()
         if out:
             lines = out.splitlines()
             print("\n".join(lines[:6]) + (f"\nほか {len(lines) - 6} 件" if len(lines) > 6 else ""))
+
+
+def nudge_outside(r, tasks):
+    """壁の外に置いた設備は、襲われるとすぐ壊れる（第 43 話のロボットポート）"""
+    import factory_map
+    at = {tuple(t["position"]) for t in tasks if t.get("type") == "place" and isinstance(t.get("position"), list)}
+    if at and (out := [e for e in factory_map.outside_walls(r) if any(abs(e[1] - x) <= 1 and abs(e[2] - y) <= 1 for x, y in at)]):
+        print("壁の外に置いた: " + "、".join(f"{n} ({x:g}, {y:g})" for n, x, y in out[:6]) + (f" ほか {len(out) - 6} 個" if len(out) > 6 else "")
+              + "。壁の中へ移すか、壁を引き直して中に入れる")
 
 
 def nudge_belt_speed(r, tasks):
@@ -836,7 +920,7 @@ def nudge_short_action(text, ticks):
 def nudge_bar(tasks):
     """箱の上限の付け忘れを知らせる。自動工場の出口の箱だと、材料を食い尽くす（第 27 話）。"""
     limited = {tuple(t["position"]) for t in tasks if t.get("type") == "set_bar" and isinstance(t.get("position"), list)}
-    chests = [t["position"] for t in tasks if t.get("type") == "place" and str(t.get("name")).endswith("-chest")
+    chests = [t["position"] for t in tasks if t.get("type") == "place" and str(t.get("name")).endswith("-chest") and t.get("name") != "requester-chest"
               and "bar" not in t and tuple(t["position"]) not in limited]
     if chests:
         print(f"注意: 上限のない箱 {len(chests)} 個（例 {chests[0]}）。組立機の出口に使うなら place に \"bar\": 枠の数 を付ける")
@@ -894,6 +978,7 @@ if __name__ == "__main__":
             say_text, tasks = args[1], json.loads(args[2])
         else:
             tasks = json.loads(args[0])
+        tasks = spread(tasks)
         if ghost:
             tasks = [{**t, "type": "ghost"} if t.get("type") == "place" else t for t in (tasks if isinstance(tasks, list) else [tasks])]
         if ON:
@@ -902,8 +987,8 @@ if __name__ == "__main__":
             sys.exit(f"ツアーでは工場を変えない。使えるのは {'・'.join(sorted(TOUR_TASKS))} だけ（{'・'.join(map(str, sorted(extra)))} がある）")
         refuse_unknown_types(tasks if isinstance(tasks, list) else [tasks])
         refuse_unknown_keys(tasks if isinstance(tasks, list) else [tasks])
-        nudge_bar(tasks if isinstance(tasks, list) else [tasks])
-        nudge_side_loads(tasks if isinstance(tasks, list) else [tasks])
+        nudge_bar(named(tasks))
+        nudge_side_loads(named(tasks))
         free = disk_free_gb()
         if free < DISK_STOP_GB:
             sys.exit(f"ディスクの空きが {free:.1f}GB しかない。スクショが書けず抜けるので積まなかった。司令塔に空けてもらう")
@@ -913,7 +998,7 @@ if __name__ == "__main__":
         # 見落として捨てたことがあるので（第 18 話）、黙って捨てずに止める
         st = status(r)
         susp = st.get("suspended") or []
-        tl = tasks if isinstance(tasks, list) else [tasks]
+        tl = named(tasks)
         if susp and not drop and any(t.get("type") != "wait" for t in tl):
             sys.exit(f"割り込みで棚上げした作業が {len(susp)} 個ある（{', '.join(susp)}）。"
                      "続けるなら先に act.py resume。捨てて新しく積むなら do に --drop を付ける"
@@ -940,6 +1025,7 @@ if __name__ == "__main__":
         show(st, every)
         nudge_broken(r)
         nudge_after_place(r, tl)
+        nudge_outside(r, tl)
         nudge_belt_speed(r, tl)
         show_beacons(r, tl, planned=False)
         nudge_trapped(r, tl)
@@ -949,6 +1035,8 @@ if __name__ == "__main__":
         if not ON:
             nudge_left_ghosts(r)
             nudge_portable(r)
+            nudge_train_fuel(r)
+            nudge_labs(r)
         if ON:
             print(platform_state(r, ON))
         elif any(t.get("type") in ("ghost", "build_wait") for t in tl) and (stuck := robots_stuck(r)):
@@ -1239,22 +1327,29 @@ if __name__ == "__main__":
         print(r.lua('local f=game.forces.player local t={} for i,x in ipairs(f.research_queue) do '
                     't[#t+1]=i..". "..x.name..(i==1 and string.format(" (%d%%)", math.floor(f.research_progress*100)) or "") end '
                     'rcon.print(#t>0 and "研究の列: "..table.concat(t," / ") or "研究の列は空（研究所が止まっている）")'))
+        if out := packs(r):
+            print("パック（1 分に作る / 全部の研究所を動かすのに要る）:\n" + out)
     elif cmd == "grid":
         # grid X1,Y1 X2,Y2: その範囲の資源・建物・ベルト・水を 1 マス 1 文字で描く
         (x1, y1), (x2, y2) = ([int(float(v)) for v in a.split(",")] for a in sys.argv[2:4])
         print(r.lua(
             f'local s=game.surfaces[1] local R={{["iron-ore"]="i",["copper-ore"]="c",coal="k",stone="s",["crude-oil"]="o",["uranium-ore"]="u"}} '
+            'local G={wall="W",gate="G",["ammo-turret"]="T",["electric-turret"]="T",["fluid-turret"]="T",roboport="R",["logistic-container"]="Q",pipe="p",["pipe-to-ground"]="p",'
+            '["straight-rail"]="H",["half-diagonal-rail"]="H",["curved-rail-a"]="H",["curved-rail-b"]="H"} '
+            'local skip={character=true,["construction-robot"]=true,["logistic-robot"]=true,["character-corpse"]=true} '
+            # 飛んでいる酸や弾も敵の物なので、虫と巣とワームだけを E にする
+            'local foe={unit=true,turret=true,["unit-spawner"]=true,["spider-unit"]=true,segment=true,["segmented-unit"]=true} '
             f'local rows={{}} for y={y1},{y2} do local line=string.format("%5d ",y) for x={x1},{x2} do local ch="." '
             'local area={{x+0.1,y+0.1},{x+0.9,y+0.9}} '
             'local t=s.get_tile(x,y) if t.name=="empty-space" then ch="_" elseif t.name:find("lava") then ch="!" elseif t.collides_with("water_tile") then ch="~" end '
             'for _,e in pairs(s.find_entities_filtered{area=area,type="resource"}) do ch=R[e.name] or "r" end '
-            'for _,e in pairs(s.find_entities_filtered{area=area}) do if e.type~="resource" then '
+            'for _,e in pairs(s.find_entities_filtered{area=area}) do if e.type~="resource" and not skip[e.type] and (e.force.name~="enemy" or foe[e.type]) then '
             'if e.force.name=="player" then if e.type=="transport-belt" or e.type=="underground-belt" or e.type=="splitter" then ch="=" '
-            'elseif e.type=="electric-pole" then ch="+" else ch="#" end '
+            'elseif e.type=="electric-pole" then ch="+" else ch=G[e.type] or "#" end '
             'elseif e.type=="tree" or e.type=="simple-entity" then if ch=="." then ch="t" end '
             'elseif e.force.name=="enemy" then ch="E" end end end '
             'line=line..ch end rows[#rows+1]=line end '
-            f'rcon.print("      x={x1}..{x2}  i鉄 c銅 k石炭 s石 o油 rほかの資源 ~水 !溶岩 #建物 =ベルト +電柱 t木・岩 E敵 .空き _宇宙") '
+            f'rcon.print("      x={x1}..{x2}  i鉄 c銅 k石炭 s石 o油 rほかの資源 ~水 !溶岩 #建物 =ベルト +電柱 W壁 G門 Tタレット Rロボットポート Q物流チェスト pパイプ H線路 t木・岩 E敵 .空き _宇宙") '
             'rcon.print(table.concat(rows,"\\n"))'))
     elif cmd == "trace":
         # trace <x>,<y> [深さ]: その建物か車線の上流（どこから何が来るか）と下流（どこへ行くか）をたどる
@@ -1364,6 +1459,14 @@ if __name__ == "__main__":
             'local function list(t) local o={} for _,x in pairs(t) do o[#o+1]=x.name.."x"..(x.amount or ((x.amount_min or 0).."-"..(x.amount_max or 0))) end return table.concat(o,"、") end '
             'local made=0 for _,e in pairs(game.surfaces[1].find_entities_filtered{force="player",type={"assembling-machine","furnace"}}) do local r=e.get_recipe() if r and r.name==n then made=made+1 end end '
             'rcon.print(string.format("%s: 材料 %s → %s、%.1f 秒、%s。作っている設備 %d 台",n,list(rc.ingredients),list(rc.products),rc.energy,rc.enabled and "研究で解けている" or "まだ解けていない",made))'))
+    elif cmd == "stock":
+        # stock [品名 ...]: ロボットの網ごとの空き台数と、その品が入っている箱
+        print(r.lua(Path(__file__).with_name("stock.lua").read_text().replace("NAMES", lua_str(json.dumps(sys.argv[2:])) if sys.argv[2:] else '"{}"', 1)).strip())
+    elif cmd == "nests":
+        # nests X,Y [半径]: 地図に表示済みの巣とワームを近い順に、いま見えている虫の数も
+        x, y = (float(v) for v in sys.argv[2].split(","))
+        radius = float(sys.argv[3]) if len(sys.argv) > 3 else 150
+        print(r.lua(Path(__file__).with_name("nests.lua").read_text().replace("XYR", f"{x}, {y}, {radius}", 1)).strip())
     elif cmd == "ghosts":
         # ghosts: ロボットに頼んだ印の残りと、建たない理由（範囲の外・材料・ロボット・電気）
         print(r.lua(Path(__file__).with_name("ghosts.lua").read_text()).strip())
@@ -1373,8 +1476,9 @@ if __name__ == "__main__":
         tasks = json.loads(sys.argv[2])
         if isinstance(tasks, dict):
             tasks = [tasks]
+        tasks = spread(tasks)
         # do と同じく、置く物を item だけで書いても読む
-        tasks = [{**t, "name": t["item"]} if t.get("type") == "place" and t.get("item") and not t.get("name") else t for t in tasks]
+        tasks = named(tasks)
         if ON:
             for_platform(tasks)
         refuse_unknown_types(tasks)
