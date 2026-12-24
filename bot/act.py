@@ -861,6 +861,16 @@ def nudge_train_fuel(r):
         print(f"燃料の少ない{t}。機関車に `insert` で石炭を入れ、駅で補充するインサーターと箱も見る")
 
 
+def train_block(r, nudge):
+    return r.lua(Path(__file__).with_name("train_block.lua").read_text().replace("NUDGE", "true" if nudge else "false", 1)).strip()
+
+
+def nudge_train_block(r):
+    """信号で止まった列車は、普通の待ちとにらみ合いの見分けがつきにくい（ユーザーから）"""
+    if out := train_block(r, True):
+        print(out + "\n（にらみ合いは、1 本を手動にして下げてから、すれ違う所と信号を直す）" if "にらみ合い" in out else out)
+
+
 def nudge_labs(r):
     """研究所が半分より多く止まっていても、手元の作業中は気づけない（第 43・44 話で 4 回）"""
     if out := r.lua(Path(__file__).with_name("labs.lua").read_text()).strip():
@@ -1163,6 +1173,7 @@ if __name__ == "__main__":
             nudge_requests(r)
             nudge_no_fuel(r)
             nudge_train_fuel(r)
+            nudge_train_block(r)
             nudge_labs(r)
         if ON and ON not in PLANETS:
             print(platform_state(r, ON))
@@ -1348,6 +1359,8 @@ if __name__ == "__main__":
     elif cmd == "trains":
         # trains: 列車ごとに、状態・時刻表・駅で待っている列車の出発までの見積もり・車両の燃料と積み荷、駅までの距離、片道にかかった時間を出す
         print(r.lua((Path(__file__).with_name("trains.lua")).read_text()))
+        if out := train_block(r, False):
+            print(out)
     elif cmd == "guard":
         # guard on|off: 敵が来た時の割り込みを入れる・切る（巣を攻める間は off にし、終わったら on に戻す）
         on = {"on": "true", "off": "false"}.get(sys.argv[2] if len(sys.argv) > 2 else "")

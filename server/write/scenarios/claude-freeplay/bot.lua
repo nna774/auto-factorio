@@ -2397,6 +2397,8 @@ local function sample_trains()
     elseif not st and r.at then
       r.left_from, r.left_tick, r.at = r.at, game.tick, nil
     end
+    if t.state ~= defines.train_state.wait_signal then r.halted = nil
+    elseif not r.halted then r.halted = { since = game.tick } end
     if st then
       table.insert(r.samples, { game.tick, cargo_total(t) })
       if #r.samples > 20 then table.remove(r.samples, 1) end
@@ -2629,6 +2631,15 @@ bot.add_remote_interface = function()
       return #back
     end,
     set = function(key, value) storage[key] = value end,
+    waiting_trains = function()
+      local out = {}
+      for id, r in pairs(storage.train_rec or {}) do out[id] = r.halted end
+      return out
+    end,
+    told_train = function(id, kind)
+      local r = storage.train_rec[tostring(id)]
+      if r and r.halted then r.halted[kind] = true end
+    end,
     train_info = function() return helpers.table_to_json({ rec = storage.train_rec or {}, trips = storage.trips or {}, tick = game.tick }) end,
   })
 end
