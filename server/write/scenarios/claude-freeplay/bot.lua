@@ -93,6 +93,108 @@ local function stop_char(c)
 end
 
 -- 半径の中に候補が複数あれば、指定の位置に一番近いものを選ぶ（落ちている物を並べて拾う時に取り違えないため）
+local RAIL_TYPES = { "straight-rail", "curved-rail-a", "curved-rail-b", "half-diagonal-rail" }
+local BELTS = { "transport-belt", "underground-belt", "splitter" }
+local BAND = 3
+
+-- ゲームの道探しはベルトの流れを見ない。道から BAND マス以内で、流れに乗って早く着く道に引き直す。
+-- 0.25 秒も縮まないなら nil を返す
+local function ride_belts(c, path)
+  if #path < 10 then return end
+  local s, walk = c.surface, c.character_running_speed
+  local function key(x, y) return x * 100000 + y end
+  local tiles, on_path, xs, ys = {}, {}, {}, {}
+  for i = 2, #path - 1 do
+    local x, y = math.floor(path[i].position.x), math.floor(path[i].position.y)
+    on_path[key(x, y)] = true
+    xs[#xs + 1], ys[#ys + 1] = x, y
+  end
+  local any = false
+  local function tile(x, y)
+    local k = key(x, y)
+    if tiles[k] ~= nil then return tiles[k] end
+    local at = { x + 0.5, y + 0.5 }
+    local t = false
+    if on_path[k] or not s.entity_prototype_collides("character", at, false)
+      and s.count_entities_filtered { type = RAIL_TYPES, position = at, radius = 1.5, limit = 1 } == 0 then
+      t = { x = x, y = y, k = k, vx = 0, vy = 0 }
+      local b = s.find_entities_filtered { type = BELTS, position = at, limit = 1 }[1]
+      if b then
+        any = true
+        local v = b.prototype.belt_speed
+        if b.direction == defines.direction.north then t.vy = -v elseif b.direction == defines.direction.south then t.vy = v
+        elseif b.direction == defines.direction.east then t.vx = v else t.vx = -v end
+      end
+    end
+    tiles[k] = t
+    return t
+  end
+  local band = {}
+  for i = 1, #xs do
+    for dx = -BAND, BAND do for dy = -BAND, BAND do band[key(xs[i] + dx, ys[i] + dy)] = true end end
+    tile(xs[i], ys[i])
+  end
+  if not any then
+    for i = 1, #xs, 2 do
+      for d = -BAND, BAND do tile(xs[i] + d, ys[i]) tile(xs[i], ys[i] + d) end
+    end
+    if not any then return end
+  end
+  local function cost(a, b)
+    local dx, dy = b.x - a.x, b.y - a.y
+    local len = (dx ~= 0 and dy ~= 0) and 1.41421 or 1
+    local flow = ((a.vx + b.vx) * dx + (a.vy + b.vy) * dy) / 2 / len
+    return len / (walk + flow) * (on_path[b.k] and 1 or 1.02)
+  end
+  local first, last = tile(xs[1], ys[1]), tile(xs[#xs], ys[#ys])
+  local old = 0
+  for i = 2, #xs do
+    local a, b = tile(xs[i - 1], ys[i - 1]), tile(xs[i], ys[i])
+    if a ~= b then
+      if math.abs(a.x - b.x) > 1 or math.abs(a.y - b.y) > 1 then return end
+      old = old + cost(a, b)
+    end
+  end
+  local best, from, queued = { [first.k] = 0 }, {}, {}
+  local todo, i, tail = { first }, 1, 1
+  while i <= tail do
+    local a = todo[i]
+    todo[i], queued[a.k] = nil, nil
+    i = i + 1
+    for dx = -1, 1 do
+      for dy = -1, 1 do
+        local x, y = a.x + dx, a.y + dy
+        if (dx ~= 0 or dy ~= 0) and band[key(x, y)] then
+          local b = tile(x, y)
+          -- 斜めは、両脇も空いている所だけ。角に引っかかる
+          if b and (dx == 0 or dy == 0 or (on_path[a.k] and on_path[b.k]) or (tile(a.x, y) and tile(x, a.y))) then
+            local n = best[a.k] + cost(a, b)
+            if n < (best[b.k] or math.huge) - 1e-6 and n < old then
+              best[b.k], from[b.k] = n, a
+              if not queued[b.k] then
+                queued[b.k] = true
+                tail = tail + 1
+                todo[tail] = b
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  if not best[last.k] or old - best[last.k] < 15 then return end
+  local back, t = {}, last
+  while t do
+    back[#back + 1] = t
+    t = from[t.k]
+  end
+  local new = { path[1] }
+  for j = #back, 1, -1 do new[#new + 1] = { position = { x = back[j].x + 0.5, y = back[j].y + 0.5 } } end
+  new[#new + 1] = path[#path]
+  log_line(string.format("belts: %.1f s -> %.1f s", old / 60, best[last.k] / 60))
+  return new
+end
+
 -- target へ向かう線の上で、target から keep マス以内の、歩ける升（水でない）の点を、なるべく遠くから探す
 local function request_walk_path(c, task, goal, radius)
   task.path_id = c.surface.request_path {
@@ -112,8 +214,6 @@ local function request_walk_path(c, task, goal, radius)
   storage.path_waiting = storage.path_waiting or {}
   storage.path_waiting[task.path_id] = task
 end
-
-local RAIL_TYPES = { "straight-rail", "curved-rail-a", "curved-rail-b", "half-diagonal-rail" }
 
 -- 燃料の切れた機関車があるか。on_the_path のまま線路の途中に止まり、通り過ぎるのを待っても来ない（第 44 話）
 local function out_of_fuel(t)
@@ -2217,7 +2317,8 @@ local function on_path(event)
   local task = waiting[event.id]
   if not task then return end
   waiting[event.id] = nil
-  if event.path then task.path = event.path else task.path_failed = true end
+  local c = char()
+  if event.path then task.path = c and not task.fine and ride_belts(c, event.path) or event.path else task.path_failed = true end
 end
 
 -- remote -------------------------------------------------------------
