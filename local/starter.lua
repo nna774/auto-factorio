@@ -21,11 +21,9 @@ local function use(name, n)
 end
 local HOW = {["iron-plate"] = "gather iron-plate", ["copper-plate"] = "gather copper-plate", stone = "dig stone", wood = "dig wood", coal = "dig coal か gather coal"}
 local function parts(list)
-  local had = {}
-  for k, v in pairs(inv) do had[k] = v end
   for _, p in ipairs(list) do
+    local make = p[2] - (inv[p[1]] or 0)
     use(p[1], p[2])
-    local make = p[2] - (had[p[1]] or 0)
     if make > 0 and not lack[p[1]] then add{type = "craft", recipe = p[1], count = math.ceil(make / (f.recipes[p[1]].products[1].amount or 1)), wait = true} end
   end
   if locked then ng(locked .. " はまだ作れない。方針の「作れる物の増え方」を見る") return end
@@ -71,6 +69,7 @@ if VERB == "dig" then
     for _, e in pairs(s.find_entities_filtered{type = "tree", position = c.position, radius = 120}) do if seen(e.position) and (e.prototype.mineable_properties.products or {})[1] then t[#t + 1] = e end end
     for _, e in ipairs(route(t, math.min(10, math.ceil(N / 4)))) do add{type = "mine", name = e.name, position = {e.position.x, e.position.y}} end
     if #tasks == 0 then return ng("近くに木がない") end
+  elseif ITEM == "iron-ore" or ITEM == "copper-ore" then return ng("鉱石を手で掘っても、焼かないと板にならない。drill " .. ITEM .. " で採掘機とかまどを増やす（鉄の板 9、石 10、石炭 4）")
   elseif RES[ITEM] then
     local t = {}
     for _, e in pairs(s.find_entities_filtered{name = ITEM}) do
@@ -79,7 +78,7 @@ if VERB == "dig" then
     local i = nearest(t, c.position)
     if not i then return ng(ITEM .. " の鉱床が見つかっていない") end
     add{type = "mine", name = ITEM, position = {t[i].position.x, t[i].position.y}, count = math.min(N, 50)}
-  else return ng("dig で掘れるのは wood coal stone iron-ore copper-ore。板は drill で作る") end
+  else return ng("dig で掘れるのは wood coal stone。板は drill で作る") end
 
 elseif VERB == "gather" then
   local t, total = {}, 0
@@ -110,7 +109,9 @@ elseif VERB == "feed" then
   local labs = s.find_entities_filtered{force = f, type = "lab"}
   if #labs == 0 then return ng("研究所がない。先に lab で建てる") end
   local q = f.current_research
-  if not q then return ng("研究が何も積まれていない。先に research automation（済んでいれば research logistics、electric-mining-drill）") end
+  if not q then local k = f.technologies
+    local nx = not k["automation"].researched and "automation" or not k["logistics"].researched and "logistics" or "electric-mining-drill"
+    return ng("積んだ研究は" .. (k["automation"].researched and "全部終わった！次は" or "まだない。先に") .. " research " .. nx .. (k["automation"].researched and "。自動化は研究済みなので、workshop も使える" or "")) end
   local pack, inside = "automation-science-pack", 0
   for _, l in pairs(labs) do inside = inside + l.get_item_count(pack) end
   local want = math.ceil(q.research_unit_count * (1 - f.research_progress)) - inside

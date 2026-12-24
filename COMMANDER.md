@@ -61,12 +61,12 @@
 
 ## ローカルのモデルに遊ばせる（`local/play.py`）
 
-ユーザーの別の Mac で動く gpt-oss:20b（文脈 32k）に、同じ世界・同じ方針で 1 話遊ばせて比べる（2026-12-23、ユーザーから）。話の名前は `oss32` のように付け、普通の話とは別に残す。話し手はずんだもん（つむぎの話と聞き分けられるように、ユーザーから）。声・立ち絵・クレジットは、話の名前が `oss` で始まると `video/cast.py` で切り替わる。立ち絵は坂本アヒル氏の V3.2（https://seiga.nicovideo.jp/seiga/im11206626）を `assets/zundamon/` に展開し、`video/psd_extract.py` → `video/tachie.py zundamon` で作る。概要欄に「VOICEVOX:ずんだもん」を書き、公開の前にセリフを全部読んで、東北ずん子・ずんだもんプロジェクトのガイドライン（https://zunko.jp/guideline.html）に触れる物がないか見る。
+ユーザーの別の Mac で動く gpt-oss:20b（文脈 32k）に、つむぎの第 1 話と同じ地図で、何もない所から遊ばせて比べる（2026-12-24、ユーザーから。第 32 話の続きから遊ばせる案は、工場が大きすぎて小さなモデルに向かないのでやめた）。始まりのセーブは 2 組目の `oss-start`。作り直す時は `server/start.sh --new 2184998104`（2 組目だけで使う）で起こし、カメラをつないでから、開始地点のまわり 200 マスを `force.chart` で表示して保存する（普通に始めた時に見えている範囲）。話の名前は `oss01` のように付け、普通の話とは別に残す。話し手はずんだもん（つむぎの話と聞き分けられるように、ユーザーから）。声・立ち絵・クレジットは、話の名前が `oss` で始まると `video/cast.py` で切り替わる。立ち絵は坂本アヒル氏の V3.2（https://seiga.nicovideo.jp/seiga/im11206626）を `assets/zundamon/` に展開し、`video/psd_extract.py` → `video/tachie.py zundamon` で作る。概要欄に「VOICEVOX:ずんだもん」を書き、公開の前にセリフを全部読んで、東北ずん子・ずんだもんプロジェクトのガイドライン（https://zunko.jp/guideline.html）に触れる物がないか見る。
 
 1. Ollama が `http://127.0.0.1:11434` に見えることを確かめる（`curl -s http://127.0.0.1:11434/api/tags`）。
-2. ワークツリーで、下の「2 組目を立てる」のとおりにサーバーとカメラを起こす。本編の撮影と同時に進められる。`logs/current-episode` を `oss32` にし、`ep31-end` で起こして `act.py camera` を打つ。
-3. 同じワークツリーで `python3 -u local/play.py oss32 --direction local/direction-32.md > logs/oss32/out.txt 2>&1` を裏で流す（1 手 30〜100 秒、返事を待つ時間は合計 7 時間まで。`--hours` で変えられる）。止まったら同じコマンドで続きから始まる。話を変える時は、その話の方針を `local/direction-NN.md` に写す。
-4. 終わると地図と `oss32-end` のセーブができる。サムネイル・概要欄を用意して `tools/finish-episode oss32 <BGM> --no-upload`。やり取りは `logs/oss32/local.jsonl`、トークンは `usage.jsonl`。
+2. ワークツリーで、下の「2 組目を立てる」のとおりにサーバーとカメラを起こす。本編の撮影と同時に進められる。`logs/current-episode` を `oss01` にし、`oss-start` で起こして `act.py camera` を打つ。
+3. 同じワークツリーで `python3 -u local/play.py oss01 --direction local/direction-start.md --minutes 9 > logs/oss01/out.txt 2>&1` を裏で流す（1 手 30〜100 秒、返事を待つ時間は合計 7 時間まで。`--hours` で変えられる）。止まったら同じコマンドで続きから始まる。
+4. 終わると地図と `oss01-end` のセーブができる。サムネイル・概要欄を用意して `tools/finish-episode oss01 <BGM> --no-upload`。やり取りは `logs/oss01/local.jsonl`、トークンは `usage.jsonl`。
 5. 比べる物: 同じ品の 1 分の数、研究、建てた物、失敗した操作の割合、死んだ回数、トークン、動画。渡す手順と道具が違うので、モデルだけの比較ではない。
 
 ## 道具を試す

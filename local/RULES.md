@@ -9,7 +9,7 @@
 
 ## act の commands（1 行に 1 つ、上から順に実行。失敗した所で止まる）
 場所はひとりでに選ばれる。座標は書かなくてよい。
-dig 品名 個数             手で掘る（coal stone wood iron-ore copper-ore）。1 回 50 個まで
+dig 品名 個数             手で掘る（coal stone wood）。1 回 50 個まで
 drill 資源名              燃料式の採掘機を 1 組置く。iron-ore と copper-ore はかまど付き（板になる）、coal と stone は箱付き
 gather 品名              かまど・箱・組立機をまわって、たまった分を全部集める（iron-plate copper-plate coal stone など）
 refuel                   燃料の少ない設備をまわって石炭を入れる
