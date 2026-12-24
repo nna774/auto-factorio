@@ -1,6 +1,7 @@
 local s = game.surfaces[1]
 local f = game.forces.player
 local groups, outside, n = {}, {}, 0
+local kinds = {}
 local marks = {}
 for _, g in pairs(s.find_entities_filtered{name = "entity-ghost", force = f}) do marks[#marks + 1] = {g, g.ghost_prototype} end
 for _, e in pairs(s.find_entities_filtered{to_be_upgraded = true, force = f}) do marks[#marks + 1] = {e, (e.get_upgrade_target())} end
@@ -9,7 +10,9 @@ for _, m in pairs(marks) do
   n = n + 1
   local nets = s.find_logistic_networks_by_construction_area(g.position, f)
   local it = proto.items_to_place_this[1]
-  if #nets == 0 then outside[#outside + 1] = string.format("%s (%g, %g)", proto.name, g.position.x, g.position.y)
+  if #nets == 0 then
+    kinds[proto.name] = (kinds[proto.name] or 0) + 1
+    outside[#outside + 1] = string.format("%s (%g, %g)", proto.name, g.position.x, g.position.y)
   else
     local id = nets[1].network_id
     groups[id] = groups[id] or {nets = nets, need = {}, at = {}}
@@ -18,6 +21,11 @@ for _, m in pairs(marks) do
   end
 end
 rcon.print("まだ建っていない印 " .. n .. " 個（置き換えも含む）")
+if #outside > 0 then
+  local o = {}
+  for name, k in pairs(kinds) do o[#o + 1] = name .. " " .. k end
+  rcon.print("範囲の外の印: " .. table.concat(o, "、"))
+end
 if #outside > 0 then rcon.print("ロボットポートの範囲の外 " .. #outside .. " 個: " .. table.concat(outside, "、", 1, math.min(5, #outside)) .. "（手で置くか、ロボットポートを足す）") end
 local down, far = 0, 0
 for _, e in pairs(s.find_entities_filtered{to_be_deconstructed = true}) do

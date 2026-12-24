@@ -1523,8 +1523,8 @@ handlers.hub_request = function(c, task)
     net and "the robot network" or "NO robot network at the silo, it", net and net.get_item_count(task.item) or 0, task.item))
 end
 
--- fly: {type="fly", platform, to, wait?, force?}  プラットフォームを別の星へ飛ばす。wait=false なら出発だけ見て終わる。
--- 傷やキットの不足があれば出発しない。force=true でそのまま飛ばす
+-- fly: {type="fly", platform, to, wait?, force?, until_ready?}  プラットフォームを別の星へ飛ばす。wait=false なら出発だけ見て終わる。
+-- 傷やキットの不足があれば出発しない。force=true でそのまま飛ばす。until_ready はそろうのを待つ tick
 handlers.fly = function(c, task)
   local pf = platform_named(c, task.platform)
   if not pf then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
@@ -1535,8 +1535,14 @@ handlers.fly = function(c, task)
     end
     if pf.space_location and pf.space_location.name == task.to then return finish(task, true, "already at " .. task.to) end
     if pf.surface.count_entities_filtered { type = "thruster", force = c.force } == 0 then return finish(task, false, "no thruster on " .. pf.name) end
+    if task.look_at and game.tick < task.look_at then return end
     local why = pf.space_location and not task.force and not_ready(pf)
     if why then
+      task.give_up = task.give_up or game.tick + (task.until_ready or 0)
+      if game.tick < task.give_up then
+        task.look_at = game.tick + 60
+        return
+      end
       return finish(task, false, pf.name .. " is not ready to leave (" .. why .. "). Load what is missing and wait for the hub to repair, or add \"force\": true")
     end
     pf.schedule = { current = 1, records = { { station = task.to } } }
@@ -2135,9 +2141,10 @@ local function load_rocket(c, e, task, n)
   for _, it in pairs(hold.get_contents()) do loaded = loaded + it.count * prototypes.item[it.name].weight end
   local fit = math.min(n, math.floor((ROCKET_LIFT - loaded) / prototypes.item[task.item].weight))
   local put = fit > 0 and hold.insert { name = task.item, count = fit } or 0
+  local free = hold.count_empty_stacks()
   if put > 0 then c.remove_item { name = task.item, count = put } end
   loaded = loaded + put * prototypes.item[task.item].weight
-  finish(task, put > 0, string.format("loaded %d %s into the rocket (%.0f/1000 kg)", put, task.item, loaded / 1000))
+  finish(task, put > 0, string.format("loaded %d %s into the rocket (%.0f/1000 kg, %d of %d slots free)", put, task.item, loaded / 1000, free, #hold))
 end
 
 handlers.insert = function(c, task)

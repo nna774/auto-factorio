@@ -94,8 +94,8 @@ for _, pf in pairs(f.platforms) do
       for _, e in pairs(below and below.find_entities_filtered{type = "rocket-silo", force = f} or {}) do
         local cargo, unit = {}, e.get_inventory(defines.inventory.rocket_silo_attached_cargo_unit)
         for _, x in pairs(unit and unit.get_contents() or {}) do cargo[#cargo + 1] = x.name .. "×" .. x.count end
-        o[#o + 1] = string.format("下の発射台 (%g, %g): %s、部品 %d、積み荷 %s、自動の取り寄せ %s%s", e.position.x, e.position.y, silo_states[e.rocket_silo_status], e.rocket_parts,
-          #cargo > 0 and table.concat(cargo, "・") or "なし", e.use_transitional_requests and "入" or "切",
+        o[#o + 1] = string.format("下の発射台 (%g, %g): %s、部品 %d、積み荷 %s%s、自動の取り寄せ %s%s", e.position.x, e.position.y, silo_states[e.rocket_silo_status], e.rocket_parts,
+          #cargo > 0 and table.concat(cargo, "・") or "なし", unit and string.format("（荷室の空き %d / %d 枠）", unit.count_empty_stacks(), #unit) or "", e.use_transitional_requests and "入" or "切",
           e.use_transitional_requests and free == 0 and "【船の荷物が満杯なので積まれない。要らないかけらを drop で落とす】" or "")
       end
       local stuck = {}

@@ -1480,6 +1480,8 @@ if __name__ == "__main__":
         if out != "camera ready":
             sys.exit(1)
     elif cmd == "say":
+        if sys.argv[2].startswith("--") and sys.argv[2] != "--at":
+            sys.exit(f"{sys.argv[2]} は --at x,y の後に書く。このままだとセリフとして録れる。記録していない")
         st = status(r)
         update_hud(r, st)
         if sys.argv[2] == "--at":
@@ -1788,7 +1790,7 @@ if __name__ == "__main__":
             'local v=V[t.direction or "north"] if v then local x=(t.position[1] or t.position.x)+v[1] local y=(t.position[2] or t.position.y)+v[2] '
             'if not planned[x..","..y] and not s.find_entities_filtered{name=nm,position={x-v[1],y-v[2]},limit=1}[1] then local b=s.find_entities_filtered{position={x,y},type={"transport-belt","underground-belt","splitter"},limit=1}[1] '
             'if b then o[#o+1]=string.format("%d. %s (%g,%g) %s: 注意。先の (%g,%g) の %s へ流れ込む（終わりにするなら向きか場所を変える）",i,nm,x-v[1],y-v[2],t.direction or "north",x,y,b.name) end end end end end '
-            'local making={} if c.type=="character" and c.crafting_queue_size>0 then for _,q in pairs(c.crafting_queue) do for _,x in pairs(prototypes.recipe[q.recipe].products) do making[x.name]=(making[x.name] or 0)+(x.amount or 0)*q.count end end end '
+            'local making={} if c.object_name=="LuaEntity" and c.type=="character" and c.crafting_queue_size>0 then for _,q in pairs(c.crafting_queue) do for _,x in pairs(prototypes.recipe[q.recipe].products) do making[x.name]=(making[x.name] or 0)+(x.amount or 0)*q.count end end end '
             'local lack={} for it,n in pairs(need) do local h=c.get_item_count(it) if h<n then lack[#lack+1]=it.." "..n.." 要る・手持ち "..h..((making[it] or 0)>0 and ("・手作り中 "..making[it]) or "") end end '
             'o[#o+1]=string.format("place %d 個のうち置けない %d 個%s",#ts,bad,done_n>0 and ("、もう置いてある "..done_n.." 個（task から外してよい）") or "")..(turn_n>0 and ("、向きだけ変える "..turn_n.." 個（手持ちは減らない）") or "") '
             'o[#o+1]=#lack>0 and ("足りない: "..table.concat(lack,"、")) or "手持ちは足りている" '
