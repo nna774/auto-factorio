@@ -49,6 +49,9 @@
   act.py research [name ...] [--first] [--available]
                                 研究を予約の列に積み、列を表示する（名前なしなら表示だけ）。--available で今積める研究の一覧
 """
+import contextlib
+import functools
+import io
 import json
 from collections import defaultdict
 import re
@@ -172,6 +175,20 @@ def says_since_goal():
 # 読み上げは文脈で読みを変えない。「入れ」は必ず「いれ」と読まれる（第 19 話の「まっすぐ入れたよ」）
 AMBIGUOUS = {"入れ": "「いれ」と読まれる。はいれる（入ることができる）の意味なら 入《はい》れ と書く",
              "十分": "「じゅうぶん」と読まれる。時間の意味なら 十《じゅっ》分《ぷん》 と書く"}
+
+
+def noted(f):
+    """f が出す行の頭に「知らせ:」を付ける。結果を grep で絞っても、同じ言葉で残せるようにする（ユーザーから）"""
+    @functools.wraps(f)
+    def run(*args, **kw):
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                return f(*args, **kw)
+        finally:
+            for line in buf.getvalue().splitlines():
+                print(f"知らせ: {line}" if line.strip() else line)
+    return run
 
 
 def nudge_yomi(text):
@@ -565,15 +582,15 @@ def show(st, every=False, brief=False):
         print(gear)
     hurt = st.get("hurt")
     if hurt or st.get("health", 0) < st.get("max_health", 0):
-        print(f'体力 {st["health"]}/{st["max_health"]:.0f}'
+        print(f'知らせ: 体力 {st["health"]}/{st["max_health"]:.0f}'
               + (f'。この間に {hurt["lost"]} 減った（一番低い時で {hurt["low"]}、相手: {"、".join(hurt["by"])}）' if hurt else ""))
     if st.get("damaged"):
-        print(f'傷んだ建物が近くに {st["damaged"]} 個ある（repair_all で直せる）')
+        print(f'知らせ: 傷んだ建物が近くに {st["damaged"]} 個ある（repair_all で直せる）')
     if st.get("under_attack"):
         ua = st["under_attack"]
         a = ua["position"]
         ago = (st["tick"] - ua.get("last", st["tick"])) / 60
-        print(f'ALERT: 建物が攻撃されている ({a["x"]:.1f}, {a["y"]:.1f})、最後の被弾は {ago:.0f} 秒前'
+        print(f'知らせ: ALERT: 建物が攻撃されている ({a["x"]:.1f}, {a["y"]:.1f})、最後の被弾は {ago:.0f} 秒前'
               '（10 秒被弾がなければ消える）')
     finished = st.get("finished", [])
     plain = {}
@@ -979,6 +996,10 @@ def disk_free_gb():
     return shutil.disk_usage(SHOT_ROOT if SHOT_ROOT.exists() else LOGS).free / 2**30
 
 
+for _name in [n for n in globals() if n.startswith("nudge_")] + ["withdraw_say"]:
+    globals()[_name] = noted(globals()[_name])
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] in ("--help", "-h", "help") or (sys.argv[1] != "say" and "--help" in sys.argv):
         print(__doc__)
@@ -1082,7 +1103,7 @@ if __name__ == "__main__":
         nudge_after_place(r, tl)
         nudge_outside(r, tl)
         nudge_belt_speed(r, tl)
-        show_beacons(r, tl, planned=False)
+        noted(show_beacons)(r, tl, planned=False)
         nudge_trapped(r, tl)
         nudge_split(tl)
         nudge_coal(r, tl)
@@ -1096,7 +1117,7 @@ if __name__ == "__main__":
         if ON:
             print(platform_state(r, ON))
         elif any(t.get("type") in ("ghost", "build_wait") for t in tl) and (stuck := robots_stuck(r)):
-            print(stuck)
+            print(f"知らせ: {stuck}")
         if say_text is not None:
             first = (st.get("finished") or [{}])[0]
             if first.get("ok") is False and first.get("type") != "interrupted" and st["tick"] - t0 < 60:
