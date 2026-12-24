@@ -408,12 +408,20 @@ handlers.walk = function(c, task)
     if task.last_pos and dist(task.last_pos, c.position) < 0.5 then
       -- 8 方向にしか歩けず、道のそばの木の角に引っかかる。横へずれて道を引き直す
       task.stuck = (task.stuck or 0) + 1
-      -- 門のすぐ外の木など、ずれる先がない所では木を切る
-      local tree = task.stuck == 3 and c.surface.find_entities_filtered { type = "tree", position = c.position, radius = 1.5, limit = 1 }[1]
-      if tree then
+      -- 門のすぐ外の木や、岩のすき間など、ずれる先がない所では切る・掘る
+      local block
+      if task.stuck == 3 then
+        block = c.surface.find_entities_filtered { type = "tree", position = c.position, radius = 1.5, limit = 1 }[1]
+        local bd
+        for _, e in pairs(not block and c.surface.find_entities_filtered { type = "simple-entity", position = c.position, radius = 3.5 } or {}) do
+          local d = dist(e.position, c.position)
+          if e.prototype.count_as_rock_for_filtered_deconstruction and (not bd or d < bd) then block, bd = e, d end
+        end
+      end
+      if block then
         stop_char(c)
         task.last_pos, task.path_requested, task.path, task.wp = nil, nil, nil, nil
-        table.insert(storage.queue, 1, { type = "mine", position = { x = tree.position.x, y = tree.position.y }, name = tree.name })
+        table.insert(storage.queue, 1, { type = "mine", position = { x = block.position.x, y = block.position.y }, name = block.name })
         return
       end
       local turn = ({ 1, -1, 2, -2, 3, -3 })[task.stuck]
@@ -1383,7 +1391,7 @@ end
 
 -- ride: {type="ride", station="油田", position?={x,y}, max_wait?=秒, wait_train?=秒}  駅で待っている列車まで歩いて乗り、その駅に着いたら降りる。
 -- position を省くと、時刻表にその駅がある列車のうち、停まっている一番近い物に乗る。出発まで max_wait 秒（既定 60）を過ぎたら降りて FAIL。
--- 停まっている列車がなければ、乗り場まで歩いて wait_train 秒待つ（既定は、近くを走っていれば 60、いなければ 0）
+-- 停まっている列車がなければ、走っている列車が次に停まる駅へ先に歩いて wait_train 秒待つ（既定は、近くを走っていれば 60、いなければ 0）
 local function train_goes_to(t, name)
   local sc = t.schedule
   for _, r in ipairs(sc and sc.records or {}) do if r.station == name then return true end end
@@ -1394,18 +1402,17 @@ local function train_waits_for(t, name)
   return t.state == defines.train_state.wait_station and t.station and t.station.backer_name ~= name
 end
 
--- 線路の反対側に立つための位置。線路の上で待つと、入ってくる列車にひかれる
-local function platform_spot(c, area, name)
+-- 走っている列車 loco が次に停まる駅。行き先の駅へ向かっている時や、遠い時は、近くの乗り場を返す
+local function boarding_stop(c, loco, name)
+  local e = loco and loco.valid and loco.train.path_end_stop
+  if e and e.backer_name ~= name and dist(e.position, c.position) <= 150 then return e end
   local best, bd
-  for _, e in pairs(c.surface.find_entities_filtered { position = area.position, radius = area.radius, type = "train-stop", force = c.force }) do
-    local r = e.connected_rail
-    if r and e.backer_name ~= name then
+  for _, e in pairs(c.surface.find_entities_filtered { position = c.position, radius = 80, type = "train-stop", force = c.force }) do
+    if e.connected_rail and e.backer_name ~= name then
       for _, t in pairs(e.get_train_stop_trains()) do
         if train_goes_to(t, name) then
           local d = dist(e.position, c.position)
-          if not bd or d < bd then
-            best, bd = { x = e.position.x * 2 - r.position.x, y = e.position.y * 2 - r.position.y }, d
-          end
+          if not bd or d < bd then best, bd = e, d end
           break
         end
       end
@@ -1420,29 +1427,36 @@ handlers.ride = function(c, task)
   if task.loco and task.loco.valid and not task.boarded and not train_waits_for(task.loco.train, name) then
     task.missed = (task.missed or 0) + 1
     if task.missed >= 2 then return finish(task, false, "the train left before you got on, twice; walk instead") end
-    task.loco, task.approached, task.waited = nil, nil, 0
+    task.want, task.loco, task.approached, task.waited = task.loco, nil, nil, 0
   end
   if not task.loco then
-    local best, bd, moving
-    local area = task.position and { position = pos_of(task.position), radius = 8 } or { position = c.position, radius = 80 }
+    local best, bd, moving, md
+    if task.want and not task.want.valid then task.want = nil end
+    local area = task.position and not task.want and { position = pos_of(task.position), radius = 8 } or { position = c.position, radius = 80 }
     for _, e in pairs(c.surface.find_entities_filtered { position = area.position, radius = area.radius, type = "locomotive", force = c.force }) do
-      if train_goes_to(e.train, name) and not e.train.manual_mode then
+      local mine = not (task.position and task.want) or e.train == task.want.train
+      if mine and train_goes_to(e.train, name) and not e.train.manual_mode then
         if train_waits_for(e.train, name) then
           local d = dist(e.position, c.position)
           if not bd or d < bd then best, bd = e, d end
         else
-          moving = true
+          local d = dist(e.position, c.position)
+          if not md or d < md then moving, md = e, d end
         end
       end
     end
     if not best then
       task.waited = (task.waited or 0) + 1
-      if moving or task.missed then task.near = true end
+      task.want = task.want or moving
+      if task.want or task.missed then task.near = true end
       if task.waited < (task.wait_train or (task.near and 60 or 0)) * 60 then
-        if not task.at_platform then
-          task.at_platform = true
-          local p = platform_spot(c, area, name)
-          if p and dist(p, c.position) > 3 then
+        local e = boarding_stop(c, task.want, name)
+        if e and e.connected_rail and task.at_stop ~= e.unit_number then
+          task.at_stop = e.unit_number
+          -- 線路の上で待つと、入ってくる列車にひかれる
+          local q = e.connected_rail.position
+          local p = { x = e.position.x * 2 - q.x, y = e.position.y * 2 - q.y }
+          if dist(p, c.position) > 3 then
             table.insert(storage.queue, 1, { type = "walk", position = p, radius = 2 })
           end
         end
