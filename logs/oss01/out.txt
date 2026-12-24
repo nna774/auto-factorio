@@ -1,0 +1,354 @@
+[1] act {"commands": "dig coal 20\ndrill iron-ore", "goal": "掘り始める", "say": "まずは石炭を掘りだすのだ！｜掘りつづけるのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+ok   walk 1、place 2、insert 2
+  結果: ok 5 / FAIL 0
+iron-ore の採掘機 (22, -23) と、できた物がたまるかまど (24, -23)
+[2] act {"commands": "dig stone 20\ndrill iron-ore\ndrill iron-ore\ndig wood 8", "goal": "鉄板増やす", "say": "鉄板を増やすのだ！｜石を掘って、採掘機を増やすのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+ここまではした。次は動かしていない。「drill iron-ore」: 燃料の石炭が手持ちに 4 個は要る。先に dig coal 20
+[3] act {"commands": "dig coal 20\n\ndrill iron-ore", "goal": "石炭掘りつつ採掘機設置", "say": "まずは石炭を掘りだすのだ！｜掘りつづけるのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+ここまではした。次は動かしていない。「drill iron-ore」: 材料が足りない。iron-plate があと 1 個（gather iron-plate で集める）
+[4] act {"commands": "gather iron-plate", "goal": "鉄板を集める", "say": "鉄板を集めるのだ！｜かまどから板を取るのだ。"}
+   → ok   take: took 22 iron-plate
+  ok   walk 1
+  結果: ok 2 / FAIL 0
+   動画 0.9 分
+[5] act {"commands": "dig wood 1\ndrill iron-ore", "goal": "木を増やして採掘機設置", "say": "木を掘り足すのだ！｜採掘機を置くのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+ok   craft 2、walk 1、place 2、insert 2
+  結果: ok 7 / FAIL 0
+iron-ore の採掘機 (21, -26) と、できた物がたまるかまど (23, -26)
+[6] act {"commands": "dig stone 20\n\ndrill iron-ore", "goal": "鉄板増やす", "say": "鉄板増やすのだ！｜石を掘って採掘機を増やすのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+ok   craft 2、walk 1、place 2、insert 2
+  結果: ok 7 / FAIL 0
+iron-ore の採掘機 (21, -29) と、できた物がたまるかまど (23, -29)
+[7] act {"commands": "dig stone 20\ndig coal 20\ndrill iron-ore", "goal": "石と炭を掘って採掘機設置", "say": "石と炭を掘りだすのだ！｜採掘機を置くと、鉄が自動で流れ込むのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+ok   craft 2、walk 1、place 2、insert 2
+  結果: ok 7 / FAIL 0
+iron-ore の採掘機 (27, -24) と、できた物がたまるかまど (29, -24)
+[8] act {"commands": "gather iron-plate", "goal": "鉄板集め", "say": "鉄板を集めるのだ！｜かまどから板を取るのだ。"}
+   → ok   take: took 33 iron-plate
+  ok   take: took 24 iron-plate
+  ok   take: took 4 iron-plate
+  結果: ok 3 / FAIL 0
+   動画 1.9 分
+[9] act {"commands": "drill copper-ore", "goal": "銅採掘機設置", "say": "銅を掘りだすのだ！｜採掘機を置いて、銅が流れ込むのだ。"}
+   → ok   craft 2、walk 1、place 2、insert 2
+  結果: ok 7 / FAIL 0
+copper-ore の採掘機 (0, -78) と、できた物がたまるかまど (2, -78)
+[10] act {"commands": "dig coal 20\n\ndrill copper-ore", "goal": "銅採掘機設置", "say": "銅を掘りだすのだ！｜採掘機を置いて、銅が流れ込むのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+ok   craft 2、walk 1、place 2、insert 2
+  結果: ok 7 / FAIL 0
+copper-ore の採掘機 (5, -78) と、できた物がたまるかまど (7, -78)
+[11] act {"commands": "gather iron-plate\n\ngather copper-plate", "goal": "板集め", "say": "板を集めるのだ！｜かまどから板を取るのだ。"}
+   → ok   take: took 9 iron-plate
+  ok   take: took 17 iron-plate
+  ok   walk 2
+  結果: ok 4 / FAIL 0
+ok   take: took 15 copper-plate
+  ok   walk 1
+  結果: ok 2 / FAIL 0
+[12] act {"commands": "power", "goal": "発電所作る", "say": "電気を起こすのだ！｜発電所で電柱を作るのだ。"}
+   → ok   walk: walked far without armor; equip before leaving the base
+  ok   craft 5、place 5、insert 1
+  結果: ok 12 / FAIL 0
+発電 1 / 1 MW（100%）、燃料切れのボイラー 0 台。【機械やモジュールを足す前に、発電と石炭を増やすか、使う電気を減らす】
+発電所: ボイラー (7, 36.5)、蒸気機関 (10.5, 36.5)
+   動画 2.4 分
+[13] act {"commands": "gather iron-plate\n\ngather copper-plate", "goal": "鉄・銅集め", "say": "鉄と銅を集めるのだ！｜かまどから板を取って、研究所を作るのだ。"}
+   → ok   take: took 9 iron-plate
+  ok   walk 1
+  結果: ok 2 / FAIL 0
+ok   take: took 12 copper-plate
+  ok   take: took 11 copper-plate
+  ok   walk 2
+  結果: ok 4 / FAIL 0
+[14] act {"commands": "lab", "goal": "研究所建設", "say": "研究所を建てるのだ！｜鉄と銅の板を使って、研究の扉を開くのだ。"}
+   → ok   walk: walked far without armor; equip before leaving the base
+  ok   craft 2、place 3
+  結果: ok 6 / FAIL 0
+研究所 (15.5, 37.5)。feed で研究パックを入れる
+[15] act {"commands": "gather iron-plate", "goal": "鉄板集め", "say": "鉄板を集めるのだ！｜かまどから板を取るのだ。"}
+   → 動かしていない。say が前と同じ。いま何が起きているか、なぜこれをするのかを、違う言葉で話す
+[16] act {"commands": "gather iron-plate", "goal": "鉄板集め", "say": "鉄板を取るのだ！｜かまどから板を拾い、手に入れるのだ。"}
+   → ok   take: took 7 iron-plate
+  ok   walk 1
+  結果: ok 2 / FAIL 0
+   動画 2.8 分
+[17] act {"commands": "refuel", "goal": "燃料補給", "say": "燃料を補給するのだ！｜採掘機が止まらないよう、石炭を入れるのだ。"}
+   → 動かしていない。「refuel」: 石炭が手持ちに 0 個しかない。先に dig coal 40 か gather coal
+[18] act {"commands": "dig coal 40\n\nrefuel", "goal": "石炭補給", "say": "石炭を掘りだすのだ！｜採掘機に入れて、燃料を補給するのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+ok   insert 5
+  結果: ok 6 / FAIL 0
+燃料の少ない設備 12 台のうち 5 台に石炭を入れる
+[19] act {"commands": "craft iron-gear-wheel 10\ncraft automation-science-pack 10\nfeed", "goal": "自動化研究へ", "say": "ギア作って、研究パック作るのだ！｜鉄の板で歯車を作り、銅の板でパックを作るのだ。"}
+   → ok   craft 2
+  結果: ok 2 / FAIL 0
+ここまではした。次は動かしていない。「feed」: 積んだ研究はまだない。先に research automation
+[20] act {"commands": "research automation", "goal": "自動化研究開始", "say": "自動化研究を始めるのだ！｜研究所にパックを入れ、機械を動かす準備をするのだ。"}
+   → 予約した: automation
+
+  注意: automation に要る automation-science-pack を作る組立機がない（研究所が止まる）
+
+研究の列: 1. automation (0%)
+   動画 3.2 分
+[21] act {"commands": "dig coal 20\n\ndrill iron-ore\n\nrefuel", "goal": "石炭と採掘機増やして鉄板増やす", "say": "石炭を掘り足すのだ！｜採掘機を置き、鉄が流れ込むのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+ここまではした。次は動かしていない。「drill iron-ore」: 材料が足りない。iron-plate があと 8 個（gather iron-plate で集める）、stone があと 8 個（dig stone で集める）
+[22] act {"commands": "dig stone 20\n\ndig coal 20\n\nrefuel\n\ndrill iron-ore", "goal": "石炭と採掘機増やして鉄板増やす", "say": "石炭と石を掘りだすのだ！｜採掘機を置き、鉄が流れ込むのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+ok   walk 6、insert 10
+  結果: ok 16 / FAIL 0
+燃料の少ない設備 10 台のうち 10 台に石炭を入れる
+ここまではした。次は動かしていない。「drill iron-ore」: 燃料の石炭が手持ちに 4 個は要る。先に dig coal 20
+[23] act {"commands": "gather iron-plate\ndig coal 20\nrefuel\ndrill iron-ore", "goal": "石炭と採掘機増やす", "say": "石炭を掘って、採掘機を増やすのだ！｜鉄板を取って、燃料を入れれば、鉄が流れ出るのだ。"}
+   → ok   take: took 20 iron-plate
+  ok   take: took 20 iron-plate
+  ok   take: took 20 iron-plate
+  結果: ok 3 / FAIL 0
+ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+ok   insert 6、walk 1
+  結果: ok 8 / FAIL 0
+燃料の少ない設備 9 台のうち 6 台に石炭を入れる
+ここまではした。次は動かしていない。「drill iron-ore」: 燃料の
+[24] act {"commands": "craft iron-gear-wheel 3\ncraft electronic-circuit 3\ncraft copper-cable 3\ncraft assembling-machine-1 1", "goal": "組立機作る", "say": "組立機作るのだ！｜鉄の板で組立機を組み立て、研究の道具を作るのだ。"}
+   → FAIL craft: cannot craft assembling-machine-1
+  ok   craft 3
+  結果: ok 3 / FAIL 1
+足りない材料: iron-gear-wheel は手持ちにも箱にもない。作り方:
+iron-gear-wheel: 材料 iron-platex2 → iron-gear-wheelx1、0.5 秒、研究で解けている。作っている設備 0 台
+   動画 4.2 分
+[25] act {"commands": "craft copper-cable 5\ncraft electronic-circuit 3\ncraft iron-gear-wheel 3\ncraft automation-science-pack 6\nfeed", "goal": "自動化研究にパックを投入", "say": "研究に向けてパックを作るのだ！｜鉄と銅を集め、組立機を動かす準備をするのだ。"}
+   → ok   craft 4
+  結果: ok 4 / FAIL 0
+ok   walk 1、insert 1
+  結果: ok 2 / FAIL 0
+赤い研究パックを 8 個入れた。この研究にはあと 2 個
+[26] act {"commands": "craft iron-gear-wheel 2\ncraft automation-science-pack 2\nfeed", "goal": "研究パック追加", "say": "ギアを作り、研究パックを作るのだ！｜鉄板で歯車を作り、パックを作るのだ。"}
+   → FAIL craft: cannot craft automation-science-pack
+  ok   craft 1
+  結果: ok 1 / FAIL 1
+足りない材料: copper-plate は gather copper-plate で集める。足りなければ wait で待つか、drill で採掘機を増やす
+[27] act {"commands": "gather copper-plate", "goal": "銅板集め", "say": "銅板を集めるのだ！｜かまどから板を取って、研究の材料を揃えるのだ。"}
+   → ok   take: took 47 copper-plate
+  ok   take: took 33 copper-plate
+  ok   walk 1
+  結果: ok 3 / FAIL 0
+[28] act {"commands": "craft iron-gear-wheel 2\ncraft automation-science-pack 2\nfeed", "goal": "研究パック追加", "say": "ギアとパックを作って研究所へ投げるのだ！｜鉄と銅で、研究を進めるのだ。"}
+   → ok   craft 2
+  結果: ok 2 / FAIL 0
+ok   walk: walked far without armor; equip before leaving the base
+  ok   craft 1、insert 1
+  結果: ok 3 / FAIL 0
+赤い研究パックを 3 個入れた。この研究にはあと 0 個
+   動画 4.7 分
+[29] act {"commands": "craft iron-gear-wheel 20\ncraft automation-science-pack 10\nworkshop iron-gear-wheel 20\nworkshop automation-science-pack 10\nresearch logistics", "goal": "物流研究開始", "say": "組立機でギアとパックを作り、物流研究へと進むのだ！｜鉄と銅で組み立て、研究所に投げるのだ。"}
+   → ok   craft 2
+  結果: ok 2 / FAIL 0
+ここまではした。次は動かしていない。「workshop iron-gear-wheel 20」: 組立機はまだ作れない。research automation で研究を積み、研究所に赤い研究パックを 10 個入れる
+[30] act {"commands": "gather iron-plate\ncraft copper-cable 2\ncraft electronic-circuit 4\ncraft automation-science-pack 10\nfeed", "goal": "赤い研究パックを揃えて自動化完了", "say": "鉄板を取って、銅線と回路を作り、研究パックを整えるのだ！｜自動化がほぼ完成なのだ。"}
+   → ok   take: took 47 iron-plate
+  ok   take: took 46 iron-plate
+  ok   take: took 46 iron-plate
+  ok   take: took 26 iron-plate
+  ok   walk 3
+  結果: ok 7 / FAIL 0
+ok   craft 3
+  結果: ok 3 / FAIL 0
+ここまではした。次は動かしていない。「feed」: 積んだ研究は全部終わった！次は research logistics。自動化は研究
+[31] act {"commands": "research automation\nfeed", "goal": "自動化研究開始", "say": "自動化研究を始めるのだ！｜赤い研究パックを投入し、機械を動かす準備をするのだ。"}
+   → 積めない: automation（研究済み）
+
+  注意: automation に要る automation-science-pack を作る組立機がない（研究所が止まる）
+
+研究の列は空（研究所が止まっている）
+ここまではした。次は動かしていない。「feed」: 積んだ研究は全部終わった！次は research logistics。自動化は研究済みなので、workshop も使える
+[32] act {"commands": "craft iron-gear-wheel 5\ncraft assembling-machine-1 1\nfeed", "goal": "組立機作って研究開始", "say": "組立機を作り、研究を始めるのだ！｜ギアと回路で機械を組み立て、研究パックを投げるのだ。"}
+   → ok   craft 2
+  結果: ok 2 / FAIL 0
+ここまではした。次は動かしていない。「feed」: 積んだ研究は全部終わった！次は research logistics。自動化は研究済みなので、workshop も使える
+   動画 5.5 分
+[33] act {"commands": "feed\nresearch automation", "goal": "自動化研究開始", "say": "自動化研究を始めるのだ！｜研究所にパックを投げ、機械を動かす準備をするのだ。"}
+   → 動かしていない。「feed」: 積んだ研究は全部終わった！次は research logistics。自動化は研究済みなので、workshop も使える
+[34] act {"commands": "feed\nresearch automation", "goal": "自動化研究開始", "say": "自動化研究を始めるのだ！｜研究パックを投げ、機械を動かす準備をするのだ。"}
+   → 動かしていない。「feed」: 積んだ研究は全部終わった！次は research logistics。自動化は研究済みなので、workshop も使える
+[35] act {"commands": "research automation\nfeed", "goal": "自動化研究開始", "say": "自動化研究を始めるのだ！｜研究所にパックを投げ、機械を動かす準備をするのだ。"}
+   → 積めない: automation（研究済み）
+
+  注意: automation に要る automation-science-pack を作る組立機がない（研究所が止まる）
+
+研究の列は空（研究所が止まっている）
+ここまではした。次は動かしていない。「feed」: 積んだ研究は全部終わった！次は research logistics。自動化は研究済みなので、workshop も使える
+[36] act {"commands": "craft stone-furnace 1\nplace stone-furnace\ncraft iron-gear-wheel 10\nplace assembling-machine-1\ncraft copper-cable 20\ncraft electronic-circuit 10\ncraft automation-science-pack 10\nfeed", "goal": "自動化研究完了", "say": "組立機と炉を置き、ギアとパックを作り、研究所へ投
+   → 動かしていない。「place stone-furnace」は言葉が足りない。決まりの形を見る
+   動画 5.6 分
+[37] act {"commands": "workshop iron-gear-wheel 20", "goal": "鉄ギア20個を組立機で作る", "say": "ギアを組み立てるのだ！｜鉄板を投入し、組立機で高速に作るのだ。"}
+   → 動かしていない。「workshop iron-gear-wheel 20」: 材料が足りない。wood があと 1 個（dig wood で集める）
+[38] act {"commands": "craft iron-gear-wheel 25\ncraft copper-cable 2\ncraft assembling-machine-1 1\nworkshop iron-gear-wheel 20", "goal": "鉄ギア20個を組立機で作る", "say": "鉄ギアを 25 個作り、組立機を作るのだ！｜鉄板を投入し、ギアを作り、組立機で自動化の準備をするのだ。"}
+   → ok   craft 3
+  結果: ok 3 / FAIL 0
+ここまではした。次は動かしていない。「workshop iron-gear-wheel 20」: 材料が足りない。wood があと 1 個（dig wood で集める）
+[39] act {"commands": "workshop iron-gear-wheel 20", "goal": "鉄ギア20個を組立機で作る", "say": "ギアを組み立てるのだ！｜鉄板を投入し、組立機で高速に作るのだ。"}
+   → 動かしていない。「workshop iron-gear-wheel 20」: 材料が足りない。wood があと 1 個（dig wood で集める）
+[40] act {"commands": "place assembling-machine-1 16 38\nworkshop iron-gear-wheel 20", "goal": "ギアを組立機で作る", "say": "ギアを組立機で組み立てるのだ！｜鉄板を使い、組立機で高速に作るのだ。"}
+   → FAIL place: cannot place assembling-machine-1 at {x = 16, y = 38}; blocked by lab
+  ok   walk 1
+  結果: ok 1 / FAIL 1
+そのまわり（. が空き）:
+x=4..28  i鉄 c銅 k石炭 s石 o油 rほかの資源 ~水 !溶岩 #建物 =ベルト +電柱 t木・岩 E敵 .空き _宇宙
+   31 .........................
+   32 ........................
+   動画 5.8 分
+[41] act {"commands": "craft assembling-machine-1 1", "goal": "assembling-machineを作る", "say": "組立機を作り、研究を自動化するのだ！｜鉄と銅で機械を組み立て、ギアを作る準備をするのだ。"}
+   → ok   craft 1
+  結果: ok 1 / FAIL 0
+[42] act {"commands": "craft iron-gear-wheel 5\nworkshop iron-gear-wheel 20\nworkshop automation-science-pack 10", "goal": "鉄ギアとパックを自動化", "say": "鉄ギアを追加で作り、組立機で自動化するのだ！｜ギアをまとめて、パックも組み立てるのだ。"}
+   → ok   craft 1
+  結果: ok 1 / FAIL 0
+ここまではした。次は動かしていない。「workshop iron-gear-wheel 20」: 材料が足りない。wood があと 1 個（dig wood で集める）
+[43] act {"commands": "craft iron-gear-wheel 15\nworkshop iron-gear-wheel 20\nworkshop automation-science-pack 10", "goal": "鉄ギア自動化", "say": "鉄ギアを組立機で作るのだ！｜鉄板と木を投入し、ギアを高速に作るのだ。"}
+   → ok   craft 1
+  結果: ok 1 / FAIL 0
+ここまではした。次は動かしていない。「workshop iron-gear-wheel 20」: 材料が足りない。wood があと 1 個（dig wood で集める）
+[44] act {"commands": "place assembling-machine-1 20 38\nworkshop iron-gear-wheel 20\nworkshop automation-science-pack 10", "goal": "鉄ギア自動化", "say": "鉄ギアを自動で作るのだ！｜組立機を置き、ワークショップでギアとパックを作るのだ。"}
+   → ok   place 1
+  結果: ok 1 / FAIL 0
+ここまではした。次は動かしていない。「workshop iron-gear-wheel 20」: 材料が足りない。wood があと 1 個（dig wood で集める）
+   動画 6.4 分
+[45] act {"commands": "dig wood 1", "goal": "木を集めてギアを作る", "say": "木を拾うのだ！｜手持ちの木を増やし、ギア作りに備えるのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+[46] act {"commands": "research logistics", "goal": "物流研究開始", "say": "物流研究を始めるのだ！｜赤いパックを投入し、次のステップへ進むのだ。"}
+   → 予約した: logistics
+
+  注意: logistics に要る automation-science-pack を作る組立機がない（研究所が止まる）
+
+研究の列: 1. logistics (0%)
+[47] act {"commands": "craft copper-cable 10\ncraft electronic-circuit 5\ncraft automation-science-pack 5\nfeed", "goal": "automation-science-pack 作成と研究投入", "say": "自動化研究を加速するのだ！｜銅線と回路を手作業で増やし、研究パックを作って投入するのだ。"}
+   → ok   craft 3
+  結果: ok 3 / FAIL 0
+ok   insert 1
+  結果: ok 2 / FAIL 0
+赤い研究パックを 19 個入れた。この研究にはあと 0 個
+[48] act {"commands": "gather iron-plate", "goal": "鉄板を集める", "say": "鉄板を集めて、さらに研究パックを作るのだ！｜炉で溶けた板を手に入れ、次の材料を準備するのだ。"}
+   → 動かしていない。「gather iron-plate」: iron-plate はどのかまど・箱・組立機にもまだ無い。wait で待つか、refuel で燃料を足すか、作る所を増やす
+   動画 6.7 分
+[49] act {"commands": "craft stone-furnace 1\nplace stone-furnace\n", "goal": "石炭炉置く", "say": "炉を置くのだ！｜鉄板を作るため、石炭炉を建てるのだ。"}
+   → 動かしていない。「place stone-furnace」は言葉が足りない。決まりの形を見る
+[50] act {"commands": "craft stone-furnace 1\nplace stone-furnace 30 -30", "goal": "石炭炉を置く", "say": "炉を作るのだ！｜鉄板を溶かし、研究に備えるのだ。"}
+   → ok   craft 1、walk 1、place 1
+  結果: ok 3 / FAIL 0
+[51] act {"commands": "refuel\nwait 10\n", "goal": "燃料補給", "say": "燃料を入れたのだ！｜採掘機を止めずに板を作るのだ。"}
+   → 動かしていない。「refuel」: 石炭が手持ちに 2 個しかない。先に dig coal 40 か gather coal
+[52] act {"commands": "dig coal 20", "goal": "石炭を掘る", "say": "石炭を掘るのだ！｜採掘機に燃料を補給して、板作りを止めないのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+   動画 7.0 分
+[53] act {"commands": "dig coal 20", "goal": "石炭を掘る", "say": "石炭を掘るのだ！｜採掘機に燃料を補給して、板作りを止めないのだ。"}
+   → ok   mine 1
+  結果: ok 1 / FAIL 0
+[54] act {"commands": "refuel\n", "goal": "燃料補給", "say": "燃料を補給するのだ！｜採掘機を止めずに板作りを続けるのだ。"}
+   → ok   insert 9、walk 3
+  結果: ok 13 / FAIL 0
+燃料の少ない設備 9 台のうち 9 台に石炭を入れる
+[55] act {"commands": "gather iron-plate", "goal": "鉄板を集める", "say": "鉄板を集めて、さらに研究パックを作るのだ！｜炉で溶けた板を手に入れ、次の材料を準備するのだ。"}
+   → ok   take: took 3 iron-plate
+  ok   take: took 3 iron-plate
+  ok   take: took 2 iron-plate
+  ok   take: took 3 iron-plate
+  ok   walk 4
+  結果: ok 8 / FAIL 0
+[56] act {"commands": "gather iron-plate", "goal": "鉄板を集める", "say": "鉄板を集めて、研究パックを作るのだ！｜炉で溶けた板を手に入れ、次の材料を準備するのだ。"}
+   → 動かしていない。「gather iron-plate」: iron-plate はどのかまど・箱・組立機にもまだ無い。wait で待つか、refuel で燃料を足すか、作る所を増やす
+   動画 7.4 分
+[57] act {"commands": "belt 22 -23 30 -30", "goal": "鉄板を作る", "say": "鉄板を作り、研究に備えるのだ！｜採掘機から炉へ、鉄を運ぶのだ。"}
+   → 動かしていない。「belt 22 -23 30 -30」: 引けない: 終点 (30.5, -29.5) がふさがっている（stone-furnace）。つなぎたい相手の手前の空いた升を指す
+そのまわり（. が空き）:
+x=18..42  i鉄 c銅 k石炭 s石 o油 rほかの資源 ~水 !溶岩 #建物 =ベルト +電柱 t木・岩 E敵 .空き _宇宙
+  -36 iiiiiiiiiiiiiiiiiiiiiiiii
+  -35 iiiiiiiiiiiiiiiiiiiiiiiii
+  -34 iiiiiiiiiii
+[58] act {"commands": "workshop iron-gear-wheel 20\nworkshop automation-science-pack 10", "goal": "ギアとパックを自動化", "say": "ギアとパックを自動で作るのだ！｜組立機に材料を投入し、研究パックを増やすのだ。"}
+   → ok   craft 2、walk 2、place 6、recipe 1、insert 1
+  結果: ok 12 / FAIL 0
+iron-gear-wheel の組立機 (19.5, 32.5)、材料の箱 (19.5, 29.5) に iron-plate を insert、できた物の箱 (19.5, 35.5)
+ここまではした。次は動かしていない。「workshop automation-science-pack 10」: 材料が足りない。iron-plate があと 2 個（gather iron-pla
+[59] act {"commands": "dig wood 4", "goal": "木を集めて自動化パック作る", "say": "木を集めるのだ！｜自動化パックを作るために木を足すのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+[60] act {"commands": "gather iron-plate", "goal": "鉄板を集めてパック作り", "say": "鉄板を集めるのだ！｜炉で溶けた板を手に入れ、研究パックを増やすのだ。"}
+   → ok   take: took 29 iron-plate
+  ok   take: took 7 iron-plate
+  ok   take: took 7 iron-plate
+  ok   take: took 7 iron-plate
+  ok   take: took 7 iron-plate
+  ok   walk 4
+  結果: ok 9 / FAIL 0
+   動画 7.7 分
+[61] act {"commands": "dig wood 4", "goal": "木を集めてパック作る", "say": "木を掘るのだ！｜自動化パックに必要な木を拾い、研究パックを増やすのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+[62] act {"commands": "gather copper-plate", "goal": "銅板集め", "say": "銅板を集めて、研究パックを増やすのだ！｜炉で溶けた板を手に入れ、次の材料を準備するのだ。"}
+   → ok   take: took 10 copper-plate
+  ok   take: took 11 copper-plate
+  ok   walk 2
+  結果: ok 4 / FAIL 0
+[63] act {"commands": "craft copper-cable 1", "goal": "copper-cable 作成", "say": "銅線を作るのだ！｜電気を流すため、銅線を手に入れるのだ。"}
+   → ok   craft 1
+  結果: ok 1 / FAIL 0
+[64] act {"commands": "drill iron-ore", "goal": "電気採掘機を作る", "say": "電気採掘機を作るのだ！｜鉄鉱石を掘るときに速くなるのだ。"}
+   → ok   craft 2、walk 1、place 2、insert 2
+  結果: ok 7 / FAIL 0
+iron-ore の採掘機 (16, -33) と、できた物がたまるかまど (18, -33)
+   動画 8.1 分
+[65] act {"commands": "feed", "goal": "研究パックを投入", "say": "研究パックを投入するのだ！｜研究所に赤いパックを入れて、物流を進めるのだ。"}
+   → ok   walk 1、insert 1
+  結果: ok 2 / FAIL 0
+赤い研究パックを 1 個入れた。この研究にはあと 0 個
+[66] act {"commands": "craft automation-science-pack 9\nfeed", "goal": "研究パック作成と投入", "say": "研究パックを作り、研究所に入れるのだ！｜自動化の進展を加速させるのだ。"}
+   → ok   craft 1
+  結果: ok 1 / FAIL 0
+ここまではした。次は動かしていない。「feed」: 研究所には、研究が終わるまでの分がもう入っている。待つ間に板や石炭を集める
+[67] act {"commands": "dig wood 2\ncraft automation-science-pack 9\nfeed", "goal": "木を集めて研究パックを作る", "say": "木を掘るのだ！｜研究パックを作るために木を足し、赤いパックを投入するのだ。"}
+   → ok   walk 1、mine 1
+  結果: ok 2 / FAIL 0
+ok   craft 1
+  結果: ok 1 / FAIL 0
+ここまではした。次は動かしていない。「feed」: 研究所には、研究が終わるまでの分がもう入っている。待つ間に板や石炭を集める
+[68] act {"commands": "workshop iron-gear-wheel 13\ncraft automation-science-pack 18\nfeed", "goal": "物流研究に必要な赤いパックを作る", "say": "ギアを作って赤いパックを作るのだ！｜物流研究を終わらせるのだ。"}
+   → ok   craft 3、walk 2、place 7、recipe 1、insert 1
+  結果: ok 14 / FAIL 0
+iron-gear-wheel の組立機 (24.5, 38.5)、材料の箱 (24.5, 35.5) に iron-plate を insert、できた物の箱 (24.5, 41.5)
+ok   craft 1
+  結果: ok 1 / FAIL 0
+ここまではした。次は動かしていない。「feed」: 積んだ研究は全部終わった！次は research electric-mining
+   動画 9.2 分
+[69] finish {"say": "研究が終わった！｜物流研究で次の段階へ進む準備は万端なのだ。みんな、またね！"}
+   → END
+# 工場の地図（tick 82670）
+
+- キャラクター: (29.5, 41.5)
+- 手持ち: automation-science-pack×41、copper-plate×22、copper-cable×9、stone×7、wood×6、electronic-circuit×2
+- 研究済み: automation、automation-science-pack、electronics、
+セーブした: oss01-end.zip（834 KB）
+終わり: 69 回、動画の見込み 9.3 分
