@@ -21,7 +21,7 @@ SPEED_SCALE = 1.15  # make_video.tts と同じ話速
 TAIL = 0.4  # narration_clip が音声の後ろに足す秒数
 STILL_MAX = 0.4
 STILL_LONG = 10
-SILENT_LONG = 20
+SILENT_LONG = 15
 
 
 def voice_seconds(text):

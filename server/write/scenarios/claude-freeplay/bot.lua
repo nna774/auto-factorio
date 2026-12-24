@@ -408,12 +408,20 @@ handlers.walk = function(c, task)
     if task.last_pos and dist(task.last_pos, c.position) < 0.5 then
       -- 8 方向にしか歩けず、道のそばの木の角に引っかかる。横へずれて道を引き直す
       task.stuck = (task.stuck or 0) + 1
-      -- 門のすぐ外の木など、ずれる先がない所では木を切る
-      local tree = task.stuck == 3 and c.surface.find_entities_filtered { type = "tree", position = c.position, radius = 1.5, limit = 1 }[1]
-      if tree then
+      -- 門のすぐ外の木や、岩のすき間など、ずれる先がない所では切る・掘る
+      local block
+      if task.stuck == 3 then
+        block = c.surface.find_entities_filtered { type = "tree", position = c.position, radius = 1.5, limit = 1 }[1]
+        local bd
+        for _, e in pairs(not block and c.surface.find_entities_filtered { type = "simple-entity", position = c.position, radius = 3.5 } or {}) do
+          local d = dist(e.position, c.position)
+          if e.prototype.count_as_rock_for_filtered_deconstruction and (not bd or d < bd) then block, bd = e, d end
+        end
+      end
+      if block then
         stop_char(c)
         task.last_pos, task.path_requested, task.path, task.wp = nil, nil, nil, nil
-        table.insert(storage.queue, 1, { type = "mine", position = { x = tree.position.x, y = tree.position.y }, name = tree.name })
+        table.insert(storage.queue, 1, { type = "mine", position = { x = block.position.x, y = block.position.y }, name = block.name })
         return
       end
       local turn = ({ 1, -1, 2, -2, 3, -3 })[task.stuck]
@@ -1188,6 +1196,87 @@ handlers.land = function(c, task)
   task.landing, task.left = true, 7200
 end
 
+-- drop: {type="drop", platform, items={["steel-plate"]=400, ...}}  本体の荷物を、いま上にいる星へ落とす。1 種類なら item, count でもよい。
+-- 着陸パッドがあればそこへ、なければ (0, 0) のあたりに箱で残る。降りてくる間は、カメラを星の地面へ向ける
+local FILM_NEAR, FILM_AFTER = 24, 90
+
+handlers.drop = function(c, task)
+  if task.pods then
+    task.wait = task.wait - 1
+    local flying = false
+    for _, pod in pairs(task.pods) do
+      if pod.valid then
+        flying = true
+        local d = pod.surface == task.ground and pod.cargo_pod_state == "descending" and pod.cargo_pod_destination
+        if d and not storage.film then
+          local at = d.position or (d.station and d.station.valid and d.station.position)
+          at = at and (at.x or at[1]) and { x = at.x or at[1], y = at.y or at[2] } or { x = 0, y = 0 }
+          if math.abs(pod.position.y - at.y) < FILM_NEAR then
+            storage.film = { surface = task.ground, position = { x = pod.position.x, y = at.y } }
+            task.film_from = game.tick
+          end
+        end
+      end
+    end
+    if flying and task.wait > 0 then return end
+    task.landed = task.landed or game.tick
+    if not flying and task.film_from and game.tick - task.landed < FILM_AFTER then return end
+    storage.film = nil
+    if flying then return finish(task, false, "the pods did not arrive") end
+    local n, at = 0, nil
+    for _, e in pairs(task.ground.find_entities_filtered { name = "cargo-pod-container" }) do n, at = n + 1, at or e.position end
+    return finish(task, true, string.format("dropped %s to %s in %d pods; %s%s", task.what, task.ground.name, #task.pods,
+      at and string.format("%d pod containers on the ground, one at (%.0f, %.0f)", n, at.x, at.y) or "no container on the ground",
+      task.film_from and string.format(" [landing %d-%d]", task.film_from, game.tick) or ""))
+  end
+  local function so_far() return task.sent and string.format("; dropped %d items so far", task.sent) or "" end
+  local pf = platform_named(c, task.platform)
+  if not pf then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
+  if not pf.space_location then return finish(task, false, pf.name .. " is flying, not over a planet" .. so_far()) end
+  local planet = game.planets[pf.space_location.name]
+  if not planet then return finish(task, false, pf.space_location.name .. " has no ground to drop on") end
+  local inv = pf.hub.get_inventory(defines.inventory.hub_main)
+  if not task.sent then
+    local left, what, bad = {}, {}, {}
+    for name, n in pairs(task.items or { [task.item or ""] = task.count or 0 }) do
+      if not prototypes.item[name] or n < 1 then return finish(task, false, "drop needs items and counts") end
+      local have = inv.get_item_count(name)
+      if have < n then bad[#bad + 1] = string.format("only %d %s", have, name) end
+      left[name], what[#what + 1] = n, n .. " " .. name
+    end
+    if #what == 0 then return finish(task, false, "drop needs items and counts") end
+    if #bad > 0 then return finish(task, false, table.concat(bad, ", ") .. " on " .. pf.name) end
+    task.ground, task.sent, task.out, task.left, task.what = planet.surface or planet.create_surface(), 0, {}, left, table.concat(what, ", ")
+  end
+  local pod = pf.hub.create_cargo_pod()
+  if not pod then
+    task.tries = (task.tries or 0) + 1
+    if task.tries > 1800 then finish(task, false, "no free hatch on the hub" .. so_far()) end
+    return
+  end
+  task.tries = 0
+  local unit, loaded = pod.get_inventory(defines.inventory.cargo_unit), 0
+  for name, n in pairs(task.left) do
+    local want = math.min(n, inv.get_item_count(name))
+    local k = want > 0 and unit.insert { name = name, count = want } or 0
+    if k > 0 then
+      inv.remove { name = name, count = k }
+      task.left[name] = n > k and n - k or nil
+      loaded = loaded + k
+    end
+  end
+  if loaded == 0 then
+    pod.destroy()
+    return finish(task, false, "could not load the pod" .. so_far())
+  end
+  local pad = task.ground.find_entities_filtered { type = "cargo-landing-pad", force = c.force, limit = 1 }[1]
+  pod.cargo_pod_destination = pad and { type = defines.cargo_destination.station, station = pad }
+    or { type = defines.cargo_destination.surface, surface = task.ground, position = { 0, 0 } }
+  task.sent = task.sent + loaded
+  task.out[#task.out + 1] = pod
+  if not next(task.left) then task.pods, task.wait, storage.film = task.out, 7200, nil end
+end
+
 handlers.build_wait = function(c, task)
   task.left = (task.left or task.ticks or 3600) - 1
   if task.left > 0 and task.left % 30 ~= 0 then return end
@@ -1381,29 +1470,79 @@ handlers.train = function(c, task)
     #dry > 0 and ("; NO FUEL in the locomotive at " .. table.concat(dry, ", ") .. ": insert coal, or it will not move") or ""))
 end
 
--- ride: {type="ride", station="油田", position?={x,y}, max_wait?=秒}  駅で待っている列車まで歩いて乗り、その駅に着いたら降りる。
--- position を省くと、時刻表にその駅がある列車のうち一番近い物に乗る。出発まで max_wait 秒（既定 60）を過ぎたら降りて FAIL
+-- ride: {type="ride", station="油田", position?={x,y}, max_wait?=秒, wait_train?=秒}  駅で待っている列車まで歩いて乗り、その駅に着いたら降りる。
+-- position を省くと、時刻表にその駅がある列車のうち、停まっている一番近い物に乗る。出発まで max_wait 秒（既定 60）を過ぎたら降りて FAIL。
+-- 停まっている列車がなければ、走っている列車が次に停まる駅へ先に歩いて wait_train 秒待つ（既定は、近くを走っていれば 60、いなければ 0）
 local function train_goes_to(t, name)
   local sc = t.schedule
   for _, r in ipairs(sc and sc.records or {}) do if r.station == name then return true end end
   return false
 end
 
+local function train_waits_for(t, name)
+  return t.state == defines.train_state.wait_station and t.station and t.station.backer_name ~= name
+end
+
+-- 走っている列車 loco が次に停まる駅。行き先の駅へ向かっている時や、遠い時は、近くの乗り場を返す
+local function boarding_stop(c, loco, name)
+  local e = loco and loco.valid and loco.train.path_end_stop
+  if e and e.backer_name ~= name and dist(e.position, c.position) <= 150 then return e end
+  local best, bd
+  for _, e in pairs(c.surface.find_entities_filtered { position = c.position, radius = 80, type = "train-stop", force = c.force }) do
+    if e.connected_rail and e.backer_name ~= name then
+      for _, t in pairs(e.get_train_stop_trains()) do
+        if train_goes_to(t, name) then
+          local d = dist(e.position, c.position)
+          if not bd or d < bd then best, bd = e, d end
+          break
+        end
+      end
+    end
+  end
+  return best
+end
+
 handlers.ride = function(c, task)
   local name = task.station
   if not name then return finish(task, false, "ride needs a station name") end
+  if task.loco and task.loco.valid and not task.boarded and not train_waits_for(task.loco.train, name) then
+    task.missed = (task.missed or 0) + 1
+    if task.missed >= 2 then return finish(task, false, "the train left before you got on, twice; walk instead") end
+    task.want, task.loco, task.approached, task.waited = task.loco, nil, nil, 0
+  end
   if not task.loco then
-    local best, bd
-    local area = task.position and { position = pos_of(task.position), radius = 8 } or { position = c.position, radius = 80 }
+    local best, bd, moving, md
+    if task.want and not task.want.valid then task.want = nil end
+    local area = task.position and not task.want and { position = pos_of(task.position), radius = 8 } or { position = c.position, radius = 80 }
     for _, e in pairs(c.surface.find_entities_filtered { position = area.position, radius = area.radius, type = "locomotive", force = c.force }) do
-      if train_goes_to(e.train, name) and not e.train.manual_mode then
-        local d = dist(e.position, c.position)
-        if not bd or d < bd then best, bd = e, d end
+      local mine = not (task.position and task.want) or e.train == task.want.train
+      if mine and train_goes_to(e.train, name) and not e.train.manual_mode then
+        if train_waits_for(e.train, name) then
+          local d = dist(e.position, c.position)
+          if not bd or d < bd then best, bd = e, d end
+        else
+          local d = dist(e.position, c.position)
+          if not md or d < md then moving, md = e, d end
+        end
       end
     end
     if not best then
       task.waited = (task.waited or 0) + 1
-      if task.waited < (task.wait_train or 0) * 60 then return end
+      task.want = task.want or moving
+      if task.want or task.missed then task.near = true end
+      if task.waited < (task.wait_train or (task.near and 60 or 0)) * 60 then
+        local e = boarding_stop(c, task.want, name)
+        if e and e.connected_rail and task.at_stop ~= e.unit_number then
+          task.at_stop = e.unit_number
+          -- 線路の上で待つと、入ってくる列車にひかれる
+          local q = e.connected_rail.position
+          local p = { x = e.position.x * 2 - q.x, y = e.position.y * 2 - q.y }
+          if dist(p, c.position) > 3 then
+            table.insert(storage.queue, 1, { type = "walk", position = p, radius = 2 })
+          end
+        end
+        return
+      end
       local where = {}
       for _, t in pairs(game.train_manager.get_trains { surface = c.surface }) do
         if train_goes_to(t, name) and t.front_stock then
@@ -1411,7 +1550,7 @@ handlers.ride = function(c, task)
           where[#where + 1] = string.format("train %d %s (%.0f, %.0f)%s", t.id, t.station and "stopped at " .. t.station.backer_name or "moving near", p.x, p.y, t.manual_mode and " manual" or "")
         end
       end
-      return finish(task, false, "no automatic train going to " .. name .. " within " .. area.radius .. " tiles; "
+      return finish(task, false, "no automatic train waiting to go to " .. name .. " within " .. area.radius .. " tiles; "
         .. (#where > 0 and table.concat(where, ", ") or "no train has that station") .. " (wait_train=seconds waits here)")
     end
     task.loco = best
@@ -1863,13 +2002,19 @@ local function record_frame()
   -- 発車を待つ間は動画で 1 秒に縮むので、まばらに撮る
   local q = storage.queue and storage.queue[1]
   local waiting = q and q.type == "ride" and q.boarded and not q.departed
-  if game.tick % (waiting and rec.every * 15 or rec.every) ~= 0 then return end
+  -- 荷物が降りる所は、動画で等速に見せるので細かく撮る。割り込みで drop が棚上げされたら、元の絵に戻す
+  local film = q and q.type == "drop" and storage.film
+  if game.tick % (waiting and rec.every * 15 or film and 2 or rec.every) ~= 0 then return end
   local p = game.connected_players[1]
   local c = char()
   if not (p and c) then return end
   -- 夜は「夜と分かる程度」に暗さを抑える（daytime: 0=正午, 0.5=真夜中）
   local s, at = c.surface, c.position
-  if rec.on then s, at = surface_of(c, rec), rec.position end
+  if film then
+    s, at = film.surface, film.position
+  elseif rec.on then
+    s, at = surface_of(c, rec), rec.position
+  end
   local d = s.daytime
   if d > 0.5 then d = 1 - d end
   game.take_screenshot { player = p, surface = s, daytime = math.min(d, 0.32), position = at, resolution = { 1280, 720 },

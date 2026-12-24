@@ -250,8 +250,12 @@ for _, i in pairs(s.find_entities_filtered{force = "player", type = "inserter"})
   if t and t.valid and t.type == "ammo-turret" then fed[t.unit_number] = true end
 end
 out.hand_turrets = {}
+out.low_turrets = {}
 for _, t in pairs(s.find_entities_filtered{force = "player", type = "ammo-turret"}) do
   if not fed[t.unit_number] then out.hand_turrets[#out.hand_turrets + 1] = pos(t.position) end
+  local k = 0
+  for _, x in pairs(t.get_inventory(defines.inventory.turret_ammo).get_contents()) do k = k + x.count end
+  if k < 5 then out.low_turrets[#out.low_turrets + 1] = {position = pos(t.position), ammo = k} end
 end
 out.wall_ends = {}
 do

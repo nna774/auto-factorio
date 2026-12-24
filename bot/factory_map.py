@@ -598,6 +598,10 @@ def render(m):
         lines.append(f"- インサーターで弾が届いていない（手で入れる）タレット {len(hand)} 台。あたり: "
                      + "、".join(f"({x}, {y}) {n} 台" for (x, y), n in spots.most_common(10))
                      + "（弾のベルトを引いてインサーターで入れる）")
+    low = sorted(m.get("low_turrets") or [], key=lambda t: t["ammo"])
+    if low:
+        lines.append(f"- 弾倉が 5 個より少ないタレット {len(low)} 台（遠出の前に足す）: "
+                     + "、".join(f"{at(t['position'])} {t['ammo']} 個" for t in low[:30]) + ("、…" if len(low) > 30 else ""))
     dry = dry_turrets(m)
     if dry:
         lines.append(f"- インサーターはあるのに、つながりの先に弾の元がないタレット {len(dry)} 台（弾のベルトの途切れ・別の物の車線から取っている）: "
