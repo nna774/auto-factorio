@@ -765,56 +765,23 @@ def show_beacons(r, tasks, planned):
 
 
 LEFT_GHOSTS_LUA = (
-    'local c=remote.call("claude","character") if not c or c.surface.platform then return end local s,f=c.surface,c.force local n,at={},{} '
-    'for _,g in pairs(s.find_entities_filtered{type="entity-ghost",force=f,position=c.position,radius=100}) do '
-    'if #s.find_logistic_networks_by_construction_area(g.position,f)==0 then n[g.ghost_name]=(n[g.ghost_name] or 0)+1 '
-    'at[g.ghost_name]=at[g.ghost_name] or string.format("(%g, %g)",g.position.x,g.position.y) end end '
-    'local o={} for k,v in pairs(n) do o[#o+1]=k.." "..v.."（例 "..at[k].."）" end rcon.print(table.concat(o,"、"))')
-
-
-# 建設ロボットは、携帯ロボットポートの電気が容量の 2 割（7MJ）貯まるまで飛ばない
-PORTABLE_LUA = (
-    'local c=remote.call("claude","character") if not c or c.surface.platform or not c.grid then return end '
-    'if c.surface.count_entities_filtered{name="entity-ghost",force=c.force,position=c.position,radius=15}==0 then return end '
-    'for _,q in pairs(c.grid.equipment) do if q.type=="roboport-equipment" and q.energy<q.max_energy*0.2 then '
-    'rcon.print(string.format("携帯ロボットポートの電気が %.1f / %.0f MJ。%.0f MJ 貯まるまで建設ロボットは飛ばない",q.energy/1e6,q.max_energy/1e6,q.max_energy*0.2/1e6)) return end end')
-
-
-POWER_LUA = (
-    'local now,cap,dry=0,0,0 for _,e in pairs(game.surfaces.nauvis.find_entities_filtered{type="generator",force="player"}) do '
-    'now=now+e.energy_generated_last_tick cap=cap+e.prototype.get_max_energy_production() end '
-    'for _,b in pairs(game.surfaces.nauvis.find_entities_filtered{type="boiler",force="player"}) do if b.status==defines.entity_status.no_fuel then dry=dry+1 end end '
-    'if cap>0 and (now/cap>0.95 or dry>2) then rcon.print(string.format("発電 %.0f / %.0f MW（%.0f%%）、燃料切れのボイラー %d 台",now*60/1e6,cap*60/1e6,100*now/cap,dry)) end')
-
-
-def nudge_power(r):
-    """機械を速くした後に停電しかけるのをくり返したので、余裕がない時だけ出す（第 32・41 話）"""
-    if out := r.lua(POWER_LUA).strip():
-        print(out + "。【機械やモジュールを足す前に、発電と石炭を増やすか、使う電気を減らす】")
-
-
-def nudge_train_fuel(r):
-    """列車が燃料切れで線路の途中に止まっても、trains を打つまで気づけなかった（第 43 話の南の鉄の列車）"""
-    import factory_map
-    for t in factory_map.train_fuel(r):
-        print(f"燃料の少ない{t}。機関車に `insert` で石炭を入れ、駅で補充するインサーターと箱も見る")
-
-
-def nudge_labs(r):
-    """研究所が半分より多く止まっていても、手元の作業中は気づけない（第 43・44 話で 4 回）"""
-    if out := r.lua(Path(__file__).with_name("labs.lua").read_text()).strip():
-        print(out)
-
-
-def nudge_portable(r):
-    if out := r.lua(PORTABLE_LUA).strip():
-        print(out)
+    'local c=remote.call("claude","character") if not c or c.surface.platform then return end local s=c.surface local f=c.force local by,o={},{} '
+    'local function add(what,p) local b=by[what] or {n=0} by[what]=b b.n=b.n+1 '
+    'local d=((p.x-c.position.x)^2+(p.y-c.position.y)^2)^0.5 if not b.d or d<b.d then b.d=d b.p=p end end '
+    'for _,g in pairs(s.find_entities_filtered{name="entity-ghost",force=f}) do '
+    'if #s.find_logistic_networks_by_construction_area(g.position,f)==0 then add("建てる印 "..g.ghost_name,g.position) end end '
+    'for _,e in pairs(s.find_entities_filtered{to_be_deconstructed=true}) do '
+    'if #s.find_logistic_networks_by_construction_area(e.position,f)==0 then add("撤去の印 "..e.name,e.position) end end '
+    'for _,e in pairs(s.find_entities_filtered{type="logistic-container",force=f}) do '
+    'if not s.find_logistic_network_by_position(e.position,f) then add("荷物の届かない箱 "..e.name,e.position) end end '
+    'for k,b in pairs(by) do o[#o+1]=string.format("%s %d（近い物は (%g, %g)、%.0f マス先）",k,b.n,b.p.x,b.p.y,b.d) end table.sort(o) '
+    'rcon.print(table.concat(o,"、"))')
 
 
 def nudge_left_ghosts(r):
-    """壊された物の建て直しの印は、ロボットの届かない所だと残り続ける（第 36 話の南の巣）"""
+    """ロボットの届かない所の印は、手を出すまで残り続ける（第 36 話の南の巣）。遠くの物も、画面には警告が出続ける"""
     if out := r.lua(LEFT_GHOSTS_LUA).strip():
-        print(f"建て直し待ちの印が残っている（100 マス以内、ロボットの届かない所）: {out}。要るなら手で置き、要らないなら clear_ghosts で消す")
+        print(f"ロボットの届く範囲の外: {out}。手で片付けるか、ロボットポートを足すか、要らない印なら clear_ghosts で消す")
 
 
 BROKEN_LUA = (
