@@ -50,7 +50,8 @@ def apply(text, d=None):
     d = load_dict() if d is None else d
     for k in sorted(d, key=len, reverse=True):
         text = text.replace(k, d[k])
-    return text
+    # 「角」を VOICEVOX は「かく」と読む。「方角」「三角」「角度」などの熟語は除く
+    return re.sub(r"(?<![方三四多直内外街一])角(?![度形材])", "カド", text)
 
 
 def query(text):
