@@ -1489,16 +1489,24 @@ if __name__ == "__main__":
             # 攻撃されている建物のまわりは、普通のプレイでも警告から見に行けるので撮ってよい。
             args = sys.argv[3:]
             x, y = (float(v) for v in args.pop(0).split(","))
-            zoom, recap = ZOOM, False
+            zoom, recap, here = ZOOM, False, False
             while args[0].startswith("--"):
                 flag = args.pop(0)
                 if flag == "--zoom":
                     zoom = float(args.pop(0))
                 elif flag == "--recap":
                     recap = True
+                elif flag == "--here":
+                    here = True
                 else:
                     sys.exit(f"知らない指定: {flag}")
             text = args[0]
+            if not ON and not here:
+                # --on を忘れると、つむぎのいる星の同じ座標が映る（第 52 話）
+                now = r.lua("rcon.print(game.surfaces[1].name)").strip()
+                if other := [k for k, v in PLANETS.items() if k in text and v != now]:
+                    sys.exit(f"{other[0]}の話なのに、--on がないので {now} の ({x:g}, {y:g}) が映る。{other[0]}を映すなら act.py --on {other[0]} say …、"
+                             "今いる星を映すなら --here を付ける。記録していない")
             visible = r.lua(f'rcon.print(game.forces.player.is_chunk_visible(game.surfaces[1], {{{x // 32:.0f},{y // 32:.0f}}}))').strip()
             ua = (st.get("under_attack") or {}).get("position")
             attacked = ua and abs(ua["x"] - x) <= 40 and abs(ua["y"] - y) <= 40
