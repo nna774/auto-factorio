@@ -1,7 +1,7 @@
 """Claude 用の操作 CLI。
   act.py status                 状態を表示
   act.py do [--say '<text>' [--point X,Y]] [--all] [--zoom Z] '<json tasks>'
-                                タスクを積み、完了（自動ポーズ）まで待って状態を表示。--say で先に話す（say と同じ）。
+                                タスクを積み、完了（自動ポーズ）まで待って結果と知らせを表示（持ち物と装備は --all か status）。--say で先に話す（say と同じ）。
                                 --point は話で指す物の場所。字幕やつむぎに隠れる時は、話す前に止まる
   act.py goal '<text>'          現在の目標を記録（画面表示用）
   act.py say [--at X,Y [--zoom Z] [--recap]] '<text>'
@@ -549,15 +549,18 @@ PLAIN_OK = re.compile(r"place: placed .*|ghost: (marked|already marked|already t
                       r"craft: (crafted|queued) .*|recipe: .*|repair: repaired .*")
 
 
-def show(st, every=False):
+def show(st, every=False, brief=False):
+    """brief は持ち物・研究・装備の行を出さない。長いと grep で絞られ、後ろに続く知らせまで捨てられる（第 46 話）"""
     inv = ", ".join(f'{i["name"]}:{i["count"]}' for i in st.get("inventory", []))
     print(f'tick={st["tick"]} pos=({st["position"]["x"]:.1f},{st["position"]["y"]:.1f}) queue={st["queue"]} crafting={st["crafting"]}')
-    print("inv:", inv)
+    if not brief:
+        print("inv:", inv)
     research = r.lua('local f=game.forces.player local c=f.current_research '
                      'rcon.print(c and string.format("research: %s %d%% (+%d queued)", c.name, '
                      'math.floor(f.research_progress*100), #f.research_queue-1) or "research: NONE (labs idle)")')
-    print(research.strip())
-    gear = r.lua(GEAR_LUA).strip()
+    if not brief or "NONE" in research:
+        print(research.strip())
+    gear = "" if brief else r.lua(GEAR_LUA).strip()
     if gear:
         print(gear)
     hurt = st.get("hurt")
@@ -858,6 +861,22 @@ NEW_NESTS_LUA = (
     'rcon.print(string.format("%s (%.0f, %.0f) に巣 %d%s",b.s.name=="nauvis" and "" or b.s.name.." の",b.p.x,b.p.y,b.n,best and string.format("。いちばん近い設備は %s (%.0f, %.0f)、%.0f マス",best.name,best.position.x,best.position.y,d) or "")) end')
 
 
+STILL_BROKEN_LUA = (
+    'local c=remote.call("claude","character") if not c or c.surface.platform then return end local s=c.surface local o,more,seen={},0,{} '
+    'for _,l in pairs(storage.lost or {}) do local k=l.position.x..","..l.position.y '
+    'if l.surface==s.name and not seen[k] and (l.position.x-c.position.x)^2+(l.position.y-c.position.y)^2<1600 then seen[k]=true '
+    'local g=s.find_entities_filtered{name="entity-ghost",position=l.position,radius=0.5,limit=1}[1] if g then if #o>=8 then more=more+1 else '
+    'local have for _,n in pairs(s.find_logistic_networks_by_construction_area(l.position,c.force)) do have=(have or 0)+n.get_item_count(g.ghost_name) end '
+    'o[#o+1]=g.ghost_name.." ("..k..")"..(not have and " 手で置く" or have==0 and " ロボットの倉庫にないので手で置く" or " ロボットが直す") end end end end '
+    'if #o>0 then rcon.print(table.concat(o,"、")..(more>0 and " ほか "..more or "")) end')
+
+
+def nudge_still_broken(r):
+    """壊れた 5 マスのうち 3 マスだけ直して「なおった」と話した（第 46 話）"""
+    if out := r.lua(STILL_BROKEN_LUA).strip():
+        print("近くで壊れたまま、まだ直っていない: " + out + "。「直った」と話すのは、これが消えてから")
+
+
 REQUESTS_LUA = (
     'local c=remote.call("claude","character") local p=c and c.get_logistic_point(defines.logistic_member_index.character_requester) local told=storage.told_requests or {} '
     'local keep,o={},{} for _,q in pairs(p and p.filters or {}) do local have=c.get_item_count(q.name) '
@@ -1056,8 +1075,9 @@ if __name__ == "__main__":
                 nudge_pointing(text)
         t0 = st["tick"]
         st = do(r, tasks, zoom=zoom)
-        show(st, every)
+        show(st, every, brief=not every)
         nudge_broken(r)
+        nudge_still_broken(r)
         nudge_new_nests(r)
         nudge_after_place(r, tl)
         nudge_outside(r, tl)
@@ -1115,8 +1135,9 @@ if __name__ == "__main__":
                 record("say", tick=st["tick"], text=extra[1], **shot)
                 nudge_yomi(extra[1])
                 nudge_length(extra[1])
-            show(do(r, []))
+            show(do(r, []), brief=True)
             nudge_broken(r)
+            nudge_still_broken(r)
     elif cmd == "spot" and sys.argv[2] == "turret":
         # spot turret <x> <y> [n] [safe|attack]: タレットの置き場所を (x, y) から近い順に探す（20 マス以内）。
         # safe はどのワームからも 26 マス以上（ワームに撃たれない）、attack は最寄りのワームから 18 マス以内（タレットが届く）
