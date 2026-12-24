@@ -27,6 +27,13 @@ for _, pf in pairs(f.platforms) do
         th[#th + 1] = string.format("(%g, %g) %s", e.position.x, e.position.y, #fl > 0 and table.concat(fl, "・") or "燃料なし")
       end
       if #th > 0 then o[#o + 1] = "推進機: " .. table.concat(th, "、") end
+      local tank = {}
+      for _, e in pairs(s.find_entities_filtered{type = "thruster", force = f}) do for k, v in pairs(e.get_fluid_contents()) do tank[k] = (tank[k] or 0) + v end end
+      local carbon, ore, ice = hub.get_item_count("carbon"), hub.get_item_count("iron-ore"), hub.get_item_count("ice")
+      if #th > 0 then
+        local a, b = (tank["thruster-fuel"] or 0) + carbon / 2 * 75, (tank["thruster-oxidizer"] or 0) + ore / 2 * 75
+        o[#o + 1] = string.format("旅の燃料（中身と材料を足して。ヴルカヌスまでの片道に 約 8500 ずつ要る）: 燃料 %.0f（炭素 %d）%s・酸化剤 %.0f（鉄鉱石 %d）%s・氷 %d", a, carbon, a < 8500 and "【足りない】" or "", b, ore, b < 8500 and "【足りない】" or "", ice)
+      end
       if pf.space_connection then o[#o + 1] = string.format("航路 %s の %.0f%%", pf.space_connection.name, pf.distance * 100) end
       local st, flow = f.get_item_production_statistics(s), {}
       local function n10(n, cat) return st.get_flow_count{name = n, category = cat, precision_index = defines.flow_precision_index.ten_minutes, count = true} end

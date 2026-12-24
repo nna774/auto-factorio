@@ -1394,6 +1394,25 @@ local function ammo_on(pf)
 end
 
 local FLY_KITS = 30
+-- 片道に使う燃料と酸化剤は、それぞれ約 6200。鉄鉱石は弾倉の炉も使うので多めに見る
+local FLY_FUEL = 8500
+
+-- 片道に足りない燃料・酸化剤。推進機の中身と、荷物の材料から作れる分（材料 2 と氷 0.5 で 75）を足して見る
+local function short_of_fuel(pf)
+  local why, have = {}, {}
+  for _, t in pairs(pf.surface.find_entities_filtered { type = "thruster", force = pf.force }) do
+    for k, v in pairs(t.get_fluid_contents()) do have[k] = (have[k] or 0) + v end
+  end
+  local fuel, oxidizer = have["thruster-fuel"] or 0, have["thruster-oxidizer"] or 0
+  local carbon, ore, ice = pf.hub.get_item_count("carbon"), pf.hub.get_item_count("iron-ore"), pf.hub.get_item_count("ice")
+  local function check(name, tank, item, n)
+    if tank + n / 2 * 75 < FLY_FUEL then why[#why + 1] = string.format("%s %.0f + %s %d makes %.0f, want %d", name, tank, item, n, tank + n / 2 * 75, FLY_FUEL) end
+  end
+  check("thruster-fuel", fuel, "carbon", carbon)
+  check("thruster-oxidizer", oxidizer, "iron-ore", ore)
+  if fuel + oxidizer + ice * 150 < 13000 then why[#why + 1] = "ice " .. ice .. " is too little for the propellants" end
+  return why
+end
 
 -- 出発できないわけ。傷んだ設備・建っていない設備・足りないリペアキット
 local function not_ready(pf)
@@ -1406,6 +1425,7 @@ local function not_ready(pf)
   if ghosts > 0 then why[#why + 1] = ghosts .. " not built yet" end
   local kits = pf.hub.get_item_count("repair-pack")
   if kits < FLY_KITS then why[#why + 1] = kits .. " repair packs, want " .. FLY_KITS end
+  for _, w in ipairs(short_of_fuel(pf)) do why[#why + 1] = w end
   return #why > 0 and table.concat(why, "; ")
 end
 
@@ -1423,7 +1443,7 @@ handlers.fly = function(c, task)
     if pf.surface.count_entities_filtered { type = "thruster", force = c.force } == 0 then return finish(task, false, "no thruster on " .. pf.name) end
     local why = pf.space_location and not task.force and not_ready(pf)
     if why then
-      return finish(task, false, pf.name .. " is not ready to leave (" .. why .. "). Load repair packs and wait for the hub to repair, or add \"force\": true")
+      return finish(task, false, pf.name .. " is not ready to leave (" .. why .. "). Load what is missing and wait for the hub to repair, or add \"force\": true")
     end
     pf.schedule = { current = 1, records = { { station = task.to } } }
     pf.paused = false
@@ -2493,6 +2513,8 @@ for k, v in pairs(defines.direction) do DIR_NAME[v] = k end
 -- 壊された建物を覚えておく。普通のプレイでは残骸と「破壊されました」の警告で場所が分かるので、置き直す手がかりに出す
 local function remember_lost(e)
   if e.force.name ~= "player" or e.type == "character" or e.type == "entity-ghost" then return end
+  -- 宇宙から降りた荷物の箱は、空になると壊れて消える
+  if e.name == "cargo-pod-container" or e.type == "cargo-pod" then return end
   local lost = storage.lost or {}
   local rec = { name = e.name, position = { x = e.position.x, y = e.position.y }, direction = DIR_NAME[e.direction], tick = game.tick, surface = e.surface.name }
   if e.type == "assembling-machine" and e.get_recipe() then rec.recipe = e.get_recipe().name end

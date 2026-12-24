@@ -35,6 +35,8 @@
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
   act.py check '<json tasks>'   do に渡す予定の place・walk を先に確かめる（置けない物とふさいでいる物、足りない材料、立てない行き先）
   act.py fluid X,Y [上限]       液体の建物の口ごとに何用か・中身・口の位置と、管をたどった行き先（管を指せばその流れ）
+  act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）
+  act.py belt_down X,Y          そのベルトを下流へ終わりまでたどり、曲がり角・分配器・枝と、車線の中身を出す
   act.py platform [名前]        宇宙プラットフォームの様子（状態・足場の広さ・荷物・設備・まだ建っていない印と足りない荷物）
   act.py --on <名前> [--look X,Y] <命令> ...
                                 つむぎは地上にいたまま、そのプラットフォームに向けて打つ。使える命令は do・say・check・spot <設備>（置ける所）・area・grid・peek・states・belts・fluid。
@@ -71,7 +73,7 @@ PLANETS = {"ナウヴィス": "nauvis", "ヴルカヌス": "vulcanus", "フル�
 ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
             "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop"}
-PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power")
+PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "belt_down")
 PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "halt", "drop")},
                 **{k: k for k in ("insert", "set_bar", "chest_request", "pad_request", "station", "train")}}
 
@@ -801,8 +803,10 @@ def nudge_side_loads(tasks):
 
 
 def refuse_unknown_keys(tasks):
-    """place が読まない鍵を断る。黙って捨てると、効いたと思い込む（第 26・27 話）。"""
+    """place と set_bar が読まない鍵を断る。黙って捨てると、効いたと思い込む（第 26・27・49 話）。"""
     for i, t in enumerate(tasks, 1):
+        if t.get("type") == "set_bar" and (extra := sorted(set(t) - {"type", "position", "name", "slots"})):
+            sys.exit(f"{i} 番目の set_bar に知らない鍵がある: {'、'.join(extra)}。使える枠の数は slots で書く（省くと上限なし）。何も積んでいない")
         if t.get("type") in ("place", "ghost") and not t.get("name") and not t.get("item"):
             sys.exit(f"{i} 番目の place に name がない。何も積んでいない")
         extra = sorted(set(t) - PLACE_KEYS) if t.get("type") in ("place", "ghost") else []
@@ -1005,6 +1009,19 @@ def nudge_after_place(r, tasks):
             print("\n".join(lines[:6]) + (f"\nほか {len(lines) - 6} 件" if len(lines) > 6 else ""))
 
 
+OUT_OF_NET_LUA = (
+    'local o={} for _,q in pairs(helpers.json_to_table(%s)) do local p={x=q[1],y=q[2]} '
+    'if not game.surfaces[1].find_logistic_network_by_position(p,"player") then o[#o+1]="("..p.x..", "..p.y..")" end end rcon.print(table.concat(o,"、"))')
+
+
+def nudge_out_of_net(r, tasks):
+    """要求チェストを置いてから、配達の範囲の外だと気づいた（第 49 話）"""
+    at = [t["position"] for t in tasks if t.get("type") in ("place", "ghost") and isinstance(t.get("position"), list)
+          and re.match(r"(requester|passive-provider|active-provider|buffer|storage)-chest$", str(t.get("name")))]
+    if at and (out := r.lua(OUT_OF_NET_LUA % lua_str(json.dumps(at))).strip()):
+        print(f"ロボットの配達の範囲の外にチェストを置こうとしている: {out}")
+
+
 def nudge_rail_ends(r, tasks):
     """分岐の始点が 1 マスずれて、本線とつながらない線路を敷いた（第 48 話）"""
     rails = [{"position": t["position"]} for t in tasks if t.get("type") == "place" and "rail" in str(t.get("name")) and not str(t.get("name")).endswith("signal")]
@@ -1165,6 +1182,7 @@ if __name__ == "__main__":
         refuse_unknown_keys(tasks if isinstance(tasks, list) else [tasks])
         nudge_bar(named(tasks))
         nudge_side_loads(named(tasks))
+        nudge_out_of_net(r, named(tasks))
         free = disk_free_gb()
         if free < DISK_STOP_GB:
             sys.exit(f"ディスクの空きが {free:.1f}GB しかない。スクショが書けず抜けるので積まなかった。司令塔に空けてもらう")
@@ -1554,6 +1572,10 @@ if __name__ == "__main__":
             'line=line..ch end rows[#rows+1]=line end '
             f'rcon.print("      x={x1}..{x2}  i鉄 c銅 k石炭 s石 o油 rほかの資源 ~水 !溶岩 #建物 =ベルト +電柱 W壁 G門 Tタレット Rロボットポート Q物流チェスト pパイプ H線路 t木・岩 E敵 .空き _宇宙") '
             'rcon.print(table.concat(rows,"\\n"))'))
+    elif cmd in ("turrets", "belt_down"):
+        at = [float(v) for v in sys.argv[2].split(",")] if cmd == "belt_down" else [0, 0]
+        code = Path(__file__).with_name(cmd + ".lua").read_text()
+        print(r.lua(code.replace("ARGS", lua_str(json.dumps({"x": at[0], "y": at[1]})), 1)).strip())
     elif cmd == "trace":
         # trace <x>,<y> [深さ]: その建物か車線の上流（どこから何が来るか）と下流（どこへ行くか）をたどる
         import factory_map
@@ -1667,7 +1689,8 @@ if __name__ == "__main__":
         print(r.lua(Path(__file__).with_name("stock.lua").read_text().replace("NAMES", lua_str(json.dumps(sys.argv[2:])) if sys.argv[2:] else '"{}"', 1)).strip())
     elif cmd == "nests":
         # nests X,Y [半径]: 地図に表示済みの巣とワームを近い順に、いま見えている虫の数も
-        x, y = (float(v) for v in sys.argv[2].split(","))
+        me = status(r)["position"]
+        x, y = (float(v) for v in sys.argv[2].split(",")) if len(sys.argv) > 2 else (me["x"], me["y"])
         radius = float(sys.argv[3]) if len(sys.argv) > 3 else 150
         print(r.lua(Path(__file__).with_name("nests.lua").read_text().replace("XYR", f"{x}, {y}, {radius}", 1)).strip())
     elif cmd == "ghosts":
@@ -1688,6 +1711,7 @@ if __name__ == "__main__":
         refuse_unknown_keys(tasks)
         nudge_bar(tasks)
         nudge_side_loads(tasks)
+        nudge_out_of_net(r, tasks)
         places = [t for t in tasks if t.get("type") == "place"]
         walks = [t for t in tasks if t.get("type") == "walk"]
         if walks:
