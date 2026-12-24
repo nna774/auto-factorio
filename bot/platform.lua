@@ -74,6 +74,40 @@ for _, pf in pairs(f.platforms) do
       o[#o + 1] = string.format("本体の体力 %d/%d、荷物の空き %d / %d 枠%s%s", hub.health, hub.max_health, free, #inv,
         free <= 5 and "【もうすぐ満杯。満杯だと破砕機が止まり、届いた荷物もこぼれる。使わないかけらは 1 枠に 1 個ずつたまる】" or "",
         spilled > 0 and "、床にこぼれた物 " .. spilled .. " 個（枠が空けば本体が拾う）" or "")
+      local trash = {}
+      for _, x in pairs(hub.get_inventory(defines.inventory.hub_trash).get_contents()) do trash[#trash + 1] = x.name .. "×" .. x.count end
+      if #trash > 0 then o[#o + 1] = "【捨てる欄に " .. table.concat(trash, "、") .. " が残っている。残っている間は出発しない。hub_untrash で荷物へ戻す】" end
+      local asks = {}
+      for _, sec in pairs(hub.get_logistic_point(defines.logistic_member_index.space_platform_hub_requester).sections) do
+        if sec.is_manual then
+          for i = 1, sec.filters_count do
+            local v = sec.get_slot(i)
+            if v.value then asks[#asks + 1] = string.format("%s %d/%d（%s）", v.value.name, hub.get_item_count(v.value.name), v.min or 0,
+              v.minimum_delivery_count and v.minimum_delivery_count .. " 個から積む" or "1 便ぶんから積む") end
+          end
+        end
+      end
+      if #asks > 0 then o[#o + 1] = "取り寄せの注文（今ある数/ほしい数）: " .. table.concat(asks, "、") end
+      local below = pf.space_location and game.planets[pf.space_location.name] and game.planets[pf.space_location.name].surface
+      local silo_states = {}
+      for k, v in pairs(defines.rocket_silo_status) do silo_states[v] = k end
+      for _, e in pairs(below and below.find_entities_filtered{type = "rocket-silo", force = f} or {}) do
+        local cargo, unit = {}, e.get_inventory(defines.inventory.rocket_silo_attached_cargo_unit)
+        for _, x in pairs(unit and unit.get_contents() or {}) do cargo[#cargo + 1] = x.name .. "×" .. x.count end
+        o[#o + 1] = string.format("下の発射台 (%g, %g): %s、部品 %d、積み荷 %s、自動の取り寄せ %s%s", e.position.x, e.position.y, silo_states[e.rocket_silo_status], e.rocket_parts,
+          #cargo > 0 and table.concat(cargo, "・") or "なし", e.use_transitional_requests and "入" or "切",
+          e.use_transitional_requests and free == 0 and "【船の荷物が満杯なので積まれない。要らないかけらを drop で落とす】" or "")
+      end
+      local stuck = {}
+      for _, e in pairs(s.find_entities_filtered{type = "inserter", force = f}) do
+        local to, held = e.drop_target, e.held_stack
+        local rc, fits = to and to.type == "assembling-machine" and to.get_recipe(), false
+        for _, x in pairs(rc and rc.ingredients or {}) do if held.valid_for_read and x.name == held.name then fits = true end end
+        if held.valid_for_read and rc and not fits then
+          stuck[#stuck + 1] = string.format("(%g, %g) が %s", e.position.x, e.position.y, held.name)
+        end
+      end
+      if #stuck > 0 then o[#o + 1] = "持った品を機械に渡せない腕: " .. table.concat(stuck, "、") .. "。レシピに合わない品なので、腕を外して置き直す" end
       o[#o + 1] = "荷物: " .. (#c > 0 and table.concat(c, "、") or "空")
       local by, ghosts, tiles = {}, {}, 0
       for _, e in pairs(s.find_entities_filtered{force = f}) do

@@ -1119,6 +1119,7 @@ function apply_settings(e, task)
   if task.recipe and kind == "assembling-machine" then e.set_recipe(task.recipe) end
   -- 液体の口の向きは、レシピが決まるまで捨てられる（第 32 話）
   if task.direction and kind == "assembling-machine" then e.direction = defines.direction[task.direction] end
+  if task.mirror ~= nil then e.mirroring = task.mirror end
   if task.bar and e.get_inventory(defines.inventory.chest) then e.get_inventory(defines.inventory.chest).set_bar(task.bar + 1) end
 end
 
@@ -1432,6 +1433,8 @@ local function ammo_on(pf)
 end
 
 local FLY_KITS = 30
+-- 弾 250 個では道のり 4 割で足りなくなり、387 個なら無傷で着いた（第 52 話）
+local FLY_AMMO = 350
 -- 片道に使う燃料と酸化剤は、それぞれ約 6200。鉄鉱石は弾倉の炉も使うので多めに見る
 local FLY_FUEL = 8500
 
@@ -1452,6 +1455,13 @@ local function short_of_fuel(pf)
   return why
 end
 
+-- 捨てる欄に残った荷物。残っている間、船は出発しない
+local function in_trash(pf)
+  local o = {}
+  for _, x in pairs(pf.hub.get_inventory(defines.inventory.hub_trash).get_contents()) do o[#o + 1] = x.name .. " " .. x.count end
+  return #o > 0 and table.concat(o, ", ")
+end
+
 -- 出発できないわけ。傷んだ設備・建っていない設備・足りないリペアキット
 local function not_ready(pf)
   local why, hurt = {}, {}
@@ -1463,11 +1473,19 @@ local function not_ready(pf)
   if ghosts > 0 then why[#why + 1] = ghosts .. " not built yet" end
   local kits = pf.hub.get_item_count("repair-pack")
   if kits < FLY_KITS then why[#why + 1] = kits .. " repair packs, want " .. FLY_KITS end
+  local ammo = ammo_on(pf)
+  if ammo < FLY_AMMO then why[#why + 1] = ammo .. " magazines, want " .. FLY_AMMO end
+  local trash = in_trash(pf)
+  if trash then why[#why + 1] = "trash slots hold " .. trash .. " (hub_untrash puts it back)" end
   for _, w in ipairs(short_of_fuel(pf)) do why[#why + 1] = w end
   return #why > 0 and table.concat(why, "; ")
 end
 
--- hub_request: {type="hub_request", platform, item, count, from?}  船が from の軌道にいる間、発射台がロボットで積んで自分で打ち上げる（count 0 で取り消し）
+-- ロケット 1 本で上がる重さ
+local ROCKET_LIFT = 1000000
+
+-- hub_request: {type="hub_request", platform, item, count, from?, lot?, exact?}  船が from の軌道にいる間、発射台がロボットで積んで自分で打ち上げる（count 0 で取り消し）。
+-- lot は積み始める最小の数。exact=true は count より多く積ませない（船の持つ数が count を超えると、余りは捨てる欄へ移る）
 handlers.hub_request = function(c, task)
   local pf = platform_named(c, task.platform)
   if not pf or not pf.hub then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
@@ -1488,7 +1506,10 @@ handlers.hub_request = function(c, task)
   if task.count == 0 then
     if at then sec.clear_slot(at) end
   else
-    sec.set_slot(at or free, { value = { type = "item", name = task.item, quality = "normal", comparator = "=" }, min = task.count or 100, import_from = from })
+    local count = task.count or 100
+    -- 決めておかないと、1 便ぶんに足りない注文は積まれない（第 52 話）
+    local lot = task.lot or count * prototypes.item[task.item].weight < ROCKET_LIFT and count or nil
+    sec.set_slot(at or free, { value = { type = "item", name = task.item, quality = "normal", comparator = "=" }, min = count, max = task.exact and count or nil, minimum_delivery_count = lot, import_from = from })
   end
   local o = {}
   for i = 1, sec.filters_count do
@@ -1530,9 +1551,29 @@ handlers.fly = function(c, task)
   task.still = pf.speed > 0.05 and 0 or task.still + 1
   local where = pf.space_connection and string.format("%.0f%% of the way on %s", pf.distance * 100, pf.space_connection.name) or "still at " .. pf.space_location.name
   if task.still > 1800 then
-    return finish(task, false, pf.name .. " is not moving (" .. where .. "); check fuel and oxidizer with act.py platform")
+    local trash = in_trash(pf)
+    return finish(task, false, pf.name .. " is not moving (" .. where .. "); " .. (trash and "trash slots hold " .. trash .. ", clear them with hub_untrash" or "check fuel and oxidizer with act.py platform"))
   end
   if task.wait == false and pf.space_connection and pf.speed > 0.05 then return finish(task, true, pf.name .. " departed for " .. task.to) end
+end
+
+-- hub_untrash: {type="hub_untrash", platform}  捨てる欄に残った荷物を、本体の荷物の欄へ戻す
+handlers.hub_untrash = function(c, task)
+  local pf = platform_named(c, task.platform)
+  if not pf or not pf.hub then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
+  local trash, main, moved = pf.hub.get_inventory(defines.inventory.hub_trash), pf.hub.get_inventory(defines.inventory.hub_main), {}
+  for i = 1, #trash do
+    local st = trash[i]
+    if st.valid_for_read then
+      local name, k = st.name, main.insert(st)
+      if k > 0 then
+        moved[#moved + 1] = name .. " " .. k
+        st.count = st.count - k
+      end
+    end
+  end
+  local left = in_trash(pf)
+  finish(task, not left, (#moved > 0 and "moved back " .. table.concat(moved, ", ") or "nothing moved") .. (left and "; no room for " .. left or ""))
 end
 
 -- halt: {type="halt", platform, off?}  飛んでいるプラットフォームの推進を止める。off=true で再開
@@ -1726,6 +1767,36 @@ handlers.splitter = function(c, task)
   set_splitter(e, task)
   finish(task, true, string.format("splitter at %s: filter %s, output %s, input %s", serpent.line(e.position),
     e.splitter_filter and e.splitter_filter.name or "none", e.splitter_output_priority, e.splitter_input_priority))
+end
+
+-- filter: {type="filter", position, filter}  置いてある腕が扱う品を、filter（品の名前か一覧）だけにする。filter を省くと外す
+handlers.filter = function(c, task)
+  local e = find_target_entity(c, task)
+  if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
+  if e.filter_slot_count == 0 then return finish(task, false, e.name .. " has no filter slots") end
+  local want = type(task.filter) == "table" and task.filter or { task.filter }
+  if #want > e.filter_slot_count then return finish(task, false, string.format("%s has only %d filter slots", e.name, e.filter_slot_count)) end
+  for _, n in ipairs(want) do
+    if not prototypes.item[n] and not prototypes.asteroid_chunk[n] then return finish(task, false, "no item " .. tostring(n)) end
+  end
+  for i = 1, e.filter_slot_count do e.set_filter(i, want[i]) end
+  if e.type == "inserter" then e.use_filters = #want > 0 end
+  finish(task, true, string.format("%s at %s: %s", e.name, serpent.line(e.position), #want > 0 and "only " .. table.concat(want, ", ") or "no filter"))
+end
+
+-- aim: {type="aim", position, targets, only?}  タレットが先に狙う敵・小惑星。only=true なら、ほかは撃たない。targets を [] にすると元に戻す
+handlers.aim = function(c, task)
+  local e = find_target_entity(c, task)
+  if not e or not e.type:find("turret$") then return finish(task, false, "no turret at " .. serpent.line(task.position)) end
+  local want = task.targets or {}
+  for _, n in ipairs(want) do
+    if not prototypes.entity[n] then return finish(task, false, "no entity " .. tostring(n)) end
+  end
+  for i = #e.priority_targets, 1, -1 do e.set_priority_target(i, nil) end
+  for i, n in ipairs(want) do e.set_priority_target(i, n) end
+  e.ignore_unprioritised_targets = #want > 0 and task.only == true
+  finish(task, true, string.format("%s at %s aims at %s%s", e.name, serpent.line(e.position), #want > 0 and table.concat(want, ", ") or "anything",
+    e.ignore_unprioritised_targets and " only" or ""))
 end
 
 -- set_bar: {type="set_bar", position, name?, slots}  箱の使える枠を slots 個に絞る（盗み箱の上限）。slots を省くと外す

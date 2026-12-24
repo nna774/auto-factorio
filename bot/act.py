@@ -72,9 +72,10 @@ LOOK_GIVEN = False
 PLANETS = {"ナウヴィス": "nauvis", "ヴルカヌス": "vulcanus", "フルゴラ": "fulgora", "グレバ": "gleba", "アクィロ": "aquilo"}
 ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb", "rate", "power")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
-            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop", "hub_request": "hub_request"}
+            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop", "hub_request": "hub_request",
+            "hub_untrash": "hub_untrash", "filter": "filter", "aim": "aim"}
 PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "belt_down", "trains", "research")
-PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "halt", "drop", "hub_request")},
+PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "halt", "drop", "hub_request", "hub_untrash")},
                 **{k: k for k in ("insert", "set_bar", "chest_request", "pad_request", "station", "train")}}
 
 LOGS = Path(__file__).resolve().parent.parent / "logs"
@@ -130,7 +131,7 @@ def for_platform(tasks):
     usable = PLANET_TASKS if ON in PLANETS else ON_TASKS
     if extra := {str(t.get("type")) for t in tasks} - set(usable):
         sys.exit(f"--on {ON} では使えない task: {'、'.join(sorted(extra))}。つむぎはそこにいないので、使えるのは {'・'.join(usable)}。何も積んでいない")
-    return [{**t, "type": usable[t["type"]], **({} if t["type"] in ("wait", "craft", "fly", "hub_request") else {"on": PLANETS.get(ON, ON)})} for t in tasks]
+    return [{**t, "type": usable[t["type"]], **({} if t["type"] in ("wait", "craft", "fly", "hub_request", "hub_untrash") else {"on": PLANETS.get(ON, ON)})} for t in tasks]
 
 
 def look_at_planet(r, tasks):
@@ -660,7 +661,7 @@ COAL_LUA = ('local st=game.forces.player.get_item_production_statistics(game.sur
             'rcon.print(st.get_flow_count{name="coal",category="input",precision_index=p}.." "..st.get_flow_count{name="coal",category="output",precision_index=p})')
 
 PLACE_KEYS = {"type", "name", "item", "position", "direction", "underground", "filter", "priority", "input_priority",
-              "unsafe", "recipe", "bar", "optional", "on"}
+              "unsafe", "recipe", "bar", "optional", "on", "mirror"}
 
 
 OPPOSITE = {"north": "south", "south": "north", "east": "west", "west": "east",
@@ -806,7 +807,7 @@ def nudge_side_loads(tasks):
 def refuse_unknown_keys(tasks):
     """place と set_bar が読まない鍵を断る。黙って捨てると、効いたと思い込む（第 26・27・49 話）。"""
     for i, t in enumerate(tasks, 1):
-        if t.get("type") == "set_bar" and (extra := sorted(set(t) - {"type", "position", "name", "slots"})):
+        if t.get("type") == "set_bar" and (extra := sorted(set(t) - {"type", "position", "name", "slots", "on"})):
             sys.exit(f"{i} 番目の set_bar に知らない鍵がある: {'、'.join(extra)}。使える枠の数は slots で書く（省くと上限なし）。何も積んでいない")
         if t.get("type") in ("place", "ghost") and not t.get("name") and not t.get("item"):
             sys.exit(f"{i} 番目の place に name がない。何も積んでいない")
@@ -1779,7 +1780,8 @@ if __name__ == "__main__":
             'local v=V[t.direction or "north"] if v then local x=(t.position[1] or t.position.x)+v[1] local y=(t.position[2] or t.position.y)+v[2] '
             'if not planned[x..","..y] and not s.find_entities_filtered{name=nm,position={x-v[1],y-v[2]},limit=1}[1] then local b=s.find_entities_filtered{position={x,y},type={"transport-belt","underground-belt","splitter"},limit=1}[1] '
             'if b then o[#o+1]=string.format("%d. %s (%g,%g) %s: 注意。先の (%g,%g) の %s へ流れ込む（終わりにするなら向きか場所を変える）",i,nm,x-v[1],y-v[2],t.direction or "north",x,y,b.name) end end end end end '
-            'local lack={} for it,n in pairs(need) do local h=c.get_item_count(it) if h<n then lack[#lack+1]=it.." "..n.." 要る・手持ち "..h end end '
+            'local making={} if c.type=="character" and c.crafting_queue_size>0 then for _,q in pairs(c.crafting_queue) do for _,x in pairs(prototypes.recipe[q.recipe].products) do making[x.name]=(making[x.name] or 0)+(x.amount or 0)*q.count end end end '
+            'local lack={} for it,n in pairs(need) do local h=c.get_item_count(it) if h<n then lack[#lack+1]=it.." "..n.." 要る・手持ち "..h..((making[it] or 0)>0 and ("・手作り中 "..making[it]) or "") end end '
             'o[#o+1]=string.format("place %d 個のうち置けない %d 個%s",#ts,bad,done_n>0 and ("、もう置いてある "..done_n.." 個（task から外してよい）") or "")..(turn_n>0 and ("、向きだけ変える "..turn_n.." 個（手持ちは減らない）") or "") '
             'o[#o+1]=#lack>0 and ("足りない: "..table.concat(lack,"、")) or "手持ちは足りている" '
             'rcon.print(table.concat(o,"\\n"))')
