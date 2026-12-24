@@ -115,10 +115,20 @@ end
 
 local RAIL_TYPES = { "straight-rail", "curved-rail-a", "curved-rail-b", "half-diagonal-rail" }
 
+-- 燃料の切れた機関車があるか。on_the_path のまま線路の途中に止まり、通り過ぎるのを待っても来ない（第 44 話）
+local function out_of_fuel(t)
+  for _, dir in pairs(t.locomotives) do
+    for _, e in pairs(dir) do
+      if e.get_fuel_inventory().is_empty() and e.burner.remaining_burning_fuel <= 0 then return true end
+    end
+  end
+  return false
+end
+
 -- p から within マス以内に、走っている（走り出す）列車があるか
 local function train_near(surface, p, within)
   for _, t in pairs(game.train_manager.get_trains { surface = surface }) do
-    if math.abs(t.speed) > 0.01 or t.state == defines.train_state.on_the_path then
+    if math.abs(t.speed) > 0.01 or t.state == defines.train_state.on_the_path and not out_of_fuel(t) then
       for _, loco in pairs({ t.front_stock, t.back_stock }) do
         if loco and loco.valid and dist(loco.position, p) < within then return true end
       end
@@ -343,7 +353,7 @@ handlers.walk = function(c, task)
     wp = task.path[task.wp]
   end
   -- 線路に沿って歩いている時に列車が来たら、脇へよけて、通り過ぎてから道を探し直す（第 26 話）
-  if game.tick % 5 == 0 and not task.dodge and on_rail(c.surface, c.position) and train_near(c.surface, c.position, 90) then
+  if game.tick % 5 == 0 and not task.dodge and (task.train_wait or 0) < 3600 and on_rail(c.surface, c.position) and train_near(c.surface, c.position, 90) then
     task.dodge = off_rail_point(c)
   end
   if task.dodge then
@@ -355,7 +365,7 @@ handlers.walk = function(c, task)
     end
     stop_char(c)
     task.train_wait = (task.train_wait or 0) + 1
-    if game.tick % 5 == 0 and not train_near(c.surface, c.position, 90) then
+    if game.tick % 5 == 0 and (task.train_wait > 3600 or not train_near(c.surface, c.position, 90)) then
       task.dodge, task.dodge_ticks, task.path, task.wp, task.last_pos = nil, nil, nil, nil, nil
       request_walk_path(c, task, goal, radius)
     end
