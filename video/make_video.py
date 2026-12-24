@@ -273,6 +273,14 @@ def idle_spans(events):
     return spans
 
 
+def hurried_landings(events):
+    """早送りの中で荷物が降りた tick の区間。縮めると、星の絵が一瞬だけ混じる"""
+    cuts = [(ev["from"], ev["to"]) for ev in events if ev["event"] == "cut"]
+    spans = [(int(m[1]), int(m[2])) for ev in events for f in ev.get("finished") or []
+             if (m := LANDING.search(f.get("msg") or ""))]
+    return [(a, b) for a, b in spans if any(c <= a < d for c, d in cuts)]
+
+
 def surface_switches(events):
     """セリフごとに、次のセリフまでの間で地上と宇宙が入れ替わる最初の tick（入れ替わらなければ None）"""
     out, on = [], None
@@ -530,6 +538,8 @@ def main():
     if empty:
         print(f"0 バイトの画像 {len(empty)} 枚を飛ばす（ディスクが満杯だった間の物）")
     frames = sorted((int(p.stem), p) for p in FRAMES.glob("*.[pj][np]g") if p.stat().st_size > 0 and int(p.stem) < last)
+    hidden = hurried_landings(events)
+    frames = [f for f in frames if not any(a <= f[0] <= b for a, b in hidden)]
     curve = token_curve()
     out = Path(args.out).resolve()  # 部品の鍵に場所が入るので、相対・絶対の書き方で作り直しにならないようそろえる
     work = out.parent / "work"
