@@ -778,6 +778,45 @@ LEFT_GHOSTS_LUA = (
     'rcon.print(table.concat(o,"、"))')
 
 
+# 建設ロボットは、携帯ロボットポートの電気が容量の 2 割（7MJ）貯まるまで飛ばない
+PORTABLE_LUA = (
+    'local c=remote.call("claude","character") if not c or c.surface.platform or not c.grid then return end '
+    'if c.surface.count_entities_filtered{name="entity-ghost",force=c.force,position=c.position,radius=15}==0 then return end '
+    'for _,q in pairs(c.grid.equipment) do if q.type=="roboport-equipment" and q.energy<q.max_energy*0.2 then '
+    'rcon.print(string.format("携帯ロボットポートの電気が %.1f / %.0f MJ。%.0f MJ 貯まるまで建設ロボットは飛ばない",q.energy/1e6,q.max_energy/1e6,q.max_energy*0.2/1e6)) return end end')
+
+
+POWER_LUA = (
+    'local now,cap,dry=0,0,0 for _,e in pairs(game.surfaces.nauvis.find_entities_filtered{type="generator",force="player"}) do '
+    'now=now+e.energy_generated_last_tick cap=cap+e.prototype.get_max_energy_production() end '
+    'for _,b in pairs(game.surfaces.nauvis.find_entities_filtered{type="boiler",force="player"}) do if b.status==defines.entity_status.no_fuel then dry=dry+1 end end '
+    'if cap>0 and (now/cap>0.95 or dry>2) then rcon.print(string.format("発電 %.0f / %.0f MW（%.0f%%）、燃料切れのボイラー %d 台",now*60/1e6,cap*60/1e6,100*now/cap,dry)) end')
+
+
+def nudge_power(r):
+    """機械を速くした後に停電しかけるのをくり返したので、余裕がない時だけ出す（第 32・41 話）"""
+    if out := r.lua(POWER_LUA).strip():
+        print(out + "。【機械やモジュールを足す前に、発電と石炭を増やすか、使う電気を減らす】")
+
+
+def nudge_train_fuel(r):
+    """列車が燃料切れで線路の途中に止まっても、trains を打つまで気づけなかった（第 43 話の南の鉄の列車）"""
+    import factory_map
+    for t in factory_map.train_fuel(r):
+        print(f"燃料の少ない{t}。機関車に `insert` で石炭を入れ、駅で補充するインサーターと箱も見る")
+
+
+def nudge_labs(r):
+    """研究所が半分より多く止まっていても、手元の作業中は気づけない（第 43・44 話で 4 回）"""
+    if out := r.lua(Path(__file__).with_name("labs.lua").read_text()).strip():
+        print(out)
+
+
+def nudge_portable(r):
+    if out := r.lua(PORTABLE_LUA).strip():
+        print(out)
+
+
 def nudge_left_ghosts(r):
     """ロボットの届かない所の印は、手を出すまで残り続ける（第 36 話の南の巣）。遠くの物も、画面には警告が出続ける"""
     if out := r.lua(LEFT_GHOSTS_LUA).strip():
