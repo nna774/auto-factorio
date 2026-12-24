@@ -1031,18 +1031,18 @@ handlers.unbuild = function(c, task)
   finish(task, false, "no entity at " .. serpent.line(task.position))
 end
 
--- clear: {type="clear", area={{x1,y1},{x2,y2}} か position と radius, name?, cancel?}  建設ロボットに撤去を頼む。
--- name がなければ木と岩を全部。name を付けると、その名前の物（建物も可）だけ。cancel=true で頼んだ印を取り消す
+-- clear: {type="clear", area={{x1,y1},{x2,y2}} か position と radius, name?, items?, cancel?}  建設ロボットに撤去を頼む。
+-- items=true は床に落ちている物だけを拾ってもらう。name がなければ木と岩を全部。name を付けると、その名前の物（建物も可）だけ。cancel=true で頼んだ印を取り消す
 handlers.clear = function(c, task)
   local s = surface_of(c, task)
   if not task.area and not task.position then return finish(task, false, "clear needs area or position") end
   local at = task.area and { area = task.area } or { position = pos_of(task.position), radius = task.radius or 5 }
   local q = { area = at.area, position = at.position, radius = at.radius, name = task.name, to_be_deconstructed = task.cancel or false }
-  if not task.name then q.type = { "tree", "simple-entity" } end
+  if task.items then q.type, q.name = "item-entity", nil elseif not task.name then q.type = { "tree", "simple-entity" } end
   local n, outside, where = 0, 0, nil
   for _, e in pairs(s.find_entities_filtered(q)) do
     local natural = e.type == "tree" or (e.type == "simple-entity" and e.prototype.count_as_rock_for_filtered_deconstruction)
-    if natural or (task.name and e.force == c.force and e.type ~= "character") then
+    if task.items or natural or (task.name and e.force == c.force and e.type ~= "character") then
       if task.cancel then
         e.cancel_deconstruction(c.force)
         n = n + 1

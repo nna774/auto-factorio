@@ -545,6 +545,9 @@ def render(m):
                                  + (f"・汚染 {pol}" if pol else "")
                                  + (f"・建物から {d} マス" if d is not None else "")
                                  for pol, d, k, n, new in spots[:10]))
+    if floor := m.get("floor"):
+        lines.append(f"- 床に落ちている物 {sum(g['n'] for g in floor.values())} 個（`clear` に `\"items\":true` を付けると、ロボットが拾う）: "
+                     + "、".join(f"{k} {g['n']}（例 {at(g['at'])}）" for k, g in sorted(floor.items(), key=lambda kv: -kv[1]["n"])[:8]))
     if m.get("outside"):
         g = defaultdict(list)
         for n, x, y in m["outside"]:

@@ -93,6 +93,12 @@ for _, e in pairs(s.find_entities_filtered{force = "player"}) do
 end
 out.poles = s.count_entities_filtered{force = "player", type = "electric-pole"}
 
+out.floor = {}
+for _, e in pairs(s.find_entities_filtered{type = "item-entity"}) do
+  local g = out.floor[e.stack.name] or {n = 0, at = pos(e.position)}
+  g.n = g.n + e.stack.count
+  out.floor[e.stack.name] = g
+end
 out.lanes = {}
 out.lane_sources = {}
 local BELT_TYPES = {"transport-belt", "underground-belt", "splitter"}
