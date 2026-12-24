@@ -1456,6 +1456,41 @@ local function not_ready(pf)
   return #why > 0 and table.concat(why, "; ")
 end
 
+-- hub_request: {type="hub_request", platform, item, count, from?}  船が from の軌道にいる間、発射台がロボットで積んで自分で打ち上げる（count 0 で取り消し）
+handlers.hub_request = function(c, task)
+  local pf = platform_named(c, task.platform)
+  if not pf or not pf.hub then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
+  if not prototypes.item[task.item or ""] then return finish(task, false, "no item " .. tostring(task.item)) end
+  local from = task.from or "nauvis"
+  local ground = game.planets[from] and game.planets[from].surface
+  local silos = ground and ground.find_entities_filtered { type = "rocket-silo", force = c.force } or {}
+  if #silos == 0 then return finish(task, false, "no rocket silo on " .. from) end
+  local point = pf.hub.get_logistic_point(defines.logistic_member_index.space_platform_hub_requester)
+  local sec
+  for _, s in pairs(point.sections) do if s.is_manual then sec = s break end end
+  sec = sec or point.add_section()
+  local at, free
+  for i = 1, sec.filters_count + 1 do
+    local v = sec.get_slot(i).value
+    if v and v.name == task.item then at = i elseif not v and not free then free = i end
+  end
+  if task.count == 0 then
+    if at then sec.clear_slot(at) end
+  else
+    sec.set_slot(at or free, { value = { type = "item", name = task.item, quality = "normal", comparator = "=" }, min = task.count or 100, import_from = from })
+  end
+  local o = {}
+  for i = 1, sec.filters_count do
+    local v = sec.get_slot(i)
+    if v.value then o[#o + 1] = v.value.name .. " " .. (v.min or 0) end
+  end
+  -- 取り寄せが残っていない発射台は、手で積む時にロボットが混ぜないように戻す
+  for _, e in pairs(silos) do e.use_transitional_requests = #o > 0 end
+  local net = ground.find_logistic_network_by_position(silos[1].position, c.force)
+  finish(task, true, string.format("%s requests from %s: %s; %s there holds %d %s", pf.name, from, #o > 0 and table.concat(o, ", ") or "none",
+    net and "the robot network" or "NO robot network at the silo, it", net and net.get_item_count(task.item) or 0, task.item))
+end
+
 -- fly: {type="fly", platform, to, wait?, force?}  プラットフォームを別の星へ飛ばす。wait=false なら出発だけ見て終わる。
 -- 傷やキットの不足があれば出発しない。force=true でそのまま飛ばす
 handlers.fly = function(c, task)

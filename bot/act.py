@@ -72,9 +72,9 @@ LOOK_GIVEN = False
 PLANETS = {"ナウヴィス": "nauvis", "ヴルカヌス": "vulcanus", "フルゴラ": "fulgora", "グレバ": "gleba", "アクィロ": "aquilo"}
 ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
-            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop"}
+            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop", "hub_request": "hub_request"}
 PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "belt_down", "trains", "research")
-PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "halt", "drop")},
+PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "halt", "drop", "hub_request")},
                 **{k: k for k in ("insert", "set_bar", "chest_request", "pad_request", "station", "train")}}
 
 LOGS = Path(__file__).resolve().parent.parent / "logs"
@@ -130,7 +130,7 @@ def for_platform(tasks):
     usable = PLANET_TASKS if ON in PLANETS else ON_TASKS
     if extra := {str(t.get("type")) for t in tasks} - set(usable):
         sys.exit(f"--on {ON} では使えない task: {'、'.join(sorted(extra))}。つむぎはそこにいないので、使えるのは {'・'.join(usable)}。何も積んでいない")
-    return [{**t, "type": usable[t["type"]], **({} if t["type"] in ("wait", "craft", "fly") else {"on": PLANETS.get(ON, ON)})} for t in tasks]
+    return [{**t, "type": usable[t["type"]], **({} if t["type"] in ("wait", "craft", "fly", "hub_request") else {"on": PLANETS.get(ON, ON)})} for t in tasks]
 
 
 def look_at_planet(r, tasks):
