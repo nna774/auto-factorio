@@ -846,6 +846,20 @@ BROKEN_LUA = (
     'rcon.print(o.."）") end')
 
 
+NEW_NESTS_LUA = (
+    'local by={} for _,n in pairs(storage.new_nests or {}) do local s=game.surfaces[n.surface] if s then '
+    'local k=n.surface.."/"..math.floor(n.position.x/32).."/"..math.floor(n.position.y/32) local b=by[k] or {n=0,p=n.position,s=s} by[k]=b b.n=b.n+1 end end '
+    'storage.new_nests={} '
+    'for _,b in pairs(by) do local best,d for _,e in pairs(b.s.find_entities_filtered{force="player",position=b.p,radius=300}) do '
+    'if e.type~="character" and e.type~="entity-ghost" and not e.type:find("rail") and not e.type:find("robot") then local x=((e.position.x-b.p.x)^2+(e.position.y-b.p.y)^2)^0.5 if not d or x<d then best,d=e,x end end end '
+    'rcon.print(string.format("%s (%.0f, %.0f) に巣 %d%s",b.s.name=="nauvis" and "" or b.s.name.." の",b.p.x,b.p.y,b.n,best and string.format("。いちばん近い設備は %s (%.0f, %.0f)、%.0f マス",best.name,best.position.x,best.position.y,d) or "")) end')
+
+
+def nudge_new_nests(r):
+    if out := r.lua(NEW_NESTS_LUA).strip():
+        print("新しい巣ができた: " + "、".join(x.strip() for x in out.splitlines()) + "。近い所の守りと弾を見る")
+
+
 def nudge_broken(r):
     """遠くや宇宙で壊された物は、画面を見ていないと気づかない（第 40 話の西の壁のタレット）"""
     if out := r.lua(BROKEN_LUA).strip():
@@ -1023,6 +1037,7 @@ if __name__ == "__main__":
         st = do(r, tasks, zoom=zoom)
         show(st, every)
         nudge_broken(r)
+        nudge_new_nests(r)
         nudge_after_place(r, tl)
         nudge_outside(r, tl)
         nudge_belt_speed(r, tl)
