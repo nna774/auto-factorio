@@ -346,6 +346,10 @@ for _, r in pairs(s.find_entities_filtered{type = "resource"}) do
 end
 for _, cell in pairs(cells) do out.resources[#out.resources + 1] = cell end
 
+out.reactors_no_fuel = {}
+for _, e in pairs(s.find_entities_filtered{force = "player", type = "reactor"}) do
+  if e.status == defines.entity_status.no_fuel then table.insert(out.reactors_no_fuel, pos(e.position)) end
+end
 out.power = {}
 local seen_net = {}
 for _, g in pairs(s.find_entities_filtered{force = "player", type = {"generator", "solar-panel", "burner-generator"}}) do
@@ -364,7 +368,8 @@ for _, g in pairs(s.find_entities_filtered{force = "player", type = {"generator"
     else
       nw.gens = nw.gens + 1
       local ok, w = pcall(function() return g.prototype.get_max_power_output(g.quality) end)
-      if ok and w then nw.cap = nw.cap + w * 60 end
+      if (g.get_fluid_count() or 0) < 1 and g.type == "generator" then nw.dry = (nw.dry or 0) + 1
+      elseif ok and w then nw.cap = nw.cap + w * 60 end
     end
     local ok2, eg = pcall(function() return g.energy_generated_last_tick end)
     if ok2 and eg then nw.now = nw.now + eg * 60 end

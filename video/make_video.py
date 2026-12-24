@@ -205,6 +205,12 @@ def shrink(ticks):
     return min(IDLE_SECONDS, ticks / 60 / SPEED)
 
 
+def until_end(events):
+    """act.py cut <tick> end で決めた終わりより前の記録と、その tick を返す"""
+    last = min((ev["tick"] for ev in events if ev["event"] == "end"), default=float("inf"))
+    return [ev for ev in events if ev.get("tick", 0) < last], last
+
+
 def idle_spans(events):
     """長さを変える tick の区間を (from, to, 動画上の秒数, 表示ラベル) で返す。
 
@@ -492,9 +498,10 @@ def main():
     events = [json.loads(l) for l in TIMELINE.read_text().splitlines()]
     # ディスクが満杯の間は 0 バイトの画像ができる。読むと書き出しが壊れるので飛ばす（第 24 話）
     empty = [p for p in FRAMES.glob("*.[pj][np]g") if p.stat().st_size == 0]
+    events, last = until_end(events)
     if empty:
         print(f"0 バイトの画像 {len(empty)} 枚を飛ばす（ディスクが満杯だった間の物）")
-    frames = sorted((int(p.stem), p) for p in FRAMES.glob("*.[pj][np]g") if p.stat().st_size > 0)
+    frames = sorted((int(p.stem), p) for p in FRAMES.glob("*.[pj][np]g") if p.stat().st_size > 0 and int(p.stem) < last)
     curve = token_curve()
     out = Path(args.out).resolve()  # 部品の鍵に場所が入るので、相対・絶対の書き方で作り直しにならないようそろえる
     work = out.parent / "work"

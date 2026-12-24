@@ -42,9 +42,10 @@
   act.py thumb X,Y epNN [zoom] サムネイル用に GUI なし・昼のスクショを thumb/epNN.png に撮る
   act.py save <name>            サーバーで <name>.zip にセーブし、書き終えるまで待つ
   act.py stop                   作業用の写しにセーブしてからサーバーを止める（/quit を直に打たない）
-  act.py cut <from> <to>        その tick の区間を動画では 1 秒に縮める
+  act.py cut <from> <to>        その tick の区間を動画では 1 秒の早送りにする（消えない）
+  act.py cut <from> end         その tick から後ろを動画に入れない（まとめの後の修理など）
   act.py retake [--force]       最後の goal から後ろの記録を消して、締めを撮り直す（世界は戻らない）
-  act.py resume                 敵の割り込み（interrupted）で棚上げした作業を積み直して続ける
+  act.py resume [--say '<セリフ>'] 敵の割り込み（interrupted）で棚上げした作業を積み直して続ける
   act.py research [name ...] [--first] [--available]
                                 研究を予約の列に積み、列を表示する（名前なしなら表示だけ）。--available で今積める研究の一覧
 """
@@ -787,10 +788,12 @@ PORTABLE_LUA = (
 
 
 POWER_LUA = (
-    'local now,cap,dry=0,0,0 for _,e in pairs(game.surfaces.nauvis.find_entities_filtered{type="generator",force="player"}) do '
-    'now=now+e.energy_generated_last_tick cap=cap+e.prototype.get_max_energy_production() end '
+    'local now,cap,dry,cold=0,0,0,{} for _,e in pairs(game.surfaces.nauvis.find_entities_filtered{type="generator",force="player"}) do '
+    # 蒸気の来ていない発電機は出せる量に数えない
+    'now=now+e.energy_generated_last_tick if e.get_fluid_count()>=1 then cap=cap+e.prototype.get_max_energy_production() end end '
+    'for _,e in pairs(game.surfaces.nauvis.find_entities_filtered{type="reactor",force="player"}) do if e.status==defines.entity_status.no_fuel then cold[#cold+1]=string.format("(%.0f, %.0f)",e.position.x,e.position.y) end end '
     'for _,b in pairs(game.surfaces.nauvis.find_entities_filtered{type="boiler",force="player"}) do if b.status==defines.entity_status.no_fuel then dry=dry+1 end end '
-    'if cap>0 and (now/cap>0.95 or dry>2) then rcon.print(string.format("発電 %.0f / %.0f MW（%.0f%%）、燃料切れのボイラー %d 台",now*60/1e6,cap*60/1e6,100*now/cap,dry)) end')
+    'if cap>0 and (now/cap>0.95 or dry>2) then rcon.print(string.format("発電 %.0f / %.0f MW（%.0f%%）、燃料切れのボイラー %d 台%s",now*60/1e6,cap*60/1e6,100*now/cap,dry,#cold>0 and "、燃料切れの原子炉 "..table.concat(cold," ") or "")) end')
 
 
 def nudge_power(r):
@@ -853,6 +856,19 @@ NEW_NESTS_LUA = (
     'for _,b in pairs(by) do local best,d for _,e in pairs(b.s.find_entities_filtered{force="player",position=b.p,radius=300}) do '
     'if e.type~="character" and e.type~="entity-ghost" and not e.type:find("rail") and not e.type:find("robot") then local x=((e.position.x-b.p.x)^2+(e.position.y-b.p.y)^2)^0.5 if not d or x<d then best,d=e,x end end end '
     'rcon.print(string.format("%s (%.0f, %.0f) に巣 %d%s",b.s.name=="nauvis" and "" or b.s.name.." の",b.p.x,b.p.y,b.n,best and string.format("。いちばん近い設備は %s (%.0f, %.0f)、%.0f マス",best.name,best.position.x,best.position.y,d) or "")) end')
+
+
+REQUESTS_LUA = (
+    'local c=remote.call("claude","character") local p=c and c.get_logistic_point(defines.logistic_member_index.character_requester) local told=storage.told_requests or {} '
+    'local keep,o={},{} for _,q in pairs(p and p.filters or {}) do local have=c.get_item_count(q.name) '
+    'if have>=q.count then keep[q.name]=told[q.name] or game.tick if not told[q.name] or game.tick-told[q.name]>36000 then keep[q.name]=game.tick o[#o+1]=q.name.." "..q.count.."（手持ち "..have.."）" end end end '
+    'storage.told_requests=keep if #o>0 then rcon.print(table.concat(o,"、")) end')
+
+
+def nudge_requests(r):
+    """受け取り終えた注文が残っていると、使った分だけロボットが運び続け、工場の分が減る（第 46 話の赤い弾倉 500 個）"""
+    if out := r.lua(REQUESTS_LUA).strip():
+        print("物流ロボットへの注文が、そろった後も続いている: " + out + "。補充を続けたい物でなければ request の count 0 でやめる")
 
 
 def nudge_new_nests(r):
@@ -954,7 +970,12 @@ if __name__ == "__main__":
     sys.excepthook = bad_args
     if sys.argv[1] == "cut":
         # 動画で縮める区間を記録する（道具が固まって時間だけ進んだ間など）。書き出しの前はサーバーが止まっているので、つながずに書く
-        a, b = int(sys.argv[2]), int(sys.argv[3])
+        a = int(sys.argv[2])
+        if sys.argv[3] == "end":
+            record("end", tick=a)
+            print(f"{a} から後ろは動画に入れない")
+            sys.exit(0)
+        b = int(sys.argv[3])
         record("cut", tick=b, **{"from": a, "to": b})
         print(f"cut {a}-{b}")
         sys.exit(0)
@@ -1049,6 +1070,7 @@ if __name__ == "__main__":
         if not ON:
             nudge_left_ghosts(r)
             nudge_portable(r)
+            nudge_requests(r)
             nudge_train_fuel(r)
             nudge_labs(r)
         if ON:
@@ -1079,10 +1101,20 @@ if __name__ == "__main__":
         print(platform_state(r, sys.argv[2] if len(sys.argv) > 2 else ""))
     elif cmd == "resume":
         # 敵の割り込みで棚上げした作業を積み直し、終わるまで待つ
+        extra = sys.argv[2:]
+        if extra and (extra[0] != "--say" or len(extra) != 2):
+            sys.exit("使い方: act.py resume [--say 'セリフ']")
         n = int(r.lua('rcon.print(remote.call("claude","resume"))').strip() or 0)
         if n == 0:
-            print("棚上げした作業はない")
+            print("棚上げした作業はない" + ("。セリフも記録していない" if extra else ""))
         else:
+            if extra:
+                st = status(r)
+                update_hud(r, st)
+                shot = say_frame(r, st, ZOOM)
+                record("say", tick=st["tick"], text=extra[1], **shot)
+                nudge_yomi(extra[1])
+                nudge_length(extra[1])
             show(do(r, []))
             nudge_broken(r)
     elif cmd == "spot" and sys.argv[2] == "turret":
@@ -1130,7 +1162,8 @@ if __name__ == "__main__":
             f'local es if #kinds==0 then es=s.find_entities_filtered{{area={box},force="{force}"}} else es={{}} '
             f'if #names>0 then for _,e in pairs(s.find_entities_filtered{{area={box},name=names,force=ff(names)}}) do es[#es+1]=e end end '
             f'if #types>0 then for _,e in pairs(s.find_entities_filtered{{area={box},type=types,force=ff(types)}}) do es[#es+1]=e end end end '
-            f'local o={{#es.." entities"}} for i,e in ipairs(es) do if i>{most} then o[#o+1]="...（残り "..(#es-{most}).." 件。--max 数 で増やす）" break end '
+            'local cnt,sum={},{} for _,e in pairs(es) do cnt[e.name]=(cnt[e.name] or 0)+1 end for k,v in pairs(cnt) do sum[#sum+1]=k.." "..v end table.sort(sum) '
+            f'local o={{#es.." entities"..(#es>1 and "（"..table.concat(sum,"、").."）" or "")}} for i,e in ipairs(es) do if i>{most} then o[#o+1]="...（残り "..(#es-{most}).." 件。--max 数 で増やす）" break end '
             'o[#o+1]=describe(e) end rcon.print(table.concat(o,"\\n"))'))
     elif cmd == "belt_path":
         import belt_path
