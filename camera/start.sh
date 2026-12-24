@@ -6,7 +6,7 @@ mkdir -p write
 print -r -- "[path]
 read-data=__PATH__system-read-data__
 write-data=$PWD/write" > write/config.ini
-read rcon game < ../server/ports 2>/dev/null || game=34197
+read rcon game 2>/dev/null < ../server/ports || game=34197
 F="$HOME/Library/Application Support/Steam/steamapps/common/Factorio/factorio.app/Contents/MacOS/factorio"
 # サーバーが落ちても前のカメラは残り、.lock を握って新しいカメラを起こさせない
 pkill -f -- "--config $PWD/(write/)?config.ini" && sleep 2

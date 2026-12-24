@@ -11,7 +11,7 @@ print -r -- "[path]
 read-data=__PATH__system-read-data__
 write-data=$PWD/write" > write/config.ini
 # ports があれば「RCON のポート ゲームのポート」を読む。2 組目を同時に動かす時に置く
-read rcon game < ports 2>/dev/null || { rcon=27015 game=34197 }
+read rcon game 2>/dev/null < ports || { rcon=27015 game=34197 }
 F="$HOME/Library/Application Support/Steam/steamapps/common/Factorio/factorio.app/Contents/MacOS/factorio"
 if [[ "$1" == "--new" ]]; then
   start=(--start-server-load-scenario claude-freeplay ${2:+--map-gen-seed} $2)
