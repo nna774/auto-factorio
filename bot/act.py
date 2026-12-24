@@ -1289,7 +1289,8 @@ if __name__ == "__main__":
         extra = sys.argv[2:]
         if extra and (extra[0] != "--say" or len(extra) != 2):
             sys.exit("使い方: act.py resume [--say 'セリフ']")
-        n = int(r.lua('rcon.print(remote.call("claude","resume"))').strip() or 0)
+        # 止めておかないと、セリフを録る間に、前に映していた星のコマが撮れて混じる
+        n = int(r.lua('rcon.print(remote.call("claude","resume")) game.tick_paused = true').strip() or 0)
         if n == 0:
             print("棚上げした作業はない" + ("。セリフも記録していない" if extra else ""))
         else:

@@ -55,7 +55,7 @@ def main():
     frames = sorted((int(p.stem), p) for p in (mv.FRAMES / ep).glob("*.[pj][np]g") if p.stat().st_size > 0 and int(p.stem) < last)
     says = [ev for ev in events if ev["event"] == "say"]
     idle = mv.idle_spans(events)
-    switches = mv.surface_switches(events)
+    switches, starts = mv.surface_switches(events), mv.action_starts(events)
 
     voice, how = [pace.text_seconds(s["text"]) for s in says], "文字列から"
     if args.voicevox:
@@ -72,7 +72,7 @@ def main():
     for i, sc in enumerate(says):
         end = says[i + 1]["tick"] if i + 1 < len(says) else (frames[-1][0] if frames else sc["tick"])
         before = action
-        moving = mv.moving_frames(frames, says, i, end, switches)
+        moving = mv.moving_frames(frames, says, i, end, switches, starts)
         frozen = voice[i] + TAIL
         if len(moving) >= 2:
             spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
