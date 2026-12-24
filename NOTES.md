@@ -201,6 +201,7 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 - ep50: 24105 Dappled Afternoon / MFP【Marron Fields Production】（9 巡目）
 - ep51: 23499 Serene Sunlit / MFP【Marron Fields Production】（9 巡目）
 - ep52: 22597 のんびりな時間 / のる（9 巡目）
+- ep53: 23764 Paper Cup Coffee / MFP【Marron Fields Production】（9 巡目）
 
 ## 司令塔の手順
 
