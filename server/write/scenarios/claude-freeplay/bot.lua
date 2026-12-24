@@ -64,7 +64,9 @@ local function research_trigger(kind, name, count)
     if trig and trig.type == kind and not tech.researched then
       local target = trig.item or trig.entity
       if type(target) == "table" then target = target.name end
-      if target == name and storage.trigger_counts[key] >= (trig.count or 1) then
+      local hit = target == name
+      for _, one in pairs(trig.entities or {}) do hit = hit or one == name end
+      if hit and storage.trigger_counts[key] >= (trig.count or 1) then
         local ready = true
         for _, pre in pairs(tech.prerequisites) do
           if not pre.researched then ready = false end
@@ -318,9 +320,15 @@ local function reach_or_walk(c, task, e)
   end
   task.approached = true
   -- 資源・木・岩は、手の届く距離が短い（約 2.7 マス）
-  local short = e.type == "resource" or e.type == "tree" or e.type == "simple-entity"
+  local short = e.type == "resource" or e.type == "tree" or e.type == "plant" or e.type == "simple-entity"
   local keep = short and math.max(0.5, c.resource_reach_distance - 1.2) or math.max(1, c.reach_distance - 2)
-  table.insert(storage.queue, 1, { type = "walk", position = approach_point(c, e.position, keep), radius = short and 0.4 or 1, unsafe = task.unsafe })
+  local to = e.position
+  if e.type == "simple-entity" then
+    -- 遺跡のような大きな物は、中心を目指すと手前の縁で止まる
+    local b = e.bounding_box
+    to = { x = math.min(math.max(c.position.x, b.left_top.x), b.right_bottom.x), y = math.min(math.max(c.position.y, b.left_top.y), b.right_bottom.y) }
+  end
+  table.insert(storage.queue, 1, { type = "walk", position = approach_point(c, to, keep), radius = short and 0.4 or 1, unsafe = task.unsafe })
   return false
 end
 
@@ -784,7 +792,10 @@ handlers.mine = function(c, task)
     return mine_resource(c, task, e)
   end
   task.ticks = (task.ticks or 0) + 1
-  if task.ticks > 1200 or task.ticks > 600 and c.get_item_count(task.item or "wood") == task.before then
+  -- 掘るのに 10 秒を越える大きな物もあるので、待つ長さは掘る時間から決める
+  local speed = c.prototype.mining_speed * (1 + c.force.manual_mining_speed_modifier + c.character_mining_speed_modifier)
+  local need = (e.prototype.mineable_properties.mining_time or 0) / speed * 60
+  if task.ticks > need + 1200 or task.ticks > need + 600 and c.get_item_count(task.item or "wood") == task.before then
     c.mining_state = { mining = false }
     local full = c.get_main_inventory().count_empty_stacks() == 0
     return finish(task, false, "mining did not finish: " .. e.name .. (full and " (inventory full)" or ""))
