@@ -1717,9 +1717,22 @@ handlers.take = function(c, task)
   finish(task, true, "took " .. (#moved > 0 and table.concat(moved, ", ") or "nothing"))
 end
 
--- launch: {type="launch", position, platform="名前"}  スターターパックを積んだロケットで、新しい宇宙プラットフォームを作りに行く。
+-- 荷物を全部入れるのに要る枠の数と、今の空き枠。同じ品の積みかけの枠に入る分は数えない
+local function slots_needed(cargo, inv)
+  local need, room = 0, {}
+  for i = 1, #inv do
+    local st = inv[i]
+    if st.valid_for_read then room[st.name] = (room[st.name] or 0) + st.prototype.stack_size - st.count end
+  end
+  for _, it in pairs(cargo.get_contents()) do
+    need = need + math.ceil(math.max(0, it.count - (room[it.name] or 0)) / prototypes.item[it.name].stack_size)
+  end
+  return need, inv.count_empty_stacks()
+end
+
+-- launch: {type="launch", position, platform="名前", overflow?}  スターターパックを積んだロケットで、新しい宇宙プラットフォームを作りに行く。
 -- プラットフォームを作ると、パックを積んだ発射台が次の tick に自分で打ち上げる。
--- 同じ名前のプラットフォームがもうあれば、ロケットの荷物をその本体へ届ける
+-- 同じ名前のプラットフォームがもうあれば、ロケットの荷物をその本体へ届ける。本体に入りきらない時は overflow を付けないと打ち上げない
 handlers.launch = function(c, task)
   if task.made then
     if task.made.state == defines.space_platform_state.starter_pack_on_the_way then
@@ -1746,6 +1759,11 @@ handlers.launch = function(c, task)
       local load = {}
       for _, it in pairs(e.get_inventory(defines.inventory.rocket_silo_attached_cargo_unit).get_contents()) do load[#load + 1] = it.count .. " " .. it.name end
       if #load == 0 then return finish(task, false, "the rocket is empty; insert cargo into the silo first") end
+      local need, free = slots_needed(e.get_inventory(defines.inventory.rocket_silo_attached_cargo_unit), pf.hub.get_inventory(defines.inventory.hub_main))
+      if need > free and not task.overflow then
+        return finish(task, false, string.format("%s has %d free slots but this cargo needs %d; the rest would spill. Free some slots, take cargo back out of the silo, or add \"overflow\": true",
+          pf.name, free, need))
+      end
       -- 2 つ目の引数のキャラは乗客になり、宇宙へ運ばれる
       local ok = e.launch_rocket { type = defines.cargo_destination.station, station = pf.hub }
       return finish(task, ok, (ok and "launched " or "launch failed: ") .. table.concat(load, ", ") .. " to " .. pf.name)

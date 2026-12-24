@@ -783,8 +783,14 @@ def nudge_broken(r):
         print("壊された: " + "、".join(out.splitlines()))
 
 
+def named(tasks):
+    """place は品名を item だけでも書けるので、確かめる側が見る name をそろえる"""
+    return [{**t, "name": t["item"]} if t.get("type") == "place" and t.get("item") and not t.get("name") else t
+            for t in (tasks if isinstance(tasks, list) else [tasks])]
+
+
 def nudge_after_place(r, tasks):
-    """置いた物に電気が来ているか、混ざったベルトから箱へ取るインサーターにフィルターがあるかを見る（第 28 話）"""
+    """置いた物の電気・ロボットの網・門の前のふさぎと、混ざったベルトから取るインサーターのフィルターを見る（第 28・43 話）"""
     placed = [{"name": t["name"], "position": t["position"]} for t in tasks if t.get("type") == "place" and t.get("name")]
     if placed:
         out = r.lua(Path(__file__).with_name("after_place.lua").read_text().replace("ARGS", "[==[" + json.dumps(placed) + "]==]", 1)).strip()
@@ -835,7 +841,7 @@ def nudge_short_action(text, ticks):
 def nudge_bar(tasks):
     """箱の上限の付け忘れを知らせる。自動工場の出口の箱だと、材料を食い尽くす（第 27 話）。"""
     limited = {tuple(t["position"]) for t in tasks if t.get("type") == "set_bar" and isinstance(t.get("position"), list)}
-    chests = [t["position"] for t in tasks if t.get("type") == "place" and str(t.get("name")).endswith("-chest")
+    chests = [t["position"] for t in tasks if t.get("type") == "place" and str(t.get("name")).endswith("-chest") and t.get("name") != "requester-chest"
               and "bar" not in t and tuple(t["position"]) not in limited]
     if chests:
         print(f"注意: 上限のない箱 {len(chests)} 個（例 {chests[0]}）。組立機の出口に使うなら place に \"bar\": 枠の数 を付ける")
@@ -901,8 +907,8 @@ if __name__ == "__main__":
             sys.exit(f"ツアーでは工場を変えない。使えるのは {'・'.join(sorted(TOUR_TASKS))} だけ（{'・'.join(map(str, sorted(extra)))} がある）")
         refuse_unknown_types(tasks if isinstance(tasks, list) else [tasks])
         refuse_unknown_keys(tasks if isinstance(tasks, list) else [tasks])
-        nudge_bar(tasks if isinstance(tasks, list) else [tasks])
-        nudge_side_loads(tasks if isinstance(tasks, list) else [tasks])
+        nudge_bar(named(tasks))
+        nudge_side_loads(named(tasks))
         free = disk_free_gb()
         if free < DISK_STOP_GB:
             sys.exit(f"ディスクの空きが {free:.1f}GB しかない。スクショが書けず抜けるので積まなかった。司令塔に空けてもらう")
@@ -912,7 +918,7 @@ if __name__ == "__main__":
         # 見落として捨てたことがあるので（第 18 話）、黙って捨てずに止める
         st = status(r)
         susp = st.get("suspended") or []
-        tl = tasks if isinstance(tasks, list) else [tasks]
+        tl = named(tasks)
         if susp and not drop and any(t.get("type") != "wait" for t in tl):
             sys.exit(f"割り込みで棚上げした作業が {len(susp)} 個ある（{', '.join(susp)}）。"
                      "続けるなら先に act.py resume。捨てて新しく積むなら do に --drop を付ける"
@@ -1373,7 +1379,7 @@ if __name__ == "__main__":
         if isinstance(tasks, dict):
             tasks = [tasks]
         # do と同じく、置く物を item だけで書いても読む
-        tasks = [{**t, "name": t["item"]} if t.get("type") == "place" and t.get("item") and not t.get("name") else t for t in tasks]
+        tasks = named(tasks)
         if ON:
             for_platform(tasks)
         refuse_unknown_types(tasks)

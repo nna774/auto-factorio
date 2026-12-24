@@ -1,10 +1,27 @@
 local s = game.surfaces[1]
 local out = {}
+local NARROW = {wall = true, gate = true, ["transport-belt"] = true, ["underground-belt"] = true, splitter = true, ["straight-rail"] = true, ["curved-rail-a"] = true, ["curved-rail-b"] = true, ["half-diagonal-rail"] = true}
 local BELT = {["transport-belt"] = true, ["underground-belt"] = true, splitter = true}
 for _, t in ipairs(helpers.json_to_table(ARGS)) do
   local e = s.find_entities_filtered{name = t.name, position = t.position, radius = 0.6, force = "player", limit = 1}[1]
   if e and e.type ~= "electric-pole" and e.prototype.electric_energy_source_prototype and not e.is_connected_to_electric_network() then
     out[#out + 1] = string.format("電気が来ていない: %s (%g, %g)。電柱の給電の範囲の外", e.name, e.position.x, e.position.y)
+  end
+  if e and e.type == "logistic-container" and not s.find_logistic_network_by_position(e.position, "player") then
+    out[#out + 1] = string.format("ロボットの網の外: %s (%g, %g)。ロボットポートの届く範囲に入れる", e.name, e.position.x, e.position.y)
+  end
+  if e and not NARROW[e.type] then
+    for _, g in pairs(s.find_entities_filtered{type = "gate", position = e.position, radius = 3, force = "player"}) do
+      local x, y, b = g.position.x, g.position.y, e.bounding_box
+      local function line(dx, dy) return s.count_entities_filtered{type = {"wall", "gate"}, position = {x + dx, y + dy}, radius = 0.4} > 0 end
+      local across = line(1, 0) or line(-1, 0)
+      local in_way = across and b.left_top.x < x + 0.5 and b.right_bottom.x > x - 0.5 and b.left_top.y < y + 1.5 and b.right_bottom.y > y - 1.5
+        or not across and b.left_top.y < y + 0.5 and b.right_bottom.y > y - 0.5 and b.left_top.x < x + 1.5 and b.right_bottom.x > x - 1.5
+      if in_way then
+        out[#out + 1] = string.format("門の前: %s (%g, %g) が門 (%g, %g) をふさいでいる", e.name, e.position.x, e.position.y, x, y)
+        break
+      end
+    end
   end
   if e and e.type == "inserter" and e.pickup_target and BELT[e.pickup_target.type] and e.drop_target
      and (e.drop_target.type == "container" or e.drop_target.type == "logistic-container") and not e.get_filter(1) then
