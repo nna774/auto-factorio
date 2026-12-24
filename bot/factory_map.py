@@ -458,7 +458,7 @@ def render(m):
     lines.append(f"- 電柱: {m['poles']} 本")
     for nw in sorted(m.get("power") or [], key=lambda n: -n["cap"])[:3]:
         cap, now = nw["cap"] / 1e6, nw["now"] / 1e6
-        kind = "、".join(k for k in ((f"発電機 {nw['gens']} 台" if nw["gens"] else ""), (f"太陽光 {nw['solar']} 枚" if nw["solar"] else "")) if k)
+        kind = "、".join(k for k in ((f"発電機 {nw['gens']} 台" + (f"（うち {nw['dry']} 台は蒸気が来ていない。出せる量に数えていない）" if nw.get("dry") else "") if nw["gens"] else ""), (f"太陽光 {nw['solar']} 枚" if nw["solar"] else "")) if k)
         lines.append(f"- 発電 {at(nw['at'])} のあたりの電力網: 使用 {now:.1f}MW / 出せる量 {cap:.1f}MW"
                      + (f"（{now / cap * 100:.0f}%）" if cap > 0 else "") + f"、{kind}"
                      + ("。太陽光だけなので夜は止まる" if nw["solar"] and not nw["gens"] else ""))
@@ -469,6 +469,8 @@ def render(m):
                      + ("（【足りない。このままだと停電する】）" if coal["used"] > coal["made"] else ""))
     if dry or weak:
         lines.append(f"- 発電の注意: 燃料切れのボイラー {dry} / 全 {m.get('boilers', 0)} 台、電気が足りない設備 {weak} 台（「出せる量」は、ボイラーに燃料がある時の数）")
+    if m.get("reactors_no_fuel"):
+        lines.append("- 燃料切れの原子炉: " + "、".join(at(p) for p in m["reactors_no_fuel"]))
     stock = defaultdict(list)
     for e in by_type["container"]:
         for name, n in (e.get("contents") or {}).items():
@@ -683,7 +685,7 @@ def render(m):
     lines += ["", "## 発電", ""]
     for nw in sorted(m.get("power") or [], key=lambda n: -n["cap"]):
         cap, now = nw["cap"] / 1e6, nw["now"] / 1e6
-        kind = "、".join(k for k in ((f"発電機 {nw['gens']} 台" if nw["gens"] else ""), (f"太陽光 {nw['solar']} 枚" if nw["solar"] else "")) if k)
+        kind = "、".join(k for k in ((f"発電機 {nw['gens']} 台" + (f"（うち {nw['dry']} 台は蒸気が来ていない。出せる量に数えていない）" if nw.get("dry") else "") if nw["gens"] else ""), (f"太陽光 {nw['solar']} 枚" if nw["solar"] else "")) if k)
         load = f"（{now / cap * 100:.0f}%）" if cap > 0 else ""
         lines.append(f"- 電力網 {at(nw['at'])} のあたり: 今の発電 {now:.1f}MW / 出せる量 {cap:.1f}MW{load}、{kind}"
                      + ("。太陽光は夜に 0 になる" if nw["solar"] and not nw["gens"] else ""))

@@ -2340,6 +2340,15 @@ local function remember_lost(e)
   storage.lost = lost
 end
 
+-- 新しくできた巣。画面では「敵の拠点を発見」の警告が一瞬出るだけなので、次の操作の後に知らせる分を覚える
+local function on_base_built(event)
+  local e = event.entity
+  if not e.valid or e.type ~= "unit-spawner" then return end
+  if not game.forces.player.is_chunk_visible(e.surface, { math.floor(e.position.x / 32), math.floor(e.position.y / 32) }) then return end
+  storage.new_nests = storage.new_nests or {}
+  table.insert(storage.new_nests, { surface = e.surface.name, position = { x = e.position.x, y = e.position.y } })
+end
+
 local function on_died(event)
   local e = event.entity
   if e.valid then remember_lost(e) end
@@ -2424,6 +2433,7 @@ bot.events = {
   [defines.events.on_tick] = on_tick,
   [defines.events.on_script_path_request_finished] = on_path,
   [defines.events.on_entity_died] = on_died,
+  [defines.events.on_biter_base_built] = on_base_built,
   [defines.events.on_entity_damaged] = on_damaged,
 }
 

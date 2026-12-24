@@ -51,7 +51,8 @@ def main():
     mv.set_mode(ep)
 
     events = [json.loads(l) for l in (mv.ROOT / "logs" / ep / "timeline.jsonl").read_text().splitlines()]
-    frames = sorted((int(p.stem), p) for p in (mv.FRAMES / ep).glob("*.[pj][np]g") if p.stat().st_size > 0)
+    events, last = mv.until_end(events)
+    frames = sorted((int(p.stem), p) for p in (mv.FRAMES / ep).glob("*.[pj][np]g") if p.stat().st_size > 0 and int(p.stem) < last)
     says = [ev for ev in events if ev["event"] == "say"]
     idle = mv.idle_spans(events)
     switches = mv.surface_switches(events)
