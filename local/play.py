@@ -246,7 +246,7 @@ def look(query, last_tasks):
     return "使えるのは map bottleneck grid area peek rate recipe find research check"
 
 
-NOISE = re.compile(r"^(目標を \d+ 場面|石炭（直近|注意: 上限のない箱|\s*ok   walk: detour|tick=|inv:|research:|装備:|替えられる:|読み:|長さ:|話が約|操作が短い|「.*」と言っている)")
+NOISE = re.compile(r"^(?:知らせ: )?(目標を \d+ 場面|石炭（直近|注意: 上限のない箱|\s*ok   walk: detour|tick=|inv:|research:|装備:|替えられる:|読み:|長さ:|話が約|操作が短い|「.*」と言っている)")
 
 
 def failed_in(out):
@@ -288,7 +288,7 @@ class Player:
     def state(self):
         if self.a.dry:
             return "位置 (41.5, 32.5)\n持ち物: transport-belt 90、inserter 108、assembling-machine-2 5、stone-furnace 39、coal 438\n研究: rocket-silo 54%"
-        keep = [l for l in act_py("status").splitlines() if re.match(r"tick=|inv:|research:|ALERT|傷んだ", l)]
+        keep = [l for l in act_py("status").splitlines() if re.match(r"tick=|inv:|research:|(知らせ: )?(ALERT|傷んだ)", l)]
         return "\n".join(clip(l, 900) for l in keep)
 
     def places(self):
