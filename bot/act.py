@@ -58,7 +58,7 @@ from pathlib import Path
 ON, LOOK = "", {"x": 0, "y": 0}
 ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
-            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop"}
+            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop"}
 
 LOGS = Path(__file__).resolve().parent.parent / "logs"
 # 撮影中の話数（logs/current-episode に "ep01" 等）。無ければ試運転時の置き場所を使う。
@@ -305,7 +305,7 @@ HUB_LUA = ('local out={} local s=game.surfaces[1] local hub=s and s.find_entitie
            'if hub then for _,it in pairs(hub.get_inventory(defines.inventory.hub_main).get_contents()) do out[#out+1]={name=it.name,count=it.count} end end '
            'rcon.print(#out>0 and helpers.table_to_json(out) or "[]")')
 
-DOING = {"ghost": "建てる印を置いている", "tile": "足場の印を置いている", "build_wait": "建つのを見ている", "stow": "荷物を箱に預けている", "board": "ロケットで宇宙へ向かっている", "fly": "宇宙を飛んでいる", "land": "星へ降りている", "walk": "移動中", "mine": "採掘中", "craft": "クラフト中", "place": "設置中",
+DOING = {"ghost": "建てる印を置いている", "tile": "足場の印を置いている", "build_wait": "建つのを見ている", "clear": "撤去の印を付けている", "stow": "荷物を箱に預けている", "board": "ロケットで宇宙へ向かっている", "fly": "宇宙を飛んでいる", "land": "星へ降りている", "walk": "移動中", "mine": "採掘中", "craft": "クラフト中", "place": "設置中",
          "insert": "投入中", "take": "回収中", "wait": "様子見"}
 
 

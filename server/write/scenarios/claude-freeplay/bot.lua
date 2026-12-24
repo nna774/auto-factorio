@@ -992,16 +992,26 @@ handlers.ghost = function(c, task)
     return finish(task, ok, (ok and "upgrade marked: " or "cannot mark upgrade: ") .. old.name .. " -> " .. where)
   end
   local ask = task.underground == "output" and (dir + 8) % 16 or dir
-  if not s.can_place_entity { name = name, position = p, direction = ask, force = c.force, build_check_type = defines.build_check_type.manual_ghost } then
+  local box = prototypes.entity[name].collision_box
+  local r = math.max(box.right_bottom.x, box.right_bottom.y)
+  local area = { { p.x - r, p.y - r }, { p.x + r, p.y + r } }
+  local plants = s.find_entities_filtered { type = { "tree", "simple-entity" }, area = area }
+  -- 木と岩だけがふさいでいるなら、切ってもらう印も一緒に付ける
+  local only_plants = #plants > 0
+  for _, o in pairs(s.find_entities_filtered { area = area, force = c.force }) do
+    if o.type ~= "character" and not o.type:find("robot$") then only_plants = false end
+  end
+  if not s.can_place_entity { name = name, position = p, direction = ask, force = c.force, build_check_type = defines.build_check_type.manual_ghost, forced = only_plants } then
     return finish(task, false, "cannot mark " .. where)
   end
   local e = s.create_entity { name = "entity-ghost", inner_name = name, position = p, direction = dir, force = c.force, type = task.underground }
   if not e then return finish(task, false, "create failed") end
   apply_settings(e, task)
+  for _, t in pairs(plants) do t.order_deconstruction(c.force) end
   finish(task, true, "marked " .. where)
 end
 
--- build_wait: {type="build_wait", ticks=3600?, position?, radius?}  印（ghost と置き換え）が全部建つまで待つ。position を付けると半径の中だけ
+-- build_wait: {type="build_wait", ticks=3600?, position?, radius?}  印（ghost・置き換え・撤去）が全部片付くまで待つ。position を付けると半径の中だけ
 -- unbuild: {type="unbuild", on="つむぎ号", position, name?}  印なら消し、建っている物なら撤去の印を付ける（本体が片付けて荷物に戻す）
 handlers.unbuild = function(c, task)
   local s = surface_of(c, task)
@@ -1019,6 +1029,33 @@ handlers.unbuild = function(c, task)
     return finish(task, tile.order_deconstruction(c.force) ~= nil, "marked for removal: " .. tile.name .. " at " .. serpent.line(task.position))
   end
   finish(task, false, "no entity at " .. serpent.line(task.position))
+end
+
+-- clear: {type="clear", area={{x1,y1},{x2,y2}} か position と radius, name?, cancel?}  建設ロボットに撤去を頼む。
+-- name がなければ木と岩を全部。name を付けると、その名前の物（建物も可）だけ。cancel=true で頼んだ印を取り消す
+handlers.clear = function(c, task)
+  local s = surface_of(c, task)
+  if not task.area and not task.position then return finish(task, false, "clear needs area or position") end
+  local at = task.area and { area = task.area } or { position = pos_of(task.position), radius = task.radius or 5 }
+  local q = { area = at.area, position = at.position, radius = at.radius, name = task.name, to_be_deconstructed = task.cancel or false }
+  if not task.name then q.type = { "tree", "simple-entity" } end
+  local n, outside, where = 0, 0, nil
+  for _, e in pairs(s.find_entities_filtered(q)) do
+    local natural = e.type == "tree" or (e.type == "simple-entity" and e.prototype.count_as_rock_for_filtered_deconstruction)
+    if natural or (task.name and e.force == c.force and e.type ~= "character") then
+      if task.cancel then
+        e.cancel_deconstruction(c.force)
+        n = n + 1
+      elseif not task.on and #s.find_logistic_networks_by_construction_area(e.position, c.force) == 0 then
+        outside, where = outside + 1, where or e.position
+      elseif e.order_deconstruction(c.force) then
+        n = n + 1
+      end
+    end
+  end
+  local msg = (task.cancel and "cancelled " or "marked for removal: ") .. n
+  if outside > 0 then msg = msg .. string.format("; %d out of robot range, e.g. (%.0f, %.0f): use mine or add a roboport", outside, where.x, where.y) end
+  finish(task, n > 0, n + outside > 0 and msg or "nothing to clear there")
 end
 
 -- module: {type="module", position, item, count?}  機械のモジュールの枠を手持ちの item で埋める。前のモジュールは持ち物に戻す
@@ -1415,6 +1452,7 @@ handlers.build_wait = function(c, task)
   local s = surface_of(c, task)
   local n = s.count_entities_filtered { name = task.on and { "entity-ghost", "tile-ghost" } or "entity-ghost", force = c.force, position = at.position, radius = at.radius }
     + s.count_entities_filtered { to_be_upgraded = true, force = c.force, position = at.position, radius = at.radius }
+    + s.count_entities_filtered { to_be_deconstructed = true, position = at.position, radius = at.radius }
   if n == 0 then return finish(task, true, "all built") end
   if task.left <= 0 then finish(task, false, n .. " still not built (see act.py " .. (task.on and "platform)" or "ghosts)")) end
 end

@@ -19,6 +19,12 @@ for _, m in pairs(marks) do
 end
 rcon.print("まだ建っていない印 " .. n .. " 個（置き換えも含む）")
 if #outside > 0 then rcon.print("ロボットポートの範囲の外 " .. #outside .. " 個: " .. table.concat(outside, "、", 1, math.min(5, #outside)) .. "（手で置くか、ロボットポートを足す）") end
+local down, far = 0, 0
+for _, e in pairs(s.find_entities_filtered{to_be_deconstructed = true}) do
+  down = down + 1
+  if #s.find_logistic_networks_by_construction_area(e.position, f) == 0 then far = far + 1 end
+end
+if down > 0 then rcon.print("まだ片付いていない撤去の印 " .. down .. " 個" .. (far > 0 and "（うち " .. far .. " 個はロボットポートの範囲の外）" or "")) end
 for _, g in pairs(groups) do
   local o = {}
   for name, want in pairs(g.need) do
