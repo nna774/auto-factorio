@@ -1196,6 +1196,61 @@ handlers.land = function(c, task)
   task.landing, task.left = true, 7200
 end
 
+-- drop: {type="drop", platform, item, count}  本体の荷物を、いま上にいる星へ落とす。着陸パッドがあればそこへ、なければ (0, 0) のあたりに箱で残る
+handlers.drop = function(c, task)
+  local function landed()
+    local n, at = 0, nil
+    for _, e in pairs(task.ground.find_entities_filtered { name = "cargo-pod-container" }) do n, at = n + 1, at or e.position end
+    return n, at
+  end
+  if task.pods then
+    task.wait = task.wait - 1
+    for _, pod in pairs(task.pods) do
+      if pod.valid then
+        if task.wait <= 0 then finish(task, false, "the pods did not arrive") end
+        return
+      end
+    end
+    local n, at = landed()
+    return finish(task, true, string.format("dropped %d %s to %s in %d pods; %s", task.count, task.item, task.ground.name, #task.pods,
+      at and string.format("%d pod containers on the ground, one at (%.0f, %.0f)", n, at.x, at.y) or "no container on the ground"))
+  end
+  local pf = platform_named(c, task.platform)
+  if not pf then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
+  if not pf.space_location then
+    return finish(task, false, pf.name .. " is flying, not over a planet" .. (task.sent and string.format("; dropped %d so far", task.sent) or ""))
+  end
+  local planet = game.planets[pf.space_location.name]
+  if not planet then return finish(task, false, pf.space_location.name .. " has no ground to drop on") end
+  if not prototypes.item[task.item or ""] or (task.count or 0) < 1 then return finish(task, false, "drop needs an item and a count") end
+  local inv = pf.hub.get_inventory(defines.inventory.hub_main)
+  if not task.sent then
+    local have = inv.get_item_count(task.item)
+    if have < task.count then return finish(task, false, string.format("only %d %s on %s", have, task.item, pf.name)) end
+    task.ground, task.sent, task.out = planet.surface or planet.create_surface(), 0, {}
+  end
+  local pod = pf.hub.create_cargo_pod()
+  if not pod then
+    task.tries = (task.tries or 0) + 1
+    if task.tries > 1800 then finish(task, false, string.format("no free hatch on the hub; dropped %d so far", task.sent)) end
+    return
+  end
+  task.tries = 0
+  local want = math.min(task.count - task.sent, inv.get_item_count(task.item))
+  local n = want > 0 and pod.get_inventory(defines.inventory.cargo_unit).insert { name = task.item, count = want } or 0
+  if n == 0 then
+    pod.destroy()
+    return finish(task, false, string.format("could not load the pod; dropped %d so far", task.sent))
+  end
+  inv.remove { name = task.item, count = n }
+  local pad = task.ground.find_entities_filtered { type = "cargo-landing-pad", force = c.force, limit = 1 }[1]
+  pod.cargo_pod_destination = pad and { type = defines.cargo_destination.station, station = pad }
+    or { type = defines.cargo_destination.surface, surface = task.ground, position = { 0, 0 } }
+  task.sent = task.sent + n
+  task.out[#task.out + 1] = pod
+  if task.sent >= task.count then task.pods, task.wait = task.out, 7200 end
+end
+
 handlers.build_wait = function(c, task)
   task.left = (task.left or task.ticks or 3600) - 1
   if task.left > 0 and task.left % 30 ~= 0 then return end

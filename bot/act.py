@@ -58,7 +58,7 @@ from pathlib import Path
 ON, LOOK = "", {"x": 0, "y": 0}
 ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
-            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt"}
+            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop"}
 
 LOGS = Path(__file__).resolve().parent.parent / "logs"
 # 撮影中の話数（logs/current-episode に "ep01" 等）。無ければ試運転時の置き場所を使う。
