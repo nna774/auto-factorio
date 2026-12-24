@@ -427,6 +427,32 @@ end
 
 local NEAR_ENOUGH = 5
 
+-- まっすぐ行く線の上で道をふさぐ物と、通れるようにする手
+local function in_the_way(c, from, to)
+  local len, s, n, walls = dist(from, to), c.surface, { water = 0, lava = 0, cliff = 0, building = 0 }, nil
+  for i = 1, math.floor(len) do
+    local p = { x = from.x + (to.x - from.x) * i / len, y = from.y + (to.y - from.y) * i / len }
+    local t = s.get_tile(p.x, p.y)
+    if t.valid and t.collides_with("player") then
+      local k = t.name:find("lava", 1, true) and "lava" or "water"
+      n[k] = n[k] + 1
+    end
+    for _, e in pairs(s.find_entities_filtered { area = { { p.x - 0.4, p.y - 0.4 }, { p.x + 0.4, p.y + 0.4 } } }) do
+      if e.type == "wall" then walls = walls or e.position
+      elseif e.type == "cliff" then n.cliff = n.cliff + 1
+      elseif e.type ~= "gate" and e.force == c.force and e.prototype.collision_mask.layers.player then n.building = n.building + 1 end
+    end
+  end
+  local function can(recipe) return c.force.recipes[recipe] and c.force.recipes[recipe].enabled end
+  local out = {}
+  if walls then out[#out + 1] = string.format("wall at (%.0f, %.0f): a gate opens it", walls.x, walls.y) end
+  if n.water > 0 then out[#out + 1] = string.format("water ~%d tiles: %s", n.water, can("landfill") and string.format("a 2-wide bridge takes ~%d landfill", n.water * 2) or "no landfill yet") end
+  if n.lava > 0 then out[#out + 1] = string.format("lava ~%d tiles: %s", n.lava, can("foundation") and string.format("~%d foundation", n.lava * 2) or "cannot be filled yet, go around") end
+  if n.cliff > 0 then out[#out + 1] = "cliff: " .. (can("cliff-explosives") and "cliff-explosives can clear it" or "cannot be blasted yet, go around") end
+  if n.building > 0 then out[#out + 1] = "own buildings or pipes" end
+  return #out > 0 and table.concat(out, "; ") or "nothing on the line itself; look at the farthest point"
+end
+
 -- walk: {type="walk", position={x,y}, radius?}
 handlers.walk = function(c, task)
   if c.hub then return finish(task, false, "aboard a space platform; land first (use --on to build here)") end
@@ -450,7 +476,7 @@ handlers.walk = function(c, task)
         end
       end
       if len > straight * 1.4 and len - straight > 20 then
-        notes[#notes + 1] = string.format("detour: walked ~%.0f tiles for %.0f straight, farthest off the line at (%.0f, %.0f); a gate in the wall on the straight line may shorten it", len, straight, far.x, far.y)
+        notes[#notes + 1] = string.format("detour: walked ~%.0f tiles for %.0f straight, farthest off the line at (%.0f, %.0f); on the straight line: %s", len, straight, far.x, far.y, in_the_way(c, task.start, goal))
       end
     end
     if task.train_wait then
