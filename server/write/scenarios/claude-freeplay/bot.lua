@@ -274,11 +274,29 @@ local function approach_point(c, target, keep)
 end
 
 -- 発射台に重なっている手の届かない部品と、箱の上を飛ぶロボット
-local NOT_TARGET = { character = true, ["logistic-robot"] = true, ["construction-robot"] = true, ["rocket-silo-rocket"] = true, ["rocket-silo-rocket-shadow"] = true, ["cargo-pod"] = true,
+local NOT_TARGET = { character = true, ["item-request-proxy"] = true, ["logistic-robot"] = true, ["construction-robot"] = true, ["rocket-silo-rocket"] = true, ["rocket-silo-rocket-shadow"] = true, ["cargo-pod"] = true,
   corpse = true, ["rail-remnants"] = true, fire = true, stream = true, projectile = true, beam = true, sticker = true, explosion = true, ["smoke-with-trigger"] = true }
 
+-- on = "つむぎ号" か on = "nauvis" の付いた作業は、つむぎがそこにいなくても、その画面を開いて行う。返す 2 つ目は、プラットフォームの時だけある
+local function surface_of(c, task)
+  if not task.on then return c.surface end
+  local planet = game.planets[task.on]
+  if planet and planet.surface then return planet.surface end
+  for _, pf in pairs(c.force.platforms) do
+    if pf.valid and pf.name == task.on and pf.surface then return pf.surface, pf end
+  end
+  error("no planet or space platform named " .. tostring(task.on))
+end
+
+-- 離れた星では建設ロボットしか手を出せない。ロボットの範囲の外なら、結果に付ける一言を返す
+local function beyond_robots(c, task, p)
+  local s, pf = surface_of(c, task)
+  if not task.on or pf or #s.find_logistic_networks_by_construction_area(p, c.force) > 0 then return "" end
+  return "; OUT OF ROBOT RANGE, nobody will come here"
+end
+
 local function find_target_entity(c, task)
-  local s = c.surface
+  local s = surface_of(c, task)
   local p = pos_of(task.position)
   local best, bd
   for _, e in pairs(s.find_entities_filtered { position = p, radius = 0.8, name = task.name }) do
@@ -307,15 +325,6 @@ local function reach_or_walk(c, task, e)
 end
 
 local handlers = {}
-
--- on = "つむぎ号" の付いた作業は、地上にいたまま、そのプラットフォームの画面を開いて行う
-local function surface_of(c, task)
-  if not task.on then return c.surface end
-  for _, pf in pairs(c.force.platforms) do
-    if pf.valid and pf.name == task.on and pf.surface then return pf.surface, pf end
-  end
-  error("no space platform named " .. tostring(task.on))
-end
 
 -- 酸や火の中心からこの距離までは踏んだとみなす。唾吐きとワームの酸は半径 1〜2
 local ACID_NEAR = 2
@@ -1102,7 +1111,7 @@ handlers.ghost = function(c, task)
   local old = replaceable_at(s, c.force, name, p, dir)
   if old and old.type ~= "entity-ghost" and old.direction == dir then
     local ok = old.order_upgrade { target = name, force = c.force }
-    return finish(task, ok, (ok and "upgrade marked: " or "cannot mark upgrade: ") .. old.name .. " -> " .. where)
+    return finish(task, ok, (ok and "upgrade marked: " or "cannot mark upgrade: ") .. old.name .. " -> " .. where .. beyond_robots(c, task, p))
   end
   local ask = task.underground == "output" and (dir + 8) % 16 or dir
   local box = prototypes.entity[name].collision_box
@@ -1121,7 +1130,7 @@ handlers.ghost = function(c, task)
   if not e then return finish(task, false, "create failed") end
   apply_settings(e, task)
   for _, t in pairs(plants) do t.order_deconstruction(c.force) end
-  finish(task, true, "marked " .. where)
+  finish(task, true, "marked " .. where .. beyond_robots(c, task, p))
 end
 
 -- build_wait: {type="build_wait", ticks=3600?, position?, radius?}  印（ghost・置き換え・撤去）が全部片付くまで待つ。position を付けると半径の中だけ
@@ -1133,7 +1142,7 @@ handlers.unbuild = function(c, task)
       local what = (e.type == "entity-ghost" or e.type == "tile-ghost") and "mark removed: " .. e.ghost_name or "marked for removal: " .. e.name
       local ok = true
       if e.type == "entity-ghost" or e.type == "tile-ghost" then e.destroy() else ok = e.order_deconstruction(c.force) end
-      return finish(task, ok, what .. " at " .. serpent.line(task.position))
+      return finish(task, ok, what .. " at " .. serpent.line(task.position) .. beyond_robots(c, task, e.valid and e.position or pos_of(task.position)))
     end
   end
   local p = pos_of(task.position)
@@ -1147,7 +1156,7 @@ end
 -- clear: {type="clear", area={{x1,y1},{x2,y2}} か position と radius, name?, items?, cancel?}  建設ロボットに撤去を頼む。
 -- items=true は床に落ちている物だけを拾ってもらう。name がなければ木と岩を全部。name を付けると、その名前の物（建物も可）だけ。cancel=true で頼んだ印を取り消す
 handlers.clear = function(c, task)
-  local s = surface_of(c, task)
+  local s, platform = surface_of(c, task)
   if not task.area and not task.position then return finish(task, false, "clear needs area or position") end
   local at = task.area and { area = task.area } or { position = pos_of(task.position), radius = task.radius or 5 }
   local q = { area = at.area, position = at.position, radius = at.radius, name = task.name, to_be_deconstructed = task.cancel or false }
@@ -1159,7 +1168,7 @@ handlers.clear = function(c, task)
       if task.cancel then
         e.cancel_deconstruction(c.force)
         n = n + 1
-      elseif not task.on and #s.find_logistic_networks_by_construction_area(e.position, c.force) == 0 then
+      elseif not platform and #s.find_logistic_networks_by_construction_area(e.position, c.force) == 0 then
         outside, where = outside + 1, where or e.position
       elseif e.order_deconstruction(c.force) then
         n = n + 1
@@ -1202,7 +1211,7 @@ handlers.module = function(c, task)
     if e.item_request_proxy then e.item_request_proxy.destroy() end
     local x = e.surface.create_entity { name = "item-request-proxy", position = e.position, force = c.force, target = e,
       modules = { { id = { name = task.item, quality = "normal" }, items = { in_inventory = ask } } }, removal_plan = out }
-    return finish(task, x ~= nil, string.format("marked %d %s for %s", #ask, task.item, e.name))
+    return finish(task, x ~= nil, string.format("marked %d %s for %s", #ask, task.item, e.name) .. beyond_robots(c, task, e.position))
   end
   if not reach_or_walk(c, task, e) then return end
   local want, put, back = math.min(task.count or #inv, #inv), 0, {}
@@ -1240,7 +1249,7 @@ end
 
 -- chest_request: {type="chest_request", position, item, count}  要求チェストにロボットが運ぶ品と数を決める（count 0 で取り消し）
 handlers.chest_request = function(c, task)
-  local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 0.8, type = "logistic-container", force = c.force, limit = 1 }[1]
+  local e = surface_of(c, task).find_entities_filtered { position = pos_of(task.position), radius = 0.8, type = "logistic-container", force = c.force, limit = 1 }[1]
   local point = e and e.get_requester_point()
   if not point then return finish(task, false, "no requester chest at " .. serpent.line(task.position)) end
   if not prototypes.item[task.item or ""] then return finish(task, false, "no item " .. tostring(task.item)) end
@@ -1268,7 +1277,7 @@ end
 
 -- pad_request: {type="pad_request", position, item, count}  着陸パッドが宇宙から取り寄せる品と数を決める（count 0 で取り消し）
 handlers.pad_request = function(c, task)
-  local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 5, type = "cargo-landing-pad", force = c.force, limit = 1 }[1]
+  local e = surface_of(c, task).find_entities_filtered { position = pos_of(task.position), radius = 5, type = "cargo-landing-pad", force = c.force, limit = 1 }[1]
   if not e then return finish(task, false, "no cargo landing pad at " .. serpent.line(task.position)) end
   if not prototypes.item[task.item or ""] then return finish(task, false, "no item " .. tostring(task.item)) end
   local point = e.get_logistic_point()[1]
@@ -1562,12 +1571,12 @@ handlers.build_wait = function(c, task)
   task.left = (task.left or task.ticks or 3600) - 1
   if task.left > 0 and task.left % 30 ~= 0 then return end
   local at = task.position and { position = pos_of(task.position), radius = task.radius or 30 } or {}
-  local s = surface_of(c, task)
+  local s, platform = surface_of(c, task)
   local n = s.count_entities_filtered { name = task.on and { "entity-ghost", "tile-ghost" } or "entity-ghost", force = c.force, position = at.position, radius = at.radius }
     + s.count_entities_filtered { to_be_upgraded = true, force = c.force, position = at.position, radius = at.radius }
     + s.count_entities_filtered { to_be_deconstructed = true, position = at.position, radius = at.radius }
   if n == 0 then return finish(task, true, "all built") end
-  if task.left <= 0 then finish(task, false, n .. " still not built (see act.py " .. (task.on and "platform)" or "ghosts)")) end
+  if task.left <= 0 then finish(task, false, n .. " still not built (see act.py " .. (platform and "platform)" or "ghosts)")) end
 end
 
 -- request: {type="request", item, count, max_wait?}  物流ロボットに、手持ちが count 個になるまで運ばせる。count = 0 で注文をやめる
@@ -1640,7 +1649,7 @@ end
 -- tile: {type="tile", item="landfill", positions={{x,y},...}} か area={{x1,y1},{x2,y2}}  埋め立て材などのタイルを置く。
 -- 届く所から置き、届く所がなくなったら次の所へ自分で歩く。埋め立て材は水の上だけ、ほかは水でない所だけに置く
 handlers.tile = function(c, task)
-  local s = surface_of(c, task)
+  local s, platform = surface_of(c, task)
   local ip = prototypes.item[task.item or "landfill"]
   local res = ip and ip.place_as_tile_result
   if not res then return finish(task, false, "not a tile item: " .. tostring(task.item)) end
@@ -1655,22 +1664,22 @@ handlers.tile = function(c, task)
     for _, q in pairs(task.positions or {}) do local p = pos_of(q) task.todo[#task.todo + 1] = { x = math.floor(p.x), y = math.floor(p.y) } end
   end
   local want = res.result.name
-  if task.on then
-    local n = 0
-    for _, t in ipairs(task.todo) do
-      if s.get_tile(t.x, t.y).name ~= want and not s.find_entities_filtered { type = "tile-ghost", position = { t.x + 0.5, t.y + 0.5 }, limit = 1 }[1] then
-        s.create_entity { name = "tile-ghost", inner_name = want, position = { t.x + 0.5, t.y + 0.5 }, force = c.force }
-        n = n + 1
-      end
-    end
-    return finish(task, true, "marked " .. n .. " " .. want)
-  end
   local is_fill = task.item == nil or task.item == "landfill"
   local function needs(t)
     local tile = s.get_tile(t.x, t.y)
     if tile.name == want then return false end
     local water = tile.prototype.collision_mask.layers["water_tile"] ~= nil
     return water == is_fill
+  end
+  if task.on then
+    local n = 0
+    for _, t in ipairs(task.todo) do
+      if (platform or needs(t)) and s.get_tile(t.x, t.y).name ~= want and not s.find_entities_filtered { type = "tile-ghost", position = { t.x + 0.5, t.y + 0.5 }, limit = 1 }[1] then
+        s.create_entity { name = "tile-ghost", inner_name = want, position = { t.x + 0.5, t.y + 0.5 }, force = c.force }
+        n = n + 1
+      end
+    end
+    return finish(task, true, "marked " .. n .. " " .. want)
   end
   local rest, put = {}, {}
   for _, t in ipairs(task.todo) do
@@ -1707,7 +1716,7 @@ end
 
 -- station: {type="station", position, name}  列車の駅の名前を変える
 handlers.station = function(c, task)
-  local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 2, type = "train-stop", force = c.force, limit = 1 }[1]
+  local e = surface_of(c, task).find_entities_filtered { position = pos_of(task.position), radius = 2, type = "train-stop", force = c.force, limit = 1 }[1]
   if not e then return finish(task, false, "no train stop near " .. serpent.line(task.position)) end
   e.backer_name = task.name
   finish(task, true, "train stop at " .. serpent.line(e.position) .. " is now " .. task.name)
@@ -1717,7 +1726,7 @@ end
 -- 機関車のそばの列車の時刻表を決め、自動運転にする（manual=true で手動に戻す）。wait の type は full・empty・time・inactivity、
 -- 液体や品の量で待つなら {type="fluid_count", fluid="crude-oil", count=10000}（item_count なら item=...、comparator 既定は ≥）
 handlers.train = function(c, task)
-  local loco = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 4, type = { "locomotive", "cargo-wagon", "fluid-wagon" }, force = c.force, limit = 1 }[1]
+  local loco = surface_of(c, task).find_entities_filtered { position = pos_of(task.position), radius = 4, type = { "locomotive", "cargo-wagon", "fluid-wagon" }, force = c.force, limit = 1 }[1]
   if not loco then return finish(task, false, "no train near " .. serpent.line(task.position)) end
   local t = loco.train
   if task.schedule then
@@ -1897,6 +1906,46 @@ handlers.rail_line = function(c, task)
   task.done_n = task.done_n + 1
 end
 
+-- 離れた所から、弾と燃料をロボットに運んでもらう印を付ける
+local function ask_insert(c, task, e)
+  local item = prototypes.item[task.item or ""]
+  if not item then return finish(task, false, "no item " .. tostring(task.item)) end
+  if e.type == "entity-ghost" then
+    -- 建つ前の印にも頼める。建ったすぐ後に、ロボットが入れる
+    local proto = e.ghost_prototype
+    local inv = item.type == "ammo" and proto.type == "ammo-turret" and defines.inventory.turret_ammo
+      or item.fuel_value > 0 and proto.burner_prototype and defines.inventory.fuel
+    if not inv then return finish(task, false, "robots cannot bring " .. task.item .. " to " .. e.ghost_name) end
+    local n, plan = math.min(task.count or item.stack_size, item.stack_size), {}
+    for _, p in pairs(e.insert_plan) do if p.id.name ~= task.item then plan[#plan + 1] = p end end
+    plan[#plan + 1] = { id = { name = task.item, quality = "normal" }, items = { in_inventory = { { inventory = inv, stack = 0, count = n } } } }
+    e.insert_plan = plan
+    return finish(task, true, string.format("robots will bring %d %s once %s is built", n, task.item, e.ghost_name) .. beyond_robots(c, task, e.position))
+  end
+  local inv = item.type == "ammo" and e.type == "ammo-turret" and e.get_inventory(defines.inventory.turret_ammo) or item.fuel_value > 0 and e.get_fuel_inventory()
+  if not inv then return finish(task, false, "from far away robots can only bring ammo to turrets and fuel to burners, not " .. task.item .. " to " .. e.name) end
+  local left, slots = task.count or item.stack_size, {}
+  for i = 1, #inv do
+    local st = inv[i]
+    local room = st.valid_for_read and (st.name == task.item and item.stack_size - st.count or 0) or item.stack_size
+    local n = math.min(left, room)
+    if n > 0 then
+      slots[#slots + 1] = { inventory = inv.index, stack = i - 1, count = n }
+      left = left - n
+    end
+  end
+  if #slots == 0 then return finish(task, false, "no room for " .. task.item .. " in " .. e.name) end
+  local plan, removal = { { id = { name = task.item, quality = "normal" }, items = { in_inventory = slots } } }, {}
+  local old = e.item_request_proxy
+  if old then
+    for _, p in pairs(old.insert_plan) do if p.id.name ~= task.item then plan[#plan + 1] = p end end
+    removal = old.removal_plan
+    old.destroy()
+  end
+  local x = e.surface.create_entity { name = "item-request-proxy", position = e.position, force = c.force, target = e, modules = plan, removal_plan = removal }
+  finish(task, x ~= nil, string.format("robots will bring %d %s to %s", (task.count or item.stack_size) - left, task.item, e.name) .. beyond_robots(c, task, e.position))
+end
+
 -- insert: {type="insert", position, name?(entity), item, count}
 -- recipe: {type="recipe", position={x,y}, recipe=...}  手の届く組立機のレシピを決める
 handlers.recipe = function(c, task)
@@ -1930,6 +1979,7 @@ end
 handlers.insert = function(c, task)
   local e = find_target_entity(c, task)
   if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
+  if task.on then return ask_insert(c, task, e) end
   if not reach_or_walk(c, task, e) then return end
   local have = c.get_item_count(task.item)
   local n = math.min(have, task.count or have)
@@ -2198,6 +2248,7 @@ local function on_damaged(event)
   a.last = game.tick
   a.hits = a.hits + 1
   a.position = { x = e.position.x, y = e.position.y }
+  a.surface = e.surface.name
   a.names[e.name] = true
 end
 
@@ -2207,8 +2258,8 @@ local function attack_alert(c, task)
   a.alerted = true
   local names = {}
   for n in pairs(a.names) do names[#names + 1] = n end
-  suspend(c, string.format("under attack: %s at (%.1f, %.1f), %d tiles from you", table.concat(names, ", "),
-    a.position.x, a.position.y, dist(a.position, c.position)))
+  suspend(c, string.format("under attack: %s at (%.1f, %.1f), %s", table.concat(names, ", "), a.position.x, a.position.y,
+    a.surface == c.surface.name and string.format("%d tiles from you", dist(a.position, c.position)) or "on " .. a.surface .. ", far from you"))
 end
 
 local HURT_RECENT = 60
@@ -2525,7 +2576,7 @@ local function status()
     current = storage.queue[1] and storage.queue[1].type or nil,
     damaged = #damaged_near(c, 30),
     under_attack = storage.attack and game.tick - storage.attack.last <= ATTACK_QUIET
-      and { position = storage.attack.position, since = storage.attack.first, last = storage.attack.last } or nil,
+      and { position = storage.attack.position, surface = storage.attack.surface ~= c.surface.name and storage.attack.surface or nil, since = storage.attack.first, last = storage.attack.last } or nil,
     finished = done,
   })
 end

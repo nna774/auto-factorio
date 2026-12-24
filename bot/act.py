@@ -39,6 +39,9 @@
   act.py --on <名前> [--look X,Y] <命令> ...
                                 つむぎは地上にいたまま、そのプラットフォームに向けて打つ。使える命令は do・say・check・spot <設備>（置ける所）・area・grid・peek・states・belts・fluid。
                                 do の place は印になり、本体が荷物から建てる。mine は撤去の印。カメラは --look（省くと 0,0）を映す
+  act.py --on ナウヴィス [--look X,Y] <命令> ...
+                                別の星か宇宙にいる間、離れた星に向けて打つ。place は印になり、その星のロボットが倉庫の物で建てる。insert はタレットの弾と燃料だけ。
+                                --look を省くと、最初の task の場所を映す。map・ghosts・stock・nests・bottleneck・trace なども使える
   act.py thumb X,Y epNN [zoom] サムネイル用に GUI なし・昼のスクショを thumb/epNN.png に撮る
   act.py power                  今の発電と出せる量、燃料切れのボイラーと原子炉
   act.py save <name>            サーバーで <name>.zip にセーブし、書き終えるまで待つ
@@ -63,9 +66,14 @@ from pathlib import Path
 
 # --on で向けているプラットフォームの名前と、カメラの中心
 ON, LOOK = "", {"x": 0, "y": 0}
+LOOK_GIVEN = False
+PLANETS = {"ナウヴィス": "nauvis", "ヴルカヌス": "vulcanus", "フルゴラ": "fulgora", "グレバ": "gleba", "アクィロ": "aquilo"}
 ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
             "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop"}
+PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power")
+PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "halt", "drop")},
+                **{k: k for k in ("insert", "set_bar", "chest_request", "pad_request", "station", "train")}}
 
 LOGS = Path(__file__).resolve().parent.parent / "logs"
 # 撮影中の話数（logs/current-episode に "ep01" 等）。無ければ試運転時の置き場所を使う。
@@ -90,17 +98,18 @@ from rcon import RCON
 
 
 class SurfaceRCON(RCON):
-    """Lua の game.surfaces[1] を、つむぎが今いる星の面に向ける。--on の時は、そのプラットフォームの面に向ける"""
+    """Lua の game.surfaces[1] を、つむぎが今いる星の面に向ける。--on の時は、その星かプラットフォームの面に向ける"""
 
     def lua(self, code):
         here = ('(function() local c=remote.call("claude","character") return c and c.valid and c.surface or game.surfaces[1] end)()' if not ON else
+                f'game.surfaces["{PLANETS[ON]}"]' if ON in PLANETS else
                 f"(function() for _,p in pairs(game.forces.player.platforms) do if p.name=={lua_str(ON)} and p.surface then return p.surface end end end)()")
         return super().lua(code.replace("game.surfaces[1]", here))
 
 
-def aim_at_platform(argv):
+def aim_away(argv):
     """先頭の --on と --look を外し、向け先を決める"""
-    global ON, LOOK
+    global ON, LOOK, LOOK_GIVEN
     while argv[1:2] and argv[1] in ("--on", "--look"):
         flag, value = argv[1:3]
         del argv[1:3]
@@ -108,16 +117,32 @@ def aim_at_platform(argv):
             ON = value
         else:
             x, y = (float(v) for v in value.split(","))
-            LOOK = {"x": x, "y": y}
-    if ON and argv[1] not in ON_COMMANDS:
-        sys.exit(f"--on で使えるのは {'・'.join(ON_COMMANDS)} だけ")
+            LOOK, LOOK_GIVEN = {"x": x, "y": y}, True
+    usable = PLANET_COMMANDS if ON in PLANETS else ON_COMMANDS
+    if ON and argv[1] not in usable:
+        sys.exit(f"--on {ON} で使えるのは {'・'.join(usable)} だけ")
 
 
 def for_platform(tasks):
-    """地上と同じ書き方の task を、プラットフォームに印を置く形に直す"""
-    if extra := {str(t.get("type")) for t in tasks} - set(ON_TASKS):
-        sys.exit(f"--on では使えない task: {'、'.join(sorted(extra))}。つむぎは地上にいるので、使えるのは {'・'.join(ON_TASKS)}。何も積んでいない")
-    return [{**t, "type": ON_TASKS[t["type"]], **({} if t["type"] in ("wait", "craft", "fly") else {"on": ON})} for t in tasks]
+    """地上と同じ書き方の task を、プラットフォームか離れた星に印を置く形に直す"""
+    usable = PLANET_TASKS if ON in PLANETS else ON_TASKS
+    if extra := {str(t.get("type")) for t in tasks} - set(usable):
+        sys.exit(f"--on {ON} では使えない task: {'、'.join(sorted(extra))}。つむぎはそこにいないので、使えるのは {'・'.join(usable)}。何も積んでいない")
+    return [{**t, "type": usable[t["type"]], **({} if t["type"] in ("wait", "craft", "fly") else {"on": PLANETS.get(ON, ON)})} for t in tasks]
+
+
+def look_at_planet(r, tasks):
+    """離れた星では、映す所を決める。レーダーの届かない所は、画面では見えないので映さない"""
+    global LOOK
+    if not LOOK_GIVEN:
+        spots = [t["position"] for t in tasks if t.get("position")]
+        if not spots:
+            sys.exit(f"--on {ON} では、映す所を --look X,Y で決める。何も積んでいない")
+        p = spots[0]
+        LOOK = {"x": p["x"], "y": p["y"]} if isinstance(p, dict) else {"x": p[0], "y": p[1]}
+    x, y = int(LOOK["x"] // 32), int(LOOK["y"] // 32)
+    if r.lua(f"rcon.print(game.forces.player.is_chunk_visible(game.surfaces[1], {{{x},{y}}}))").strip() != "true":
+        sys.exit(f"{ON} の ({LOOK['x']:g}, {LOOK['y']:g}) は今見えていない（レーダーの届く範囲の外）。見える所を --look で決めるか、レーダーを足す。何も積んでいない")
 
 
 def last_shot():
@@ -326,6 +351,11 @@ end
 HUB_LUA = ('local out={} local s=game.surfaces[1] local hub=s and s.find_entities_filtered{type="space-platform-hub",limit=1}[1] '
            'if hub then for _,it in pairs(hub.get_inventory(defines.inventory.hub_main).get_contents()) do out[#out+1]={name=it.name,count=it.count} end end '
            'rcon.print(#out>0 and helpers.table_to_json(out) or "[]")')
+# 画面に入り切るように、数の多い 60 種類だけ
+DEPOT_LUA = ('local net=game.surfaces[1].find_closest_logistic_network_by_position({%s,%s},"player") local out={} '
+             'for _,it in pairs(net and net.get_contents() or {}) do out[#out+1]={name=it.name,count=it.count} end '
+             'table.sort(out,function(a,b) return a.count>b.count end) for i=#out,61,-1 do out[i]=nil end '
+             'rcon.print(#out>0 and helpers.table_to_json(out) or "[]")')
 
 DOING = {"ghost": "建てる印を置いている", "tile": "足場の印を置いている", "build_wait": "建つのを見ている", "clear": "撤去の印を付けている", "stow": "荷物を箱に預けている", "board": "ロケットで宇宙へ向かっている", "fly": "宇宙を飛んでいる", "land": "星へ降りている", "walk": "移動中", "mine": "採掘中", "craft": "クラフト中", "place": "設置中",
          "insert": "投入中", "take": "回収中", "wait": "様子見"}
@@ -386,8 +416,8 @@ def update_hud(r, st, look=None):
     doing = DOING.get(st.get("current"), "考え中") if st.get("current") else "考え中"
     data = {"goal": current_goal(), "doing": doing, "inv": st.get("inventory", []), "title": NAME, "held": "持ち物"}
     if ON:
-        data |= {"title": f"つむぎ → {ON}", "held": f"{ON}の荷物", "away": True}
-        data["inv"] = json.loads(r.lua(HUB_LUA).strip() or "[]") or []
+        data |= {"title": f"つむぎ → {ON}", "held": f"{ON}の倉庫" if ON in PLANETS else f"{ON}の荷物", "away": True}
+        data["inv"] = json.loads(r.lua(DEPOT_LUA % (LOOK["x"], LOOK["y"]) if ON in PLANETS else HUB_LUA).strip() or "[]") or []
     r.lua(HUD_LUA % lua_str(json.dumps(data, ensure_ascii=False)))
 
 
@@ -401,7 +431,7 @@ def start_recording(r, st, zoom=ZOOM, first=True):
     画像は camera/write/script-output/frames/ に溜まる。
     """
     r.lua(f'remote.call("claude","set","rec",{{dir="{FRAME_DIR}",every={SHOT_EVERY_TICKS},zoom={zoom}'
-          + (f',on={lua_str(ON)},position={{x={LOOK["x"]},y={LOOK["y"]}}}' if ON else "") + '})')
+          + (f',on={lua_str(PLANETS.get(ON, ON))},position={{x={LOOK["x"]},y={LOOK["y"]}}}' if ON else "") + '})')
     if first:
         shoot_still(r, st, zoom)
 
@@ -592,7 +622,7 @@ def show(st, every=False, brief=False):
         ua = st["under_attack"]
         a = ua["position"]
         ago = (st["tick"] - ua.get("last", st["tick"])) / 60
-        print(f'結果の知らせ: ALERT: 建物が攻撃されている ({a["x"]:.1f}, {a["y"]:.1f})、最後の被弾は {ago:.0f} 秒前'
+        print(f'結果の知らせ: ALERT: {ua["surface"] + " の" if ua.get("surface") else ""}建物が攻撃されている ({a["x"]:.1f}, {a["y"]:.1f})、最後の被弾は {ago:.0f} 秒前'
               '（10 秒被弾がなければ消える）')
     finished = st.get("finished", [])
     plain = {}
@@ -788,7 +818,7 @@ def show_beacons(r, tasks, planned):
 
 
 LEFT_GHOSTS_LUA = (
-    'local c=remote.call("claude","character") if not c or c.surface.platform then return end local s=c.surface local f=c.force local by,o={},{} '
+    'local c=remote.call("claude","character") local s=game.surfaces[1] if not c or s.platform then return end local f=c.force local by,o={},{} '
     'local function add(what,p) local b=by[what] or {n=0} by[what]=b b.n=b.n+1 '
     'local d=((p.x-c.position.x)^2+(p.y-c.position.y)^2)^0.5 if not b.d or d<b.d then b.d=d b.p=p end end '
     'for _,g in pairs(s.find_entities_filtered{name="entity-ghost",force=f}) do '
@@ -797,7 +827,7 @@ LEFT_GHOSTS_LUA = (
     'if #s.find_logistic_networks_by_construction_area(e.position,f)==0 then add("撤去の印 "..e.name,e.position) end end '
     'for _,e in pairs(s.find_entities_filtered{type="logistic-container",force=f}) do '
     'if not s.find_logistic_network_by_position(e.position,f) then add("荷物の届かない箱 "..e.name,e.position) end end '
-    'for k,b in pairs(by) do o[#o+1]=string.format("%s %d（近い物は (%g, %g)、%.0f マス先）",k,b.n,b.p.x,b.p.y,b.d) end table.sort(o) '
+    'for k,b in pairs(by) do o[#o+1]=string.format("%s %d（例 (%g, %g)%s）",k,b.n,b.p.x,b.p.y,c.surface==s and string.format("、近い物で %.0f マス先",b.d) or "") end table.sort(o) '
     'rcon.print(table.concat(o,"、"))')
 
 
@@ -1034,7 +1064,7 @@ if __name__ == "__main__":
         record("cut", tick=b, **{"from": a, "to": b})
         print(f"cut {a}-{b}")
         sys.exit(0)
-    aim_at_platform(sys.argv)
+    aim_away(sys.argv)
     if sys.argv[1] == "do":
         # 積む前に断った時も、結果と同じ FAIL で探せるようにする
         plain_exit = sys.exit
@@ -1042,7 +1072,9 @@ if __name__ == "__main__":
     r = SurfaceRCON()
     r.lua("rcon.print(1)")  # 初回の実績無効化警告を吸収
     if ON and r.lua('rcon.print(game.surfaces[1] and 1 or 0)').strip() != "1":
-        sys.exit(f"{ON} という建ったプラットフォームはない（act.py platform で名前を見る）")
+        sys.exit(f"{ON} にはまだ行けない" if ON in PLANETS else f"{ON} という建ったプラットフォームはない（act.py platform で名前を見る）")
+    if ON in PLANETS and r.lua('local c=remote.call("claude","character") rcon.print(c and c.surface==game.surfaces[1] and 1 or 0)').strip() == "1":
+        sys.exit(f"つむぎは今 {ON} にいる。--on を外して打つ")
     cmd = sys.argv[1]
     if cmd == "status":
         st = status(r)
@@ -1072,6 +1104,8 @@ if __name__ == "__main__":
             tasks = [{**t, "type": "ghost"} if t.get("type") == "place" else t for t in (tasks if isinstance(tasks, list) else [tasks])]
         if ON:
             tasks = for_platform(tasks if isinstance(tasks, list) else [tasks])
+        if ON in PLANETS:
+            look_at_planet(r, tasks)
         if TOUR and (extra := {t.get("type") for t in (tasks if isinstance(tasks, list) else [tasks])} - TOUR_TASKS):
             sys.exit(f"ツアーでは工場を変えない。使えるのは {'・'.join(sorted(TOUR_TASKS))} だけ（{'・'.join(map(str, sorted(extra)))} がある）")
         refuse_unknown_types(tasks if isinstance(tasks, list) else [tasks])
@@ -1094,7 +1128,7 @@ if __name__ == "__main__":
                      + ("。--say のセリフも記録していないので、打ち直す時にもう一度付ける" if say_text is not None else ""))
         shown = last_shot()
         if say_text is None and shown and (shown.get("on") or "") != ON:
-            sys.exit(f"直前の場面は{shown.get('on') or '地上'}の絵。地上と宇宙を移る最初の do は、--say を付けて話しながら始める"
+            sys.exit(f"直前の場面は{shown.get('on') or '地上'}の絵。映す場所を移る最初の do は、--say を付けて話しながら始める"
                      "（無言で移ると、その操作は動画に映らない）。積んでいない")
         if say_text is not None:
             # 話してから動く。呼び出しが 1 回で済むので、別々に打つよりトークンが減る
@@ -1123,14 +1157,14 @@ if __name__ == "__main__":
         nudge_split(tl)
         nudge_coal(r, tl)
         nudge_power(r)
-        if not ON:
+        if not ON or ON in PLANETS:
             nudge_left_ghosts(r)
             nudge_portable(r)
             nudge_requests(r)
             nudge_no_fuel(r)
             nudge_train_fuel(r)
             nudge_labs(r)
-        if ON:
+        if ON and ON not in PLANETS:
             print(platform_state(r, ON))
         elif any(t.get("type") in ("ghost", "build_wait") for t in tl) and (stuck := robots_stuck(r)):
             print(f"結果の知らせ: {stuck}")
@@ -1142,7 +1176,7 @@ if __name__ == "__main__":
                 print("結果の知らせ: セリフは録れた。残りの操作は resume で続ける（同じセリフを言い直さない）")
             else:
                 nudge_short_action(say_text, st["tick"] - t0)
-    elif cmd == "spot" and ON:
+    elif cmd == "spot" and ON and ON not in PLANETS:
         # --on では、その設備の印を置ける中心を向きごとに出す。回収機や推進機は、縁に外を向けてしか置けない
         print(r.lua(
             f'local n={lua_str(sys.argv[2])} local s=game.surfaces[1] if not prototypes.entity[n] then rcon.print(n.." という建物はない") return end '
@@ -1157,7 +1191,7 @@ if __name__ == "__main__":
             'o[#o+1]=k..": "..(#hit>0 and table.concat(hit," ",1,math.min(12,#hit))..(#hit>12 and " ほか "..(#hit-12) or "") or "置ける所がない") end '
             'rcon.print(table.concat(o,"\n"))'))
     elif cmd == "power":
-        print(r.lua(POWER_LUA.replace("ALWAYS", "true")).strip() or "発電機がない")
+        print(r.lua(POWER_LUA.replace("ALWAYS", "true").replace("game.surfaces.nauvis", "game.surfaces[1]" if ON else "game.surfaces.nauvis")).strip() or "発電機がない")
     elif cmd == "platform":
         print(platform_state(r, sys.argv[2] if len(sys.argv) > 2 else ""))
     elif cmd == "resume":
@@ -1382,6 +1416,8 @@ if __name__ == "__main__":
             shoot_at(r, {"x": x, "y": y}, frame, zoom)
             record("say", tick=st["tick"], text=text, frame=frame, look=[x, y], **({"on": ON, "live": True} if ON else {}))
         else:
+            if ON in PLANETS:
+                look_at_planet(r, [])
             shot = say_frame(r, st, ZOOM)
             record("say", tick=st["tick"], text=sys.argv[2], **shot)
         nudge_goal()
@@ -1499,15 +1535,15 @@ if __name__ == "__main__":
     elif cmd == "find":
         # 地図に表示済みの所（レーダーで見えた所を含む）から、その資源の場所をチャンクごとに、近い順に出す
         name = sys.argv[2]
-        out = r.lua(f'local s=game.surfaces[1] local f=game.forces.player local c=remote.call("claude","character") '
+        out = r.lua(f'local s=game.surfaces[1] local f=game.forces.player local c=remote.call("claude","character") local me=c.surface==s and c.position or f.get_spawn_position(s) '
                     f'local g={{}} for _,e in pairs(s.find_entities_filtered{{name={lua_str(name)}}}) do '
                     'local cx,cy=math.floor(e.position.x/32),math.floor(e.position.y/32) '
                     'if f.is_chunk_charted(s,{cx,cy}) then local k=cx..","..cy local v=g[k] or {n=0,x=0,y=0,a=0} '
                     'v.n=v.n+1 v.x=v.x+e.position.x v.y=v.y+e.position.y v.a=v.a+e.amount g[k]=v end end '
                     'local o={} for _,v in pairs(g) do local x,y=v.x/v.n,v.y/v.n '
-                    'o[#o+1]={math.sqrt((x-c.position.x)^2+(y-c.position.y)^2),x,y,v.n,v.a} end '
+                    'o[#o+1]={math.sqrt((x-me.x)^2+(y-me.y)^2),x,y,v.n,v.a} end '
                     'table.sort(o,function(a,b) return a[1]<b[1] end) local t={} '
-                    'for i=1,math.min(10,#o) do local v=o[i] t[#t+1]=string.format("(%.0f, %.0f) %d 個 量 %d、ここから %.0f マス",v[2],v[3],v[4],v[5],v[1]) end '
+                    'for i=1,math.min(10,#o) do local v=o[i] t[#t+1]=string.format("(%.0f, %.0f) %d 個 量 %d、%s から %.0f マス",v[2],v[3],v[4],v[5],c.surface==s and "ここ" or "出発点",v[1]) end '
                     'rcon.print(table.concat(t,"|"))').strip()
         print(out.replace("|", "\n") if out else f"{name} は地図に表示済みの所にない（レーダーを外へ置いて探す）")
     elif cmd == "rate":
@@ -1647,7 +1683,13 @@ if __name__ == "__main__":
             'o[#o+1]=string.format("place %d 個のうち置けない %d 個%s",#ts,bad,done_n>0 and ("、もう置いてある "..done_n.." 個（task から外してよい）") or "")..(turn_n>0 and ("、向きだけ変える "..turn_n.." 個（手持ちは減らない）") or "") '
             'o[#o+1]=#lack>0 and ("足りない: "..table.concat(lack,"、")) or "手持ちは足りている" '
             'rcon.print(table.concat(o,"\\n"))')
-        if ON:
+        if ON in PLANETS and places:
+            p = places[0]["position"]
+            x, y = (p["x"], p["y"]) if isinstance(p, dict) else p
+            code = (code.replace("defines.build_check_type.manual}", "defines.build_check_type.manual_ghost}")
+                    .replace('local c=remote.call("claude","character")', f'local c=s.find_closest_logistic_network_by_position({{{x},{y}}},"player") if not c then rcon.print("ロボットの網がない") return end', 1)
+                    .replace("手持ち", "倉庫"))
+        elif ON:
             # 印として置けるかを見て、数はプラットフォームの荷物と比べる
             code = (code.replace("defines.build_check_type.manual}", "defines.build_check_type.manual_ghost}")
                     .replace('local c=remote.call("claude","character")',

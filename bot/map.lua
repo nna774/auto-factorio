@@ -21,6 +21,7 @@ end
 
 local out = {tick = game.tick, entities = {}, belts = {}, resources = {}}
 local c = remote.call("claude", "character")
+local me = c.surface == s and c.position or game.forces.player.get_spawn_position(s)
 out.character = {position = pos(c.position), inventory = contents(c.get_main_inventory())}
 out.research = f.current_research and {name = f.current_research.name, progress = f.research_progress} or nil
 if f.current_research then
@@ -247,7 +248,7 @@ out.enemies = {}
 local groups = {}
 for _, u in pairs(s.find_entities_filtered{force = "enemy", type = "unit"}) do
   local ch = {math.floor(u.position.x / 32), math.floor(u.position.y / 32)}
-  local near_c = (u.position.x - c.position.x) ^ 2 + (u.position.y - c.position.y) ^ 2 <= 40000
+  local near_c = (u.position.x - me.x) ^ 2 + (u.position.y - me.y) ^ 2 <= 40000
   if (near_c and f.is_chunk_charted(s, ch)) or f.is_chunk_visible(s, ch) then
   local key = math.floor(u.position.x / 32) .. ":" .. math.floor(u.position.y / 32)
   local g = groups[key]
@@ -300,7 +301,7 @@ for _, l in pairs(storage.lost or {}) do
   end
 end
 out.nests = {}
-for _, e in pairs(s.find_entities_filtered{force = "enemy", type = {"unit-spawner", "turret"}, position = c.position, radius = 200}) do
+for _, e in pairs(s.find_entities_filtered{force = "enemy", type = {"unit-spawner", "turret"}, position = me, radius = 200}) do
   if f.is_chunk_charted(s, {math.floor(e.position.x / 32), math.floor(e.position.y / 32)}) then
     out.nests[#out.nests + 1] = {name = e.name, position = pos(e.position)}
   end
@@ -338,7 +339,7 @@ for _, r in pairs(s.find_entities_filtered{type = "resource"}) do
   cell.amount = cell.amount + r.amount
   cell.tiles = cell.tiles + 1
   local px, py = r.position.x, r.position.y
-  if math.abs(px - c.position.x) < 200 and math.abs(py - c.position.y) < 200 and s.count_entities_filtered{area = {{px - 0.4, py - 0.4}, {px + 0.4, py + 0.4}}, force = "player", limit = 1} == 0 then cell.free = cell.free + 1 end
+  if math.abs(px - me.x) < 200 and math.abs(py - me.y) < 200 and s.count_entities_filtered{area = {{px - 0.4, py - 0.4}, {px + 0.4, py + 0.4}}, force = "player", limit = 1} == 0 then cell.free = cell.free + 1 end
   cell.x0 = math.min(cell.x0, px) cell.x1 = math.max(cell.x1, px) cell.y0 = math.min(cell.y0, py) cell.y1 = math.max(cell.y1, py)
   cell.sx = cell.sx + r.position.x
   cell.sy = cell.sy + r.position.y
