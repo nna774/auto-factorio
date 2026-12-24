@@ -1196,59 +1196,85 @@ handlers.land = function(c, task)
   task.landing, task.left = true, 7200
 end
 
--- drop: {type="drop", platform, item, count}  本体の荷物を、いま上にいる星へ落とす。着陸パッドがあればそこへ、なければ (0, 0) のあたりに箱で残る
+-- drop: {type="drop", platform, items={["steel-plate"]=400, ...}}  本体の荷物を、いま上にいる星へ落とす。1 種類なら item, count でもよい。
+-- 着陸パッドがあればそこへ、なければ (0, 0) のあたりに箱で残る。降りてくる間は、カメラを星の地面へ向ける
+local FILM_NEAR, FILM_AFTER = 24, 90
+
 handlers.drop = function(c, task)
-  local function landed()
-    local n, at = 0, nil
-    for _, e in pairs(task.ground.find_entities_filtered { name = "cargo-pod-container" }) do n, at = n + 1, at or e.position end
-    return n, at
-  end
   if task.pods then
     task.wait = task.wait - 1
+    local flying = false
     for _, pod in pairs(task.pods) do
       if pod.valid then
-        if task.wait <= 0 then finish(task, false, "the pods did not arrive") end
-        return
+        flying = true
+        local d = pod.surface == task.ground and pod.cargo_pod_state == "descending" and pod.cargo_pod_destination
+        if d and not storage.film then
+          local at = d.position or (d.station and d.station.valid and d.station.position)
+          at = at and (at.x or at[1]) and { x = at.x or at[1], y = at.y or at[2] } or { x = 0, y = 0 }
+          if math.abs(pod.position.y - at.y) < FILM_NEAR then
+            storage.film = { surface = task.ground, position = { x = pod.position.x, y = at.y } }
+            task.film_from = game.tick
+          end
+        end
       end
     end
-    local n, at = landed()
-    return finish(task, true, string.format("dropped %d %s to %s in %d pods; %s", task.count, task.item, task.ground.name, #task.pods,
-      at and string.format("%d pod containers on the ground, one at (%.0f, %.0f)", n, at.x, at.y) or "no container on the ground"))
+    if flying and task.wait > 0 then return end
+    task.landed = task.landed or game.tick
+    if not flying and task.film_from and game.tick - task.landed < FILM_AFTER then return end
+    storage.film = nil
+    if flying then return finish(task, false, "the pods did not arrive") end
+    local n, at = 0, nil
+    for _, e in pairs(task.ground.find_entities_filtered { name = "cargo-pod-container" }) do n, at = n + 1, at or e.position end
+    return finish(task, true, string.format("dropped %s to %s in %d pods; %s%s", task.what, task.ground.name, #task.pods,
+      at and string.format("%d pod containers on the ground, one at (%.0f, %.0f)", n, at.x, at.y) or "no container on the ground",
+      task.film_from and string.format(" [landing %d-%d]", task.film_from, game.tick) or ""))
   end
+  local function so_far() return task.sent and string.format("; dropped %d items so far", task.sent) or "" end
   local pf = platform_named(c, task.platform)
   if not pf then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
-  if not pf.space_location then
-    return finish(task, false, pf.name .. " is flying, not over a planet" .. (task.sent and string.format("; dropped %d so far", task.sent) or ""))
-  end
+  if not pf.space_location then return finish(task, false, pf.name .. " is flying, not over a planet" .. so_far()) end
   local planet = game.planets[pf.space_location.name]
   if not planet then return finish(task, false, pf.space_location.name .. " has no ground to drop on") end
-  if not prototypes.item[task.item or ""] or (task.count or 0) < 1 then return finish(task, false, "drop needs an item and a count") end
   local inv = pf.hub.get_inventory(defines.inventory.hub_main)
   if not task.sent then
-    local have = inv.get_item_count(task.item)
-    if have < task.count then return finish(task, false, string.format("only %d %s on %s", have, task.item, pf.name)) end
-    task.ground, task.sent, task.out = planet.surface or planet.create_surface(), 0, {}
+    local left, what, bad = {}, {}, {}
+    for name, n in pairs(task.items or { [task.item or ""] = task.count or 0 }) do
+      if not prototypes.item[name] or n < 1 then return finish(task, false, "drop needs items and counts") end
+      local have = inv.get_item_count(name)
+      if have < n then bad[#bad + 1] = string.format("only %d %s", have, name) end
+      left[name], what[#what + 1] = n, n .. " " .. name
+    end
+    if #what == 0 then return finish(task, false, "drop needs items and counts") end
+    if #bad > 0 then return finish(task, false, table.concat(bad, ", ") .. " on " .. pf.name) end
+    task.ground, task.sent, task.out, task.left, task.what = planet.surface or planet.create_surface(), 0, {}, left, table.concat(what, ", ")
   end
   local pod = pf.hub.create_cargo_pod()
   if not pod then
     task.tries = (task.tries or 0) + 1
-    if task.tries > 1800 then finish(task, false, string.format("no free hatch on the hub; dropped %d so far", task.sent)) end
+    if task.tries > 1800 then finish(task, false, "no free hatch on the hub" .. so_far()) end
     return
   end
   task.tries = 0
-  local want = math.min(task.count - task.sent, inv.get_item_count(task.item))
-  local n = want > 0 and pod.get_inventory(defines.inventory.cargo_unit).insert { name = task.item, count = want } or 0
-  if n == 0 then
-    pod.destroy()
-    return finish(task, false, string.format("could not load the pod; dropped %d so far", task.sent))
+  local unit, loaded = pod.get_inventory(defines.inventory.cargo_unit), 0
+  for name, n in pairs(task.left) do
+    local want = math.min(n, inv.get_item_count(name))
+    local k = want > 0 and unit.insert { name = name, count = want } or 0
+    if k > 0 then
+      inv.remove { name = name, count = k }
+      task.left[name] = n > k and n - k or nil
+      loaded = loaded + k
+    end
   end
-  inv.remove { name = task.item, count = n }
+  if loaded == 0 then
+    pod.destroy()
+    return finish(task, false, "could not load the pod" .. so_far())
+  end
   local pad = task.ground.find_entities_filtered { type = "cargo-landing-pad", force = c.force, limit = 1 }[1]
   pod.cargo_pod_destination = pad and { type = defines.cargo_destination.station, station = pad }
     or { type = defines.cargo_destination.surface, surface = task.ground, position = { 0, 0 } }
-  task.sent = task.sent + n
+  task.sent = task.sent + loaded
   task.out[#task.out + 1] = pod
-  if task.sent >= task.count then task.pods, task.wait = task.out, 7200 end
+  if not next(task.left) then task.pods, task.wait, storage.film = task.out, 7200, nil end
 end
 
 handlers.build_wait = function(c, task)
@@ -1976,13 +2002,19 @@ local function record_frame()
   -- 発車を待つ間は動画で 1 秒に縮むので、まばらに撮る
   local q = storage.queue and storage.queue[1]
   local waiting = q and q.type == "ride" and q.boarded and not q.departed
-  if game.tick % (waiting and rec.every * 15 or rec.every) ~= 0 then return end
+  -- 荷物が降りる所は、動画で等速に見せるので細かく撮る。割り込みで drop が棚上げされたら、元の絵に戻す
+  local film = q and q.type == "drop" and storage.film
+  if game.tick % (waiting and rec.every * 15 or film and 2 or rec.every) ~= 0 then return end
   local p = game.connected_players[1]
   local c = char()
   if not (p and c) then return end
   -- 夜は「夜と分かる程度」に暗さを抑える（daytime: 0=正午, 0.5=真夜中）
   local s, at = c.surface, c.position
-  if rec.on then s, at = surface_of(c, rec), rec.position end
+  if film then
+    s, at = film.surface, film.position
+  elseif rec.on then
+    s, at = surface_of(c, rec), rec.position
+  end
   local d = s.daytime
   if d > 0.5 then d = 1 - d end
   game.take_screenshot { player = p, surface = s, daytime = math.min(d, 0.32), position = at, resolution = { 1280, 720 },

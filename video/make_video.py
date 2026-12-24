@@ -47,6 +47,7 @@ TOUR_SPEED = 2  # 工場ツアー（tourNN）は、設備を見せるので遅�
 RIDE_WAIT_MIN_TICKS = 300
 IDLE_MIN_TICKS = 300  # これより長い wait は棒立ちなので縮める
 RIDE_WAIT = re.compile(r"\[boarded (\d+), left (\d+)\]")  # bot.lua の ride の結果
+LANDING = re.compile(r"\[landing (\d+)-(\d+)\]")
 IDLE_SECONDS = 1.0  # 縮めた棒立ちの動画上の長さ
 CUT_SECONDS = 5.0  # act.py cut の区間を早送りで見せる長さ
 CREDIT = "VOICEVOX:春日部つむぎ"
@@ -200,10 +201,14 @@ def narration_clip(frame, overlay, wav, out, seed):
         "-map", "[v]", "-map", "[a]", "-t", f"{dur:.3f}", *ENCODE, str(out))
 
 
-def idle_spans(events):
-    """縮める tick の区間を (from, to, 動画上の秒数, 表示ラベル) で返す。
+def shrink(ticks):
+    return min(IDLE_SECONDS, ticks / 60 / SPEED)
 
-    操作の頭と末尾に積んだ長い wait は棒立ちなので IDLE_SECONDS に縮める。
+
+def idle_spans(events):
+    """長さを変える tick の区間を (from, to, 動画上の秒数, 表示ラベル) で返す。
+
+    操作の頭と末尾に積んだ長い wait は棒立ちなので IDLE_SECONDS に縮める。荷物が星へ降りる所は等速で見せる。
     """
     spans = []
     done = {}
@@ -217,18 +222,21 @@ def idle_spans(events):
         waits = [t.get("type") == "wait" for t in tasks]
         head = sum(t.get("ticks", 0) for t in tasks[:waits.index(False) if False in waits else len(tasks)])
         if head >= IDLE_MIN_TICKS:
-            spans.append((ev["tick"], ev["tick"] + head, IDLE_SECONDS, None))
+            spans.append((ev["tick"], ev["tick"] + head, shrink(head), None))
         if all(waits) or not done.get(i):
             continue
         last = len(tasks) - waits[::-1].index(False)
         tail = sum(t.get("ticks", 0) for t in tasks[last:])
         if tail >= IDLE_MIN_TICKS:
-            spans.append((done[i] - tail, done[i], IDLE_SECONDS, None))
+            spans.append((done[i] - tail, done[i], shrink(tail), None))
     # 列車の発車を待った間
     for ev in events:
         for f in ev.get("finished") or []:
             if (m := RIDE_WAIT.search(f.get("msg") or "")) and int(m[2]) - int(m[1]) >= RIDE_WAIT_MIN_TICKS:
-                spans.append((int(m[1]), int(m[2]), IDLE_SECONDS, None))
+                spans.append((int(m[1]), int(m[2]), shrink(int(m[2]) - int(m[1])), None))
+            if m := LANDING.search(f.get("msg") or ""):
+                a, b = int(m[1]), int(m[2])
+                spans.append((a, b, (b - a) / 60, None))
     # 手で指定した区間（道具が固まった間など）: {"event": "cut", "from": tick, "to": tick}
     # 何が起きたか見えるよう、消さずに早送りで見せる。
     for ev in events:
@@ -288,7 +296,7 @@ def frame_durations(frames, idle):
             if label and a <= tick < b:
                 dt = min(dt, secs / count[(a, b)])
             elif a <= tick and end <= b:
-                dt *= min(1.0, secs / ((b - a) / 60 / SPEED))
+                dt *= secs / ((b - a) / 60 / SPEED)
             else:
                 continue
             if label:
