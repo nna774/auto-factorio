@@ -4,11 +4,12 @@
 文脈が 32k しかないので、やり取りは積まず、毎回「決まり・方針・いまの状態・メモ・直近の数手」だけを渡す。
 操作と記録は bot/act.py にまかせるので、書き出しは普通の話と同じ道具でできる。
 
-  python3 local/play.py oss32 --direction local/direction-32.md [--model gpt-oss-32k] [--minutes 14] [--calls 400]
+  python3 local/play.py oss01 --direction local/direction-start.md [--model gpt-oss-32k] [--minutes 14] [--calls 400]
   python3 local/play.py none --dry --calls 8 ...   ゲームなしで返事だけ試す
 途中で止めても、同じコマンドで続きから始まる。
 """
 import argparse
+import difflib
 import json
 import re
 import subprocess
@@ -40,9 +41,8 @@ def tool(name, description, **props):
 
 TOOLS = [
     tool("act", "Say one line in Japanese, then run commands in the game.",
-         say="実況のセリフ（日本語、90 字以内）", commands="1 行に 1 つの命令。例: walk 10 5\nplace inserter 12.5 4.5 north"),
+         goal="いま目指している事（日本語、20 字くらい。例: 採掘機を増やす）", say="実況のセリフ（日本語、90 字以内）", commands="1 行に 1 つの命令。例: dig coal 20\ndrill iron-ore\nwait 20\ngather iron-plate"),
     tool("look", "Look at the factory without moving.", query="例: map / bottleneck / grid 0 0 30 20 / peek 10.5 5.5"),
-    tool("goal", "Set the current goal shown on screen.", text="いまの目標（20 字くらい）"),
     tool("memo", "Replace your notes. Only this text survives.", text="覚えておく事の全部（800 字以内）"),
 ]
 FINISH = tool("finish", "Say the closing lines and end the episode.", say="まとめと「また見てね」（日本語、90 字以内）")
@@ -50,7 +50,7 @@ FINISH = tool("finish", "Say the closing lines and end the episode.", say="ま�
 
 # 最初のあいさつは、話の前提（誰の工場を、なぜ遊ぶか）が決まっているので書いておく
 OPENING = ["ボク、ずんだもんなのだ！いつもつむぎがFactorioを楽しそうに遊んでるから、ボクもちょっとやってみるのだ。",
-           "これがつむぎの工場なのだ！とっても大きいのだ。今日だけ借りて、ロケットのじゅんびをボクが進めちゃうのだ。"]
+           "つむぎの第1話と同じ地図で、何もない所から始めるのだ。電気を起こして、研究所で最初の研究を終わらせるのが目標なのだ！"]
 
 
 class BadCommand(Exception):
@@ -73,14 +73,49 @@ def act_py(*args, timeout=900):
     return (p.stdout + p.stderr).strip()
 
 
-def parse(commands, dry=False):
-    """1 行命令を act.py の task にする。"""
-    tasks = []
-    lines = [l.strip() for l in commands.replace("\\n", "\n").replace(";", "\n").splitlines()]
-    for line in lines:
-        line = re.sub(r"^[-*\d.]*\s+(?=[a-z])", "", re.sub(r"\s*(#|（).*$", "", line))
+NAMES = {"iron-plate": "鉄の板", "copper-plate": "銅の板", "iron-ore": "鉄", "copper-ore": "銅", "coal": "石炭", "stone": "石", "wood": "木",
+         "iron-gear-wheel": "歯車", "automation-science-pack": "赤い研究パック", "logistic-science-pack": "緑の研究パック", "stone-furnace": "かまど",
+         "burner-mining-drill": "採掘機", "electronic-circuit": "緑の回路", "copper-cable": "銅線", "transport-belt": "ベルト", "inserter": "インサーター",
+         "small-electric-pole": "電柱", "assembling-machine-1": "組立機", "automation": "自動化", "logistics": "物流", "electric-mining-drill": "電動の採掘機",
+         "wooden-chest": "木の箱", "pipe": "パイプ", "lab": "研究所", "firearm-magazine": "弾"}
+DOING = {"dig": "{}を手で掘る", "gather": "たまった{}を集めてまわる", "refuel": "止まりそうな設備に石炭を配る", "feed": "赤い研究パックを研究所に入れる",
+         "drill": "{}を掘る採掘機を 1 組置く", "power": "水辺に発電所を建てる", "lab": "研究所を建てる", "workshop": "{}をひとりでに作る組立機を置く",
+         "craft": "{}を手で作る", "research": "研究「{}」を始める", "insert": "{}を箱に入れる", "take": "{}を箱から取る", "shoot": "敵を撃つ"}
+STARTER = {"dig", "gather", "refuel", "feed", "drill", "power", "lab", "workshop"}
+
+
+def split(commands):
+    """1 行ずつにし、続けて一度に積める所でまとめる。場所や材料をひとりでに選ぶ命令は、前の行が済んだ世界を見て決めるので 1 行で 1 組"""
+    groups = []
+    for line in commands.replace("\\n", "\n").replace(";", "\n").splitlines():
+        line = re.sub(r"^[-*\d.]*\s+(?=[a-z])", "", re.sub(r"\s*(#|（).*$", "", line.strip()))
         if not line:
             continue
+        line = re.sub(r"^look\s+(?=research)", "", line)
+        alone = line.split()[0].lower() in STARTER | {"research"}
+        if alone or not groups or groups[-1][1]:
+            groups.append(([], alone))
+        groups[-1][0].append(line)
+    return [g for g, _ in groups]
+
+
+def starter(verb, args):
+    """採掘機・発電所・組立機などを、場所と材料を選んで組にして置く task。隣り合う座標の計算はモデルにさせない"""
+    item = args[0].lower() if args and not re.fullmatch(r"[\d.]+", args[0]) else ""
+    if verb in ("dig", "gather", "drill", "workshop") and not re.fullmatch(r"[a-z0-9-]+", item):
+        raise BadCommand(f"{verb} のあとに英語の内部名を書く（例: {verb} coal）")
+    n = next((count(a) for a in args if re.fullmatch(r"[\d.]+", a)), {"dig": 20, "gather": 100, "workshop": 10}.get(verb, 1))
+    said = lua(f'local VERB, ITEM, N = "{verb}", "{item}", {n} ' + (ROOT / "local" / "starter.lua").read_text())
+    if not said.startswith("{"):
+        raise BadCommand(said.removeprefix("NG "))
+    plan = json.loads(said)
+    return plan["tasks"], plan.get("note")
+
+
+def parse(lines, dry=False):
+    """1 行命令を act.py の task にする。"""
+    tasks, note = [], None
+    for line in lines:
         w = line.replace(",", " ").split()
         op, a = w[0].lower(), w[1:]
         try:
@@ -105,10 +140,11 @@ def parse(commands, dry=False):
                     raise BadCommand(said[-300:])
                 tasks += json.loads(out.read_text())
                 out.unlink()
-            elif op == "workshop":
-                n = count(a[1]) if len(a) in (2, 4) else 5
-                xy = [num(v) for v in a[-2:]] if len(a) > 2 else None
-                tasks += workshop(a[0], xy, n, tasks) if not dry else [{"type": "workshop", "item": a[0]}]
+            elif op in STARTER:
+                if dry:
+                    tasks.append({"type": op, "args": a})
+                else:
+                    tasks, note = starter(op, a)
             elif op in ("insert", "take"):
                 tasks.append({"type": op, "item": a[0], "count": count(a[1]), "position": [num(a[2]), num(a[3])]})
             elif op == "mine":
@@ -117,7 +153,7 @@ def parse(commands, dry=False):
                     t["count"] = count(a[3])
                 tasks.append(t)
             elif op == "craft":
-                tasks.append({"type": "craft", "recipe": a[0], "count": count(a[1]) if len(a) > 1 else 1, "wait": False})
+                tasks.append({"type": "craft", "recipe": a[0], "count": count(a[1]) if len(a) > 1 else 1, "wait": True})
             elif op == "recipe":
                 tasks.append({"type": "recipe", "position": [num(a[0]), num(a[1])], "recipe": a[2]})
             elif op == "wait":
@@ -125,65 +161,14 @@ def parse(commands, dry=False):
             elif op == "shoot":
                 tasks.append({"type": "shoot"})
             else:
-                raise BadCommand("使えるのは workshop walk place belt insert take mine craft recipe wait shoot")
+                raise BadCommand("使えるのは dig drill gather refuel power lab research feed workshop craft wait walk place belt insert take mine recipe shoot")
         except IndexError:
             raise BadCommand(f"「{line}」は言葉が足りない。決まりの形を見る") from None
         except BadCommand as e:
             raise BadCommand(f"「{line}」: {e}") from None
     if not tasks:
         raise BadCommand("commands が空")
-    for i, t in enumerate(tasks):
-        # 同じ手の中ですぐ使う品は、出来上がりを待ってから次へ進む
-        if t["type"] == "craft" and any(t["recipe"] in (u.get("name"), u.get("item"), u.get("recipe")) for u in tasks[i + 1:]):
-            t["wait"] = True
-    return tasks
-
-
-def workshop(item, xy, batches, before=()):
-    """箱→インサーター→機械→インサーター→箱の小さな工場を、電気の届く空き地に置く task。隣り合う座標の計算はモデルにさせない"""
-    if not re.fullmatch(r"[a-z0-9-]+", item):
-        raise BadCommand(f"品名は英語の内部名（{item} ではない）")
-    at = "{%s, %s}" % tuple(xy) if xy else '(function() local p=remote.call("claude","character").position return {p.x, p.y} end)()'
-    said = lua(f'local ITEM, AT = "{item}", {at} ' + (ROOT / "local" / "workshop.lua").read_text())
-    if not said.startswith("{"):
-        raise BadCommand(said.removeprefix("NG "))
-    w = json.loads(said)
-    for n in w["need"]:
-        # 同じ手の中で先に取る・作る分も、持っている物として数える
-        n["have"] += sum(b["count"] for b in before if n["name"] in (b.get("item") if b["type"] == "take" else None, b.get("recipe") if b["type"] == "craft" else None))
-    lack = [n["name"] for n in w["need"] if n["have"] < n["n"]]
-    if lack:
-        raise BadCommand("材料が手持ちにない。先に集める。" + "\n".join(where(n) for n in lack[:3]))
-    cx, cy, top = w["x"], w["y"], w["top"]
-    inbox = [cx, cy - 3 + top]
-    times = min([batches] + [n["have"] // n["n"] for n in w["need"]])
-    parts = {w["machine"]: 1, "inserter": 2, "wooden-chest": 2}
-    raw = {"iron-gear-wheel": 10, "iron-plate": 9, "electronic-circuit": 6, "steel-plate": 2}  # 組立機を手で作る材料
-    have = json.loads(lua('local c=remote.call("claude","character") local o={} for _,n in ipairs{"%s"} do o[n]=c.get_item_count(n) end '
-                          'rcon.print(helpers.table_to_json(o))' % '","'.join([*parts, *raw])))
-    for b in before:
-        if b["type"] == "take" and b["item"] in have:
-            have[b["item"]] += b["count"]
-    if w["machine"] == "assembling-machine-2" and have[w["machine"]] < 1:
-        short = [f"{n} が {k} 個（いま {have[n]} 個）。{where(n)}" for n, k in raw.items() if have[n] < k]
-        if short:
-            raise BadCommand("組立機がなく、作る材料も足りない。先に集める。\n" + "\n".join(short))
-    tasks = [{"type": "craft", "recipe": n, "count": k - have[n], "wait": True} for n, k in parts.items() if have[n] < k]
-    tasks.append({"type": "place", "name": w["machine"], "position": [w["mx"], w["my"]]})
-    if w["machine"] != "stone-furnace":
-        tasks.append({"type": "recipe", "position": [w["mx"], w["my"]], "recipe": item})
-    else:
-        tasks.append({"type": "insert", "item": "coal", "count": 10, "position": [w["mx"], w["my"]]})
-    tasks += [{"type": "place", "name": "wooden-chest", "position": inbox},
-              {"type": "place", "name": "inserter", "position": [cx, cy - 2 + top], "direction": "north"},
-              {"type": "place", "name": "inserter", "position": [cx, cy + w["down"]], "direction": "north"},
-              {"type": "place", "name": "wooden-chest", "position": [cx, cy + w["down"] + 1]}]
-    tasks += [{"type": "insert", "item": n["name"], "count": int(n["n"] * times), "position": inbox, "optional": True} for n in w["need"]]
-    workshop.built.append(f"{item} の小さな工場: 材料の箱 {tuple(inbox)}、機械 ({w['mx']}, {w['my']})、できた物の箱 ({cx}, {cy + w['down'] + 1})")
-    return tasks
-
-
-workshop.built = []
+    return tasks, note
 
 
 def lua(code):
@@ -200,6 +185,8 @@ def where(item):
     """持っていない品が、どの箱にあるか"""
     sys.path.insert(0, str(ROOT / "bot"))
     from rcon import RCON
+    if item in ("iron-plate", "copper-plate"):
+        return f"{item} は gather {item} で集める。足りなければ wait で待つか、drill で採掘機を増やす"
     found = RCON().lua(
         f'local it="{item}" if not prototypes.item[it] then return end local o={{}} '
         'for _,e in pairs(game.surfaces[1].find_entities_filtered{force="player",type={"container","logistic-container"}}) do '
@@ -259,7 +246,12 @@ def look(query, last_tasks):
     return "使えるのは map bottleneck grid area peek rate recipe find research check"
 
 
-NOISE = re.compile(r"^(tick=|inv:|research:|装備:|替えられる:|読み:|長さ:|話が約|操作が短い|「.*」と言っている)")
+NOISE = re.compile(r"^(目標を \d+ 場面|石炭（直近|注意: 上限のない箱|\s*ok   walk: detour|tick=|inv:|research:|装備:|替えられる:|読み:|長さ:|話が約|操作が短い|「.*」と言っている)")
+
+
+def failed_in(out):
+    # 「結果: ok 2 / FAIL 0」は失敗ではない
+    return bool(re.search(r"FAIL (?!0\b)", out))
 
 
 def tidy(out):
@@ -324,11 +316,11 @@ class Player:
             recent = i >= len(s["history"]) - RECENT
             hist.append(f"[{h['n']}] {clip(h['call'], 700 if recent else 160)}\n→ {clip(h['result'], limit if recent else min(limit, OLD_MAX))}")
         parts = [
-            "# 今回の方針（全部しなくてよい。できそうな物から）\n" + self.direction,
+            "# 今回の方針（上から順に）\n" + self.direction,
             "# いまの状態\n" + state,
-            f"目標: {s['goal'] or 'まだない（goal で決める）'}\n動画の長さ: いま {s['minutes']:.1f} 分 / 目安 {self.a.minutes} 分",
+            f"目標: {s['goal'] or 'まだない（act の goal で決める）'}\n動画の長さ: いま {s['minutes']:.1f} 分 / 目安 {self.a.minutes} 分",
             "# あなたのメモ\n" + (s["memo"] or "（空）"),
-            "# この話であなたが作った工場（これ以外は、つむぎが前に作った物）\n" + ("\n".join(s["done"][-12:]) or "（まだない）"),
+            "# この話であなたが建てた物\n" + ("\n".join(s["done"][-12:]) or "（まだない）"),
             "# 直近の操作と結果（下が新しい）\n" + ("\n".join(hist) or "（まだない。最初のあいさつは済んでいる。最初の act では、今回やってみたい事を話しながら動く）"),
         ]
         if s["says"]:
@@ -336,14 +328,14 @@ class Player:
         if s["looks"] >= 3:
             parts.append(f"**続けて {s['looks']} 回調べた。次は act で動く。**")
         if s["over"]:
-            parts.append("**目安の長さになった。finish で締める。話すのは、上の「この話であなたが作った工場」と、うまくいかなかった事だけ。ロケットの発射台は、まだできていない。**")
+            parts.append("**目安の長さになった。finish で締める。話すのは、上の「この話であなたが建てた物」と研究の進み、うまくいかなかった事だけ。**")
         parts.append("次の一手を、道具を 1 つ呼んで答える。")
         return "\n\n".join(parts)
 
     def ask(self, tools):
         # いつも深く考えさせると、独り言をくり返して遅い。続けてつまずいた時だけ深くする
         last = [h["result"] for h in self.s["history"][-2:]]
-        stuck = len(last) == 2 and all("FAIL" in r or "動かしていない" in r or "探せるのは" in r for r in last)
+        stuck = len(last) == 2 and all(failed_in(r) or "動かしていない" in r or "探せるのは" in r for r in last)
         think = self.a.think if self.a.think != "auto" else "medium" if stuck else "low"
         msg = self.reply(tools, think)
         if not msg.get("tool_calls") and think != "low":
@@ -355,6 +347,9 @@ class Player:
         body = {"model": self.a.model, "stream": False, "think": think, "tools": tools, "keep_alive": "60m",
                 "options": {"num_ctx": 32768, "num_predict": 3000, "temperature": self.a.temperature},
                 "messages": [{"role": "system", "content": self.rules}, {"role": "user", "content": self.prompt()}]}
+        return self.post(body)
+
+    def post(self, body):
         for attempt in range(6):
             try:
                 req = urllib.request.Request(self.a.url + "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
@@ -373,6 +368,32 @@ class Player:
         self.log("reply", message=r["message"], input=pin, output=out)
         return r["message"]
 
+    def voice(self, draft, lines):
+        """操作を決めるついでに書かせたセリフは、命令の読み上げになりがち。セリフだけを別に考えさせる"""
+        s = self.s
+        doing = []
+        for l in lines:
+            op, *a = l.split()
+            if op.lower() in DOING:
+                doing.append(DOING[op.lower()].format(NAMES.get(a[0].lower(), "部品") if a else ""))
+        last = s["history"][-1]["result"] if s["history"] else "まだ何もしていない"
+        for en in sorted(NAMES, key=len, reverse=True):
+            last = last.replace(en, NAMES[en])
+        ask = "\n".join([
+            f"いまの目標: {s['goal']}", "この話で建てた物: " + ("、".join(re.sub(r"\(.*?\)|。.*", "", d) for d in s["done"][-8:]) or "まだない"),
+            "前の操作の結果: " + clip(last, 500), "これからする操作（順に）: " + "、".join(doing or ["少し待つ"]), "操作を決めた時の下書き: " + draft,
+            "最近のセリフ:"] + ["- " + x for x in s["says"][-6:]] + ["", "セリフを 1 本だけ書く。"])
+        body = {"model": self.a.model, "stream": False, "think": "low", "keep_alive": "60m", "options": {"num_ctx": 32768, "num_predict": 1200, "temperature": 0.8},
+                "messages": [{"role": "system", "content": (ROOT / "local" / "VOICE.md").read_text()}, {"role": "user", "content": ask}]}
+        heads = [x.split("｜")[0] for x in s["says"][-12:]]
+        for _ in range(3):
+            line = (self.post(body).get("content") or "").strip().strip("「」-").strip().replace("\n", "")
+            line = line.replace("|", "｜")
+            if line.count("｜") == 1 and line[-1] in "。！？…" and "だよ" not in line and "ですね" not in line \
+                    and max([difflib.SequenceMatcher(None, line.split("｜")[0], h).ratio() for h in heads] or [0]) < 0.6 and not self.bad_say(line):
+                return line
+        return draft
+
     def bad_say(self, say):
         if not re.search(r"[ぁ-んァ-ヶ]", say):
             return "say は日本語で話す"
@@ -386,11 +407,6 @@ class Player:
 
     def run(self, name, arg):
         s = self.s
-        if name == "goal":
-            s["goal"] = str(arg.get("text", ""))[:40]
-            if not self.a.dry:
-                act_py("goal", s["goal"])
-            return "目標を決めた"
         if name == "memo":
             s["memo"] = clip(str(arg.get("text", "")), 1000)
             return "メモを書き換えた"
@@ -401,15 +417,13 @@ class Player:
             say = str(arg.get("say", ""))
             if e := self.bad_say(say):
                 return e
-            if re.search(r"(発射台|ロケット)[^。！]*(完成|できた|できあが)", say) and not re.search(r"(なかった|ない|まだ)", say):
-                return "発射台はまだできていない。本当にした事だけを話す"
             if not s["over"]:
                 return "まだ短い。目安の長さになるまで続ける"
             if not self.a.dry:
                 act_py("say", say)
             return "END"
         if name != "act":
-            return "使える道具は act look goal memo" + (" finish" if s["over"] else "")
+            return "使える道具は act look memo" + (" finish" if s["over"] else "")
         say = str(arg.get("say", "")).strip().replace("\n", "")
         if say.count("｜") + say.count("|") > 1:
             head, *rest = re.split(r"[｜|]", say)
@@ -418,31 +432,60 @@ class Player:
         if e := self.bad_say(say):
             return "動かしていない。" + e
         cmds = arg.get("commands", "")
-        workshop.built = []
-        try:
-            tasks = parse("\n".join(map(str, cmds)) if isinstance(cmds, list) else str(cmds), self.a.dry)
-        except BadCommand as e:
-            return f"動かしていない。{e}" + ("" if self.a.dry else around(str(e)))
-        s["looks"] = 0
-        built, workshop.built = workshop.built, []
-        if self.a.dry:
+        groups = split("\n".join(map(str, cmds)) if isinstance(cmds, list) else str(cmds))
+        if not groups:
+            return "動かしていない。commands が空"
+        goal = str(arg.get("goal", "")).strip()[:30]
+        if goal and goal != s["goal"] and re.search(r"[ぁ-んァ-ヶ一-龠]", goal):
+            s["goal"] = goal
+            if not self.a.dry:
+                act_py("goal", goal)
+        told, results = say in s["says"], []
+        # 一度は言い直させる。それでも同じなら、話さずに操作だけする
+        if told and not s.get("again"):
+            s["again"] = True
+            return "動かしていない。say が前と同じ。いま何が起きているか、なぜこれをするのかを、違う言葉で話す"
+        s["again"] = False
+        if not told and not self.a.dry:
+            say = self.voice(say, [l for g in groups for l in g])
+        for i, lines in enumerate(groups):
+            if lines[0].startswith("research") and not self.a.dry:
+                if i == 0 and not told:
+                    act_py("say", say)
+                results.append(act_py("research", *lines[0].split()[1:2]))
+                s["looks"] = 0
+                continue
+            try:
+                tasks, note = parse(lines, self.a.dry)
+            except BadCommand as e:
+                results.append(("動かしていない。" if not i else "ここまではした。次は動かしていない。") + str(e) + ("" if self.a.dry else around(str(e))))
+                break
+            s["looks"] = 0
+            if self.a.dry:
+                results.append("ok " + json.dumps(tasks, ensure_ascii=False))
+                continue
+            out = self.do(tasks, None if i or told else say)
+            failed = failed_in(out)
+            if note and not failed:
+                out += "\n" + note
+                if lines[0].split()[0].lower() in ("drill", "power", "lab", "workshop"):
+                    s["done"].append(note)
+            results.append(out)
+            if failed or "敵が来た" in out:
+                break
+        if not told and results[0][:7] != "動かしていない":
             s["says"].append(say)
-            return "ok " + json.dumps(tasks, ensure_ascii=False)
-        # 同じセリフは話さずに操作だけする
-        told = say in s["says"]
-        out = act_py("do", *([] if told else ["--say", say]), json.dumps(tasks, ensure_ascii=False))
-        s["failed"] = tasks if "FAIL" in out else []
-        if told:
-            out += "\n前と同じセリフなので話さなかった。次は違うセリフにする"
-        elif "セリフの記録を取り消した" not in out and "何も積んでいない" not in out:
-            s["says"].append(say)
-        out = re.sub(r"目標を (\d+) 場面替えていない.*", r"目標を \1 場面替えていない。次は goal で今の目標を決める", out)
+        elif told:
+            results.append("前と同じセリフなので話さなかった。次は違うセリフにする")
+        return "\n".join(results)
+
+    def do(self, tasks, say):
+        s = self.s
+        out = act_py("do", *(["--say", say] if say else []), json.dumps(tasks, ensure_ascii=False))
+        s["failed"] = tasks if failed_in(out) else []
         if "棚上げ" in out or "interrupted" in out:
             out += "\n敵が来た。shoot で倒すか、離れる"
             act_py("do", "--drop", '[{"type":"wait","ticks":1}]')
-        if built and not re.search(r"FAIL (place|craft|recipe)", out):
-            s["done"] += built
-            out += "\n" + "\n".join(built) + "。材料の箱に足せば作り続ける。できた物は take で取る"
         if "cannot place" in out:
             out += around(out[out.index("cannot place"):])
         if m := re.search(r"need \d+ (\S+) in inventory", out):
