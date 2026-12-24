@@ -535,8 +535,9 @@ class Player:
             else:
                 shown, result = name + " " + json.dumps(arg, ensure_ascii=False), self.run(name, arg)
             if not self.a.dry and result != "END":
-                new = [n for n in lua('for k,t in pairs(game.forces.player.technologies) do if t.researched and next(t.research_unit_ingredients) then rcon.print(k) end end').split() if n not in s.setdefault("known", [])]
-                s["known"] += new
+                known = s.setdefault("known", [])
+                new = [n for n in lua('for k,t in pairs(game.forces.player.technologies) do if t.researched and next(t.research_unit_ingredients) then rcon.print(k) end end').split() if n not in known]
+                known += new
                 if new:
                     result += "\n【研究が終わった: " + "、".join(NAMES.get(n, n) for n in new) + "！ 次のセリフで喜ぶ】" + ("組立機が作れるようになった。workshop iron-gear-wheel 20 と workshop automation-science-pack 10 で、手で作っていた物を自動にする" if "automation" in new else "")
             if result != "END" and [h["call"] for h in s["history"][-2:]] == [shown, shown]:
