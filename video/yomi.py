@@ -50,6 +50,9 @@ def apply(text, d=None):
     d = load_dict() if d is None else d
     for k in sorted(d, key=len, reverse=True):
         text = text.replace(k, d[k])
+    # 時間の「二分・九分・十分」を「ニブン・クブ・ジュウブン」と読む。「十分の一」「十分に」などは時間ではない
+    text = re.sub(r"(?<![二三四五六七八九十百])([二九])分(?![のさす割])", lambda mt: {"二": "2", "九": "9"}[mt.group(1)] + "分", text)
+    text = re.sub(r"(?<![二三四五六七八九十百])十分(?=くらい|ぐらい|ちょっと|ほど|間|後|半|おき|前|たって|かか)", "10分", text)
     # 「角」を VOICEVOX は「かく」と読む。「方角」「三角」「角度」などの熟語は除く
     return re.sub(r"(?<![方三四多直内外街一])角(?![度形材])", "カド", text)
 
