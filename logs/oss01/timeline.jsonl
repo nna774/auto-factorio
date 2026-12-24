@@ -11,7 +11,7 @@
 {"tick": 2103, "tasks": [{"type": "mine", "name": "stone", "position": [-41.5, -56.5], "count": 20}], "event": "do", "at": "2026-12-24T09:09:21.280119+00:00"}
 {"tick": 4674, "finished": [{"type": "walk", "ok": true}, {"type": "mine", "ok": true, "msg": "target gone"}], "event": "done", "at": "2026-12-24T09:10:04.811800+00:00"}
 {"tick": 4674, "goal": "石炭掘りつつ採掘機設置", "event": "goal", "at": "2026-12-24T09:10:12.298173+00:00"}
-{"tick": 4674, "text": "鉄を掘ってみるのだ！｜石炭が足りないと、採掘機が動かない。ボク、燃料を集めるのだ。", "event": "say", "at": "2026-12-24T09:10:23.449020+00:00"}
+{"tick": 4674, "text": "鉄を掘ってみるのだ！はっきりね｜石炭が足りないと、採掘機が動かない。ボク、燃料を集めるのだ。", "event": "say", "at": "2026-12-24T09:10:23.449020+00:00"}
 {"tick": 4674, "tasks": [{"type": "mine", "name": "coal", "position": [-37.5, -48.5], "count": 20}], "event": "do", "at": "2026-12-24T09:10:23.561539+00:00"}
 {"tick": 7127, "finished": [{"type": "walk", "ok": true}, {"type": "mine", "ok": true, "msg": "mined 20"}], "event": "done", "at": "2026-12-24T09:11:04.912441+00:00"}
 {"tick": 7127, "goal": "鉄板を集める", "event": "goal", "at": "2026-12-24T09:11:26.277301+00:00"}
@@ -43,7 +43,7 @@
 {"tick": 18306, "tasks": [{"type": "take", "item": "iron-plate", "position": [23, -26]}, {"type": "take", "item": "iron-plate", "position": [23, -29]}, {"type": "take", "item": "iron-plate", "position": [24, -23]}], "event": "do", "at": "2026-12-24T09:17:10.622353+00:00"}
 {"tick": 18310, "finished": [{"type": "take", "ok": true, "msg": "took 33 iron-plate"}, {"type": "take", "ok": true, "msg": "took 24 iron-plate"}, {"type": "take", "ok": true, "msg": "took 4 iron-plate"}], "event": "done", "at": "2026-12-24T09:17:11.139675+00:00"}
 {"tick": 18310, "goal": "銅採掘機設置", "event": "goal", "at": "2026-12-24T09:17:23.224469+00:00"}
-{"tick": 18310, "text": "銅も掘るのだ！｜採掘機を置けば、銅が流れ込むのだ。", "event": "say", "at": "2026-12-24T09:17:29.171854+00:00"}
+{"tick": 18310, "text": "銅も掘ろうのだ！｜採掘機を置けば、銅が流れ込むのだ。", "event": "say", "at": "2026-12-24T09:17:29.171854+00:00"}
 {"tick": 18310, "tasks": [{"type": "craft", "recipe": "burner-mining-drill", "count": 1, "wait": true}, {"type": "craft", "recipe": "stone-furnace", "count": 1, "wait": true}, {"type": "place", "name": "burner-mining-drill", "position": [0, -78], "direction": "east"}, {"type": "place", "name": "stone-furnace", "position": [2, -78]}, {"type": "insert", "item": "coal", "count": 5, "position": [0, -78]}, {"type": "insert", "item": "coal", "count": 5, "position": [2, -78]}], "event": "do", "at": "2026-12-24T09:17:29.239956+00:00"}
 {"tick": 18983, "finished": [{"type": "craft", "ok": true, "msg": "crafted 1x burner-mining-drill"}, {"type": "craft", "ok": true, "msg": "crafted 1x stone-furnace"}, {"type": "walk", "ok": true}, {"type": "place", "ok": true, "msg": "placed burner-mining-drill at {x = 0, y = -78}"}, {"type": "place", "ok": true, "msg": "placed stone-furnace at {x = 2, y = -78}"}, {"type": "insert", "ok": true, "msg": "inserted 5 coal into burner-mining-drill"}, {"type": "insert", "ok": true, "msg": "inserted 5 coal into stone-furnace"}], "event": "done", "at": "2026-12-24T09:17:41.204901+00:00"}
 {"tick": 18983, "text": "ボク、銅に挑むのだ！｜かまどを見直し、銅が滑らかに流れ込むのだ。", "event": "say", "at": "2026-12-24T09:18:09.457639+00:00"}
@@ -72,7 +72,7 @@
 {"tick": 25446, "tasks": [{"type": "craft", "recipe": "lab", "count": 1, "wait": true}, {"type": "craft", "recipe": "small-electric-pole", "count": 1, "wait": true}, {"type": "place", "name": "small-electric-pole", "position": [17.5, 38.5]}, {"type": "place", "name": "small-electric-pole", "position": [17.5, 37.5]}, {"type": "place", "name": "lab", "position": [15.5, 37.5]}], "event": "do", "at": "2026-12-24T09:21:37.071582+00:00"}
 {"tick": 27564, "finished": [{"type": "craft", "ok": true, "msg": "crafted 1x lab"}, {"type": "craft", "ok": true, "msg": "crafted 1x small-electric-pole"}, {"type": "walk", "ok": true, "msg": "walked far without armor; equip before leaving the base"}, {"type": "place", "ok": true, "msg": "placed small-electric-pole at {x = 17.5, y = 38.5}"}, {"type": "place", "ok": true, "msg": "placed small-electric-pole at {x = 17.5, y = 37.5}"}, {"type": "place", "ok": true, "msg": "placed lab at {x = 15.5, y = 37.5}"}], "event": "done", "at": "2026-12-24T09:22:12.750919+00:00"}
 {"tick": 27564, "goal": "鉄板集め", "event": "goal", "at": "2026-12-24T09:22:24.234033+00:00"}
-{"tick": 27564, "text": "うっ、鉄板だ！ボクが集めるのだ！｜かまどから板を取り、手に入れるのだ。ボクの手先が速く動くのだ。", "event": "say", "at": "2026-12-24T09:23:01.534387+00:00"}
+{"tick": 27564, "text": "うっ、鉄板だ！ボクが集める早くね｜かまどから板を取り、手に入れるのだ。ボクの手先が速く動くのだ。", "event": "say", "at": "2026-12-24T09:23:01.534387+00:00"}
 {"tick": 27564, "tasks": [{"type": "take", "item": "iron-plate", "position": [29, -24]}], "event": "do", "at": "2026-12-24T09:23:01.583629+00:00"}
 {"tick": 27936, "finished": [{"type": "walk", "ok": true}, {"type": "take", "ok": true, "msg": "took 7 iron-plate"}], "event": "done", "at": "2026-12-24T09:23:08.286655+00:00"}
 {"tick": 27936, "goal": "燃料補給", "event": "goal", "at": "2026-12-24T09:23:19.333523+00:00"}
@@ -87,12 +87,12 @@
 {"tick": 30591, "tasks": [{"type": "craft", "recipe": "iron-gear-wheel", "count": 10, "wait": true}, {"type": "craft", "recipe": "automation-science-pack", "count": 10, "wait": true}], "event": "do", "at": "2026-12-24T09:25:17.598519+00:00"}
 {"tick": 31922, "finished": [{"type": "craft", "ok": true, "msg": "crafted 4x iron-gear-wheel"}, {"type": "craft", "ok": true, "msg": "crafted 4x automation-science-pack"}], "event": "done", "at": "2026-12-24T09:25:40.214571+00:00"}
 {"tick": 31922, "goal": "自動化研究開始", "event": "goal", "at": "2026-12-24T09:25:50.282140+00:00"}
-{"tick": 31922, "text": "うわっ、研究を始めるのだ！｜研究所へパックを投げ、機械が動き出す瞬間を確かめるのだ。", "event": "say", "at": "2026-12-24T09:25:57.547550+00:00"}
+{"tick": 31922, "text": "うわっ、研究始める｜研究所へパックを投げ、機械が動き出す瞬間を確かめるのだ。", "event": "say", "at": "2026-12-24T09:25:57.547550+00:00"}
 {"tick": 31922, "goal": "石炭と採掘機増やして鉄板増やす", "event": "goal", "at": "2026-12-24T09:26:17.664149+00:00"}
-{"tick": 31922, "text": "ボク、炭を掘るのだ！｜採掘機を置くと鉄が流れ込むのだ。研究所が止まるのは不安なのだ。", "event": "say", "at": "2026-12-24T09:26:26.748869+00:00"}
+{"tick": 31922, "text": "ボク、炭掘り終わったのだ！｜採掘機置いて鉄流れ込むのだ、研究所止まるのは不安なのだ。", "event": "say", "at": "2026-12-24T09:26:26.748869+00:00"}
 {"tick": 31922, "tasks": [{"type": "mine", "name": "coal", "position": [-28.5, -37.5], "count": 20}], "event": "do", "at": "2026-12-24T09:26:26.814662+00:00"}
 {"tick": 34658, "finished": [{"type": "walk", "ok": true}, {"type": "mine", "ok": true, "msg": "mined 20"}], "event": "done", "at": "2026-12-24T09:27:13.013076+00:00"}
-{"tick": 34658, "text": "急いで石を掘るのだ！｜足りない鉄板と石を集めるために、手で掘り進めるのだ。鉄の採掘機を置けば、流れ始めるのだ。", "event": "say", "at": "2026-12-24T09:27:40.632521+00:00"}
+{"tick": 34658, "text": "石を掘って急いだ早くみんなのだ｜足りない鉄板と石を集めるために、手で掘り進めるのだ。鉄の採掘機を置けば、流れ始めるのだ。", "event": "say", "at": "2026-12-24T09:27:40.632521+00:00"}
 {"tick": 34658, "tasks": [{"type": "mine", "name": "stone", "position": [-43.5, -55.5], "count": 20}], "event": "do", "at": "2026-12-24T09:27:40.696449+00:00"}
 {"tick": 37235, "finished": [{"type": "walk", "ok": true}, {"type": "mine", "ok": true, "msg": "mined 20"}], "event": "done", "at": "2026-12-24T09:28:24.362200+00:00"}
 {"tick": 37235, "tasks": [{"type": "mine", "name": "coal", "position": [-37.5, -48.5], "count": 20}], "event": "do", "at": "2026-12-24T09:28:25.995267+00:00"}
@@ -112,7 +112,7 @@
 {"tick": 43656, "tasks": [{"type": "craft", "recipe": "iron-gear-wheel", "count": 3, "wait": true}, {"type": "craft", "recipe": "electronic-circuit", "count": 3, "wait": true}, {"type": "craft", "recipe": "copper-cable", "count": 3, "wait": true}, {"type": "craft", "recipe": "assembling-machine-1", "count": 1, "wait": true}], "event": "do", "at": "2026-12-24T09:32:14.926545+00:00"}
 {"tick": 44095, "finished": [{"type": "craft", "ok": true, "msg": "crafted 3x iron-gear-wheel"}, {"type": "craft", "ok": true, "msg": "crafted 3x electronic-circuit"}, {"type": "craft", "ok": true, "msg": "crafted 3x copper-cable"}, {"type": "craft", "ok": false, "msg": "cannot craft assembling-machine-1"}], "event": "done", "at": "2026-12-24T09:32:22.847115+00:00"}
 {"tick": 44095, "goal": "自動化研究にパックを投入", "event": "goal", "at": "2026-12-24T09:33:14.063465+00:00"}
-{"tick": 44095, "text": "足りない歯車！｜鉄板と銅線で手作り、研究所へ投げる瞬間を見逃さないでほしいのだ。", "event": "say", "at": "2026-12-24T09:33:26.495384+00:00"}
+{"tick": 44095, "text": "足りない歯車！｜鉄板と銅線で手作り、研究所へ投げる瞬間を見逃すなのだ。", "event": "say", "at": "2026-12-24T09:33:26.495384+00:00"}
 {"tick": 44095, "tasks": [{"type": "craft", "recipe": "copper-cable", "count": 5, "wait": true}, {"type": "craft", "recipe": "electronic-circuit", "count": 3, "wait": true}, {"type": "craft", "recipe": "iron-gear-wheel", "count": 3, "wait": true}, {"type": "craft", "recipe": "automation-science-pack", "count": 6, "wait": true}], "event": "do", "at": "2026-12-24T09:33:26.559254+00:00"}
 {"tick": 45645, "finished": [{"type": "craft", "ok": true, "msg": "crafted 5x copper-cable"}, {"type": "craft", "ok": true, "msg": "crafted 3x electronic-circuit"}, {"type": "craft", "ok": true, "msg": "crafted 3x iron-gear-wheel"}, {"type": "craft", "ok": true, "msg": "crafted 4x automation-science-pack"}], "event": "done", "at": "2026-12-24T09:33:53.043923+00:00"}
 {"tick": 45645, "tasks": [{"type": "insert", "item": "automation-science-pack", "count": 8, "position": [15.5, 37.5]}], "event": "do", "at": "2026-12-24T09:33:54.740878+00:00"}
@@ -126,7 +126,7 @@
 {"tick": 46091, "tasks": [{"type": "take", "item": "copper-plate", "position": [7, -78]}, {"type": "take", "item": "copper-plate", "position": [2, -78]}], "event": "do", "at": "2026-12-24T09:35:20.522621+00:00"}
 {"tick": 46793, "finished": [{"type": "walk", "ok": true}, {"type": "take", "ok": true, "msg": "took 47 copper-plate"}, {"type": "take", "ok": true, "msg": "took 33 copper-plate"}], "event": "done", "at": "2026-12-24T09:35:32.622947+00:00"}
 {"tick": 46793, "goal": "研究パック追加", "event": "goal", "at": "2026-12-24T09:35:45.173745+00:00"}
-{"tick": 46793, "text": "ギアとパック、研究所へ急ぐのだ！｜鉄と銅で組み立て、研究所に投げれば、次の研究パックが生まれるのだ。", "event": "say", "at": "2026-12-24T09:36:03.521886+00:00"}
+{"tick": 46793, "text": "ギアとパック、研究所へ急ぎ速く｜鉄と銅で組み立て、研究所に投げれば、次の研究パックが生まれるのだ。", "event": "say", "at": "2026-12-24T09:36:03.521886+00:00"}
 {"tick": 46793, "tasks": [{"type": "craft", "recipe": "iron-gear-wheel", "count": 2, "wait": true}, {"type": "craft", "recipe": "automation-science-pack", "count": 2, "wait": true}], "event": "do", "at": "2026-12-24T09:36:03.589480+00:00"}
 {"tick": 47460, "finished": [{"type": "craft", "ok": true, "msg": "crafted 2x iron-gear-wheel"}, {"type": "craft", "ok": true, "msg": "crafted 2x automation-science-pack"}], "event": "done", "at": "2026-12-24T09:36:15.371752+00:00"}
 {"tick": 47460, "tasks": [{"type": "craft", "recipe": "automation-science-pack", "count": 1, "wait": true}, {"type": "insert", "item": "automation-science-pack", "count": 3, "position": [15.5, 37.5]}], "event": "do", "at": "2026-12-24T09:36:17.021930+00:00"}
@@ -170,7 +170,7 @@
 {"tick": 57220, "text": "さっき足りないのだ！｜木を拾って歯車を手作業で作ると、組立機が動き出すのだ。", "event": "say", "at": "2026-12-24T09:51:31.549442+00:00"}
 {"tick": 57220, "tasks": [{"type": "craft", "recipe": "iron-gear-wheel", "count": 15, "wait": true}], "event": "do", "at": "2026-12-24T09:51:31.672552+00:00"}
 {"tick": 57687, "finished": [{"type": "craft", "ok": true, "msg": "crafted 15x iron-gear-wheel"}], "event": "done", "at": "2026-12-24T09:51:40.341879+00:00"}
-{"tick": 57687, "text": "やった、ギアの自動化にすぐ行くのだ！｜組立機を置いて、ワークショップでギアと赤いパックを作り、鉄と木を効率的に調達するのだ。ボク、準備完了なのだ。", "event": "say", "at": "2026-12-24T09:52:51.577873+00:00"}
+{"tick": 57687, "text": "やった、ギア自動化すぐ行くね｜組立機を置いて、ワークショップでギアと赤いパックを作り、鉄と木を効率的に調達するのだ。ボク、準備完了なのだ。", "event": "say", "at": "2026-12-24T09:52:51.577873+00:00"}
 {"tick": 57687, "tasks": [{"type": "place", "name": "assembling-machine-1", "position": [20.0, 38.0]}], "event": "do", "at": "2026-12-24T09:52:51.677891+00:00"}
 {"tick": 57689, "finished": [{"type": "place", "ok": true, "msg": "placed assembling-machine-1 at {x = 20.5, y = 38.5}"}], "event": "done", "at": "2026-12-24T09:52:52.160529+00:00"}
 {"tick": 57689, "goal": "木を集めてギアを作る", "event": "goal", "at": "2026-12-24T09:55:02.840875+00:00"}
@@ -180,7 +180,7 @@
 {"tick": 58028, "goal": "物流研究開始", "event": "goal", "at": "2026-12-24T09:55:48.973322+00:00"}
 {"tick": 58028, "text": "物流研究を始めるのだ！｜赤いパックを投入し、次のステップへ進むのだ。", "event": "say", "at": "2026-12-24T09:56:31.940823+00:00"}
 {"tick": 58028, "goal": "automation-science-pack 作成と研究投", "event": "goal", "at": "2026-12-24T09:56:54.190686+00:00"}
-{"tick": 58028, "text": "ボク、手作業でパックを作るのだ！｜鉄と銅を集めて緑と赤を増やし、研究所へ投入するのだ。", "event": "say", "at": "2026-12-24T09:57:19.391799+00:00"}
+{"tick": 58028, "text": "ボク、手作業でパック作るよね！｜鉄と銅を集めて緑と赤を増やし、研究所へ投入するのだ。", "event": "say", "at": "2026-12-24T09:57:19.391799+00:00"}
 {"tick": 58028, "tasks": [{"type": "craft", "recipe": "copper-cable", "count": 10, "wait": true}, {"type": "craft", "recipe": "electronic-circuit", "count": 5, "wait": true}, {"type": "craft", "recipe": "automation-science-pack", "count": 5, "wait": true}], "event": "do", "at": "2026-12-24T09:57:19.458053+00:00"}
 {"tick": 60002, "finished": [{"type": "craft", "ok": true, "msg": "crafted 10x copper-cable"}, {"type": "craft", "ok": true, "msg": "crafted 5x electronic-circuit"}, {"type": "craft", "ok": true, "msg": "crafted 5x automation-science-pack"}], "event": "done", "at": "2026-12-24T09:57:52.726993+00:00"}
 {"tick": 60002, "tasks": [{"type": "insert", "item": "automation-science-pack", "count": 19, "position": [15.5, 37.5]}], "event": "do", "at": "2026-12-24T09:57:54.375016+00:00"}
