@@ -39,7 +39,7 @@ MARK = re.compile(r"[｜|]")
 
 def display(text):
     """字幕に出す文にする。読みの指定《…》と操作の始まりの印を外す。"""
-    return MARK.sub("", re.sub(r"《[^》]*》", "", text))
+    return re.sub(rf"[ 　]*{MARK.pattern}[ 　]*", "", re.sub(r"《[^》]*》", "", text))
 
 
 def apply(text, d=None):

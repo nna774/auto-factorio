@@ -660,10 +660,23 @@ PLACE_KEYS = {"type", "name", "item", "position", "direction", "underground", "f
               "unsafe", "recipe", "bar", "optional", "on"}
 
 
+OPPOSITE = {"north": "south", "south": "north", "east": "west", "west": "east",
+            "northeast": "southwest", "southwest": "northeast", "northwest": "southeast", "southeast": "northwest"}
+
+
 def spread(tasks):
     """line・box を付けた task を、1 個ずつの position に開く。壁の座標を作るプログラムを毎話書いていた（第 43・44 話）"""
     out = []
     for t in tasks if isinstance(tasks, list) else [tasks]:
+        if isinstance(t, dict) and "heading" in t:
+            if t["heading"] not in OPPOSITE or not str(t.get("item") or t.get("name")).endswith("signal"):
+                sys.exit(f"heading は信号だけに、列車の進む向き（{'・'.join(OPPOSITE)}）で書く（{t}）。何も積んでいない")
+            t = {**{k: v for k, v in t.items() if k != "heading"}, "direction": OPPOSITE[t["heading"]]}
+        if isinstance(t, dict) and "fill" in t:
+            item, count = t["fill"]
+            for one in spread([{k: v for k, v in t.items() if k != "fill"}]):
+                out += [one, {"type": "insert", "position": one["position"], "item": item, "count": count}]
+            continue
         if not isinstance(t, dict) or not ("line" in t or "box" in t):
             out.append(t)
             continue
@@ -891,7 +904,10 @@ def nudge_portable(r):
 
 def nudge_left_ghosts(r):
     """ロボットの届かない所の印は、手を出すまで残り続ける（第 36 話の南の巣）。遠くの物も、画面には警告が出続ける"""
-    if out := r.lua(LEFT_GHOSTS_LUA).strip():
+    out = r.lua(LEFT_GHOSTS_LUA).strip()
+    # 同じ物を毎回出すと読まれなくなるので、顔ぶれが変わった時だけ
+    key = lua_str(re.sub(r"、近い物で [^）]*", "", out))
+    if r.lua(f"rcon.print(storage.told_left=={key} and 1 or 0) storage.told_left={key}").strip() != "1" and out:
         print(f"ロボットの届く範囲の外: {out}。手で片付けるか、ロボットポートを足すか、要らない印なら clear_ghosts で消す")
 
 
@@ -987,6 +1003,33 @@ def nudge_after_place(r, tasks):
         if out:
             lines = out.splitlines()
             print("\n".join(lines[:6]) + (f"\nほか {len(lines) - 6} 件" if len(lines) > 6 else ""))
+
+
+def nudge_rail_ends(r, tasks):
+    """分岐の始点が 1 マスずれて、本線とつながらない線路を敷いた（第 48 話）"""
+    rails = [{"position": t["position"]} for t in tasks if t.get("type") == "place" and "rail" in str(t.get("name")) and not str(t.get("name")).endswith("signal")]
+    if rails:
+        if out := r.lua(Path(__file__).with_name("rail_ends.lua").read_text().replace("ARGS", lua_str(json.dumps(rails)), 1)).strip():
+            print(out)
+
+
+MARKS_LUA = (
+    'local marks=storage.asked_marks or {} for _,q in pairs(helpers.json_to_table(%s)) do local p=q.position local x,y=p.x or p[1],p.y or p[2] '
+    # 置けなかった印や、途中で止まって付けていない印は数えない
+    'if game.surfaces[1].find_entities_filtered{name="entity-ghost",ghost_name=q.name,position={x,y},radius=0.8,limit=1}[1] then marks[#marks+1]={name=q.name,x=x,y=y,s=game.surfaces[1].name} end end '
+    'storage.asked_marks=marks if #marks==0 then return end '
+    'local by,lost={},0 for _,m in pairs(marks) do local s=game.surfaces[m.s] '
+    'if s and s.find_entities_filtered{name="entity-ghost",ghost_name=m.name,position={m.x,m.y},radius=0.8,limit=1}[1] then return end '
+    'if s and s.find_entities_filtered{name=m.name,position={m.x,m.y},radius=0.8,limit=1}[1] then by[m.name]=(by[m.name] or 0)+1 else lost=lost+1 end end '
+    'storage.asked_marks={} local o={} for k,n in pairs(by) do o[#o+1]=k.." "..n end table.sort(o) '
+    'rcon.print("ロボットに頼んだ物が全部建った: "..table.concat(o,"、")..(lost>0 and "。【"..lost.." 個は、印も建物もない】" or ""))')
+
+
+def nudge_marks_built(r, tasks):
+    """遠くに頼んだ印が建ち終わったかを、毎回見に行っていた（第 48 話）"""
+    asked = [{"name": t.get("name") or t.get("item"), "position": t["position"]} for t in tasks if t.get("type") == "ghost"]
+    if out := r.lua(MARKS_LUA % lua_str(json.dumps(asked))).strip():
+        print(out)
 
 
 def nudge_outside(r, tasks):
@@ -1160,6 +1203,8 @@ if __name__ == "__main__":
         nudge_still_broken(r)
         nudge_new_nests(r)
         nudge_after_place(r, tl)
+        nudge_rail_ends(r, tl)
+        nudge_marks_built(r, tl)
         nudge_outside(r, tl)
         nudge_belt_speed(r, tl)
         noted(show_beacons)(r, tl, planned=False)
