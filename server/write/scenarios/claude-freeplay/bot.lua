@@ -2389,7 +2389,7 @@ local function record_frame()
   -- centered_on は別の星へついて行かないので、カメラの窓も映している所へ移す
   if p.controller_type == defines.controllers.spectator then
     local follow = not film and not rec.on and c or nil
-    if p.surface ~= s then
+    if p.surface ~= s or not follow and dist(p.position, at) > 1 then
       p.centered_on = nil
       p.teleport(at, s)
     end
