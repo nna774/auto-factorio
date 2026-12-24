@@ -239,11 +239,17 @@ def idle_spans(events):
                 spans.append((a, b, (b - a) / 60, None))
     # 手で指定した区間（道具が固まった間など）: {"event": "cut", "from": tick, "to": tick}
     # 何が起きたか見えるよう、消さずに早送りで見せる。
-    for ev in events:
-        if ev["event"] == "cut":
-            m = (ev["to"] - ev["from"]) // 3600
-            label = f"早送り（ゲーム内 {m // 60}時間{m % 60:02d}分）" if m >= 60 else f"早送り（ゲーム内 {m}分）"
-            spans.append((ev["from"], ev["to"], CUT_SECONDS, label))
+    # 重なった区間は 1 つにまとめる。別々のままだと、早送りが 2 回流れる
+    cuts = []
+    for a, b in sorted((ev["from"], ev["to"]) for ev in events if ev["event"] == "cut"):
+        if cuts and a < cuts[-1][1]:
+            cuts[-1][1] = max(b, cuts[-1][1])
+        else:
+            cuts.append([a, b])
+    for a, b in cuts:
+        m = (b - a) // 3600
+        label = f"早送り（ゲーム内 {m // 60}時間{m % 60:02d}分）" if m >= 60 else f"早送り（ゲーム内 {m}分）"
+        spans.append((a, b, CUT_SECONDS, label))
     return spans
 
 

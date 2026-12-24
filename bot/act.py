@@ -761,6 +761,12 @@ def nudge_train_fuel(r):
         print(f"燃料の少ない{t}。機関車に `insert` で石炭を入れ、駅で補充するインサーターと箱も見る")
 
 
+def nudge_labs(r):
+    """研究所が半分より多く止まっていても、手元の作業中は気づけない（第 43・44 話で 4 回）"""
+    if out := r.lua(Path(__file__).with_name("labs.lua").read_text()).strip():
+        print(out)
+
+
 def nudge_portable(r):
     if out := r.lua(PORTABLE_LUA).strip():
         print(out)
@@ -976,6 +982,7 @@ if __name__ == "__main__":
             nudge_left_ghosts(r)
             nudge_portable(r)
             nudge_train_fuel(r)
+            nudge_labs(r)
         if ON:
             print(platform_state(r, ON))
         elif any(t.get("type") in ("ghost", "build_wait") for t in tl) and (stuck := robots_stuck(r)):
