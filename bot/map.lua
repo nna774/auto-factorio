@@ -339,7 +339,8 @@ for _, r in pairs(s.find_entities_filtered{type = "resource"}) do
   cell.amount = cell.amount + r.amount
   cell.tiles = cell.tiles + 1
   local px, py = r.position.x, r.position.y
-  if math.abs(px - me.x) < 200 and math.abs(py - me.y) < 200 and s.count_entities_filtered{area = {{px - 0.4, py - 0.4}, {px + 0.4, py + 0.4}}, force = "player", limit = 1} == 0 then cell.free = cell.free + 1 end
+  if math.abs(px - me.x) >= 200 or math.abs(py - me.y) >= 200 then cell.far = true
+  elseif s.count_entities_filtered{area = {{px - 0.4, py - 0.4}, {px + 0.4, py + 0.4}}, force = "player", limit = 1} == 0 then cell.free = cell.free + 1 end
   cell.x0 = math.min(cell.x0, px) cell.x1 = math.max(cell.x1, px) cell.y0 = math.min(cell.y0, py) cell.y1 = math.max(cell.y1, py)
   cell.sx = cell.sx + r.position.x
   cell.sy = cell.sy + r.position.y

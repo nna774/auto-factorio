@@ -73,7 +73,7 @@ PLANETS = {"ナウヴィス": "nauvis", "ヴルカヌス": "vulcanus", "フル�
 ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
             "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop"}
-PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "belt_down")
+PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "belt_down", "trains", "research")
 PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "halt", "drop")},
                 **{k: k for k in ("insert", "set_bar", "chest_request", "pad_request", "station", "train")}}
 
@@ -1019,6 +1019,9 @@ def nudge_out_of_net(r, tasks):
     """要求チェストを置いてから、配達の範囲の外だと気づいた（第 49 話）"""
     at = [t["position"] for t in tasks if t.get("type") in ("place", "ghost") and isinstance(t.get("position"), list)
           and re.match(r"(requester|passive-provider|active-provider|buffer|storage)-chest$", str(t.get("name")))]
+    # 同じ束で置くロボットポートは、配達の範囲が中心から 25 マス
+    ports = [t["position"] for t in tasks if t.get("name") == "roboport" and isinstance(t.get("position"), list)]
+    at = [p for p in at if not any(abs(p[0] - q[0]) <= 25 and abs(p[1] - q[1]) <= 25 for q in ports)]
     if at and (out := r.lua(OUT_OF_NET_LUA % lua_str(json.dumps(at))).strip()):
         print(f"ロボットの配達の範囲の外にチェストを置こうとしている: {out}")
 

@@ -715,6 +715,7 @@ local function mine_resource(c, task, e)
     end
   end
   task.mined = task.mined + 1
+  research_trigger("mine-entity", e.name, 1)
   if e.amount > 1 or e.prototype.infinite_resource then
     e.amount = math.max(e.amount - 1, e.prototype.infinite_resource and 1 or 0)
   else
