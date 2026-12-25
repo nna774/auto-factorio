@@ -732,29 +732,33 @@ local function mine_resource(c, task, e)
 end
 
 -- mine: {type="mine", position={x,y}, name?, count?}  資源・木・岩・建物を手で掘る
--- 外すと電力網が分かれる電柱なら、切り離される側の電柱を 1 本返す
-local function splits_network(pole)
-  local function neighbours(p)
-    local out = {}
-    local w = p.get_wire_connector(defines.wire_connector_id.pole_copper, false)
-    for _, con in pairs(w and w.connections or {}) do
-      local o = con.target.owner
-      if o.valid and o.type == "electric-pole" then out[#out + 1] = o end
-    end
-    return out
+-- 電柱を外したら電力網が分かれたままでないか、do の後に power_cuts.lua が見られるよう、となりの電柱を控える
+local function note_power_cut(pole, split_ok)
+  local near = {}
+  local w = pole.get_wire_connector(defines.wire_connector_id.pole_copper, false)
+  for _, con in pairs(w and w.connections or {}) do
+    local o = con.target.owner
+    if o.valid and o.type == "electric-pole" then near[#near + 1] = o end
   end
-  local near = neighbours(pole)
-  if #near < 2 then return nil end
-  local seen, todo = { [pole.unit_number] = true, [near[1].unit_number] = true }, { near[1] }
-  while #todo > 0 do
-    for _, o in pairs(neighbours(table.remove(todo))) do
-      if not seen[o.unit_number] then
-        seen[o.unit_number] = true
-        todo[#todo + 1] = o
+  storage.power_cuts = storage.power_cuts or {}
+  -- 控えた電柱も続けて外す時は、その先の電柱に引き継ぐ
+  for k = #storage.power_cuts, 1, -1 do
+    local cut = storage.power_cuts[k]
+    for i, o in pairs(cut.near) do
+      if o == pole then
+        if split_ok then
+          table.remove(storage.power_cuts, k)
+        else
+          table.remove(cut.near, i)
+          for _, n in pairs(near) do cut.near[#cut.near + 1] = n end
+        end
+        break
       end
     end
   end
-  for _, o in pairs(near) do if not seen[o.unit_number] then return o end end
+  if #near > 1 and not split_ok then
+    table.insert(storage.power_cuts, { position = pole.position, near = near })
+  end
 end
 
 handlers.mine = function(c, task)
@@ -772,11 +776,7 @@ handlers.mine = function(c, task)
     return
   end
   if not task.started then
-    local cut = e.type == "electric-pole" and not task.split_ok and splits_network(e)
-    if cut then
-      return finish(task, false, string.format("removing %s at (%g, %g) would cut the power line to the pole at (%g, %g); connect another line first, or add \"split_ok\": true",
-        e.name, e.position.x, e.position.y, cut.position.x, cut.position.y))
-    end
+    if e.type == "electric-pole" then note_power_cut(e, task.split_ok) end
     task.started = true
     if e.type ~= "resource" then task.target = e end
     task.before = c.get_item_count(task.item or (e.type == "resource" and e.name or nil) or "wood")

@@ -1021,6 +1021,14 @@ def nudge_after_place(r, tasks):
             print("\n".join(lines[:6]) + (f"\nほか {len(lines) - 6} 件" if len(lines) > 6 else ""))
 
 
+def nudge_power_cuts(r):
+    """電柱を外す工事の間は止まってよいが、つなぎ忘れると停電が続く（第 25・54 話）"""
+    if out := r.lua(Path(__file__).with_name("power_cuts.lua").read_text()).strip():
+        lines = out.splitlines()
+        print("【電気の線が切れたまま】" + "、".join(lines[:4]) + (f"、ほか {len(lines) - 4} か所" if len(lines) > 4 else "")
+              + "。工事が終わったら、電柱でつなぎ直す")
+
+
 OUT_OF_NET_LUA = (
     'local o={} for _,q in pairs(helpers.json_to_table(%s)) do local p={x=q[1],y=q[2]} '
     'if not game.surfaces[1].find_logistic_network_by_position(p,"player") then o[#o+1]="("..p.x..", "..p.y..")" end end rcon.print(table.concat(o,"、"))')
@@ -1236,6 +1244,7 @@ if __name__ == "__main__":
         nudge_still_broken(r)
         nudge_new_nests(r)
         nudge_after_place(r, tl)
+        nudge_power_cuts(r)
         nudge_rail_ends(r, tl)
         nudge_marks_built(r, tl)
         nudge_outside(r, tl)
