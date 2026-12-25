@@ -1,0 +1,204 @@
+{"tick": 4742477, "goal": "工場ぜんぶ", "event": "goal", "at": "2026-12-25T17:38:44.945036+00:00"}
+{"tick": 4742477, "text": "やっほー！ 今回は工場ツアーの2回目だよ。57話かけて育てた工場を、なにも建てずに、ただ見て回るの。はじめてのオタクくんも大歓迎！", "frame": "frames/tour02/at/04742477-0.png", "look": [-5.0, -25.0], "event": "say", "at": "2026-12-25T17:38:45.559145+00:00"}
+{"tick": 4742477, "text": "前のツアーは、25話のあと。｜あれから32話で、ベルトは2700枚から5700枚に、タレットは117台から407台に！ 今回は、宇宙船と、別の星の工場まで見に行くよ。", "event": "say", "at": "2026-12-25T17:38:50.511463+00:00"}
+{"tick": 4742477, "tasks": [{"type": "walk", "position": [-15, -8]}, {"type": "walk", "position": [-3, 10]}, {"type": "walk", "position": [8, 26]}, {"type": "walk", "position": [8, 37]}], "event": "do", "at": "2026-12-25T17:38:50.561475+00:00"}
+{"tick": 4742967, "finished": [{"type": "walk", "ok": true}, {"type": "walk", "ok": true}, {"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "walk", "ok": true, "msg": "the goal is blocked; stopped at (8.1, 35.1), 2 tiles short"}], "event": "done", "at": "2026-12-25T17:38:58.976325+00:00"}
+{"tick": 4742967, "goal": "研究所", "event": "goal", "at": "2026-12-25T17:39:08.626866+00:00"}
+{"tick": 4742967, "text": "先に、ゴールを見ておこう！ ｜ここは研究所。色とりどりの研究パックを使って、新しい技術を調べる所だよ。掘る所も焼く所も、ぜんぶここのために動いてるの。", "event": "say", "at": "2026-12-25T17:39:09.026315+00:00"}
+{"tick": 4742967, "tasks": [{"type": "walk", "position": [28, 31]}, {"type": "wait", "ticks": 150}, {"type": "walk", "position": [46.5, 57]}, {"type": "wait", "ticks": 260}], "event": "do", "at": "2026-12-25T17:39:09.077144+00:00"}
+{"tick": 4743938, "finished": [{"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "wait", "ok": true}, {"type": "walk", "ok": true, "msg": "detour: walked ~56 tiles for 32 straight, farthest off the line at (57, 44); on the straight line: wall at (46, 57): a gate opens it; own buildings or pipes"}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:39:25.509373+00:00"}
+{"code": "rcon.print(game.forces.player.research_progress)", "event": "lua", "at": "2026-12-25T17:39:27.963414+00:00"}
+{"tick": 4743938, "text": "いまは28台のうち、｜動いてるのは17台。紫のパックが足りなくて、お休みしてる子がいるの。どうして足りないのか、流れをたどれば分かるかも！", "event": "say", "at": "2026-12-25T17:39:32.477266+00:00"}
+{"tick": 4743938, "tasks": [{"type": "wait", "ticks": 250}, {"type": "walk", "position": [57, 45]}, {"type": "walk", "position": [57, 27]}, {"type": "walk", "position": [70.5, 10]}], "event": "do", "at": "2026-12-25T17:39:32.543772+00:00"}
+{"tick": 4744629, "finished": [{"type": "wait", "ok": true}, {"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "walk", "ok": true}, {"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}], "event": "done", "at": "2026-12-25T17:39:44.409553+00:00"}
+{"tick": 4744629, "goal": "鉄の駅", "event": "goal", "at": "2026-12-25T17:39:57.878307+00:00"}
+{"tick": 4744629, "text": "出発点は、鉄の駅！ ｜南の鉱山で掘った鉄の鉱石が、列車で届くの。一度に4000個！ ロボットアームが貨車からおろして、ベルトにのせてるよ。", "event": "say", "at": "2026-12-25T17:39:58.276982+00:00"}
+{"tick": 4744629, "tasks": [{"type": "walk", "position": [80, 12]}, {"type": "walk", "position": [92.5, 24]}, {"type": "wait", "ticks": 420}], "event": "do", "at": "2026-12-25T17:39:58.345031+00:00"}
+{"tick": 4745268, "finished": [{"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:40:09.360279+00:00"}
+{"tick": 4745268, "goal": "南の鉄鉱山", "event": "goal", "at": "2026-12-25T17:40:11.628279+00:00"}
+{"tick": 4745268, "text": "掘ってる所を、｜レーダーでのぞいてみよう。掘削機が72台！ ここは、つむぎが別の星へ行ってる間に、虫にぜんぶ壊されちゃったの。", "frame": "frames/tour02/at/04745268-0.jpg", "live": true, "on": "ナウヴィス", "event": "say", "at": "2026-12-25T17:40:12.143150+00:00"}
+{"tick": 4745268, "tasks": [{"type": "wait", "ticks": 560}], "on": "ナウヴィス", "event": "do", "at": "2026-12-25T17:40:12.211224+00:00"}
+{"tick": 4745829, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:40:22.045602+00:00"}
+{"tick": 4745829, "text": "第53話で、｜いちから建て直したんだ。守りも、弾のいらないレーザータレットに総入れ替え。いまは35台で見張ってるよ。", "frame": "frames/tour02/at/04745829-0.jpg", "live": true, "on": "ナウヴィス", "event": "say", "at": "2026-12-25T17:40:24.197322+00:00"}
+{"tick": 4745829, "tasks": [{"type": "wait", "ticks": 520}], "on": "ナウヴィス", "event": "do", "at": "2026-12-25T17:40:24.261396+00:00"}
+{"tick": 4746350, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:40:33.409359+00:00"}
+{"tick": 4746350, "goal": "鉄のかまど", "event": "goal", "at": "2026-12-25T17:40:50.711537+00:00"}
+{"tick": 4746350, "text": "おろした鉱石は、｜となりのかまどへ直行！ 石炭の火でとかして、鉄板にするの。工場ぜんぶで、鉄板は1分におよそ2500枚。前のツアーの2倍だよ。", "frame": "frames/tour02/at/04746350-0.jpg", "live": true, "on": "", "event": "say", "at": "2026-12-25T17:40:51.126354+00:00"}
+{"tick": 4746350, "tasks": [{"type": "walk", "position": [80, 12]}, {"type": "walk", "position": [79.5, 24]}, {"type": "wait", "ticks": 300}], "event": "do", "at": "2026-12-25T17:40:51.198823+00:00"}
+{"tick": 4746905, "finished": [{"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:41:00.732452+00:00"}
+{"tick": 4746905, "goal": "鋼の電気炉", "event": "goal", "at": "2026-12-25T17:41:02.632014+00:00"}
+{"tick": 4746905, "text": "ここは、｜鉄板をもう一度焼いて、もっと丈夫な鋼《はがね》にする所。火じゃなくて電気で焼く、電気炉が24台だよ。鋼は、レールや発射台の材料なの。", "event": "say", "at": "2026-12-25T17:41:03.059786+00:00"}
+{"tick": 4746905, "tasks": [{"type": "walk", "position": [100.5, 9]}, {"type": "walk", "position": [100.5, -6]}, {"type": "wait", "ticks": 200}, {"type": "walk", "position": [100.5, -24]}], "event": "do", "at": "2026-12-25T17:41:03.111497+00:00"}
+{"tick": 4747597, "finished": [{"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}, {"type": "walk", "ok": true}], "event": "done", "at": "2026-12-25T17:41:15.014783+00:00"}
+{"tick": 4747597, "goal": "東の銅山", "event": "goal", "at": "2026-12-25T17:41:25.710476+00:00"}
+{"tick": 4747597, "goal": "銅の電気炉", "event": "goal", "at": "2026-12-25T17:41:26.114996+00:00"}
+{"tick": 4747597, "text": "次は銅！ ｜東の銅山から列車で届いた鉱石を、ここで焼いてるよ。第57話、つまり前の話でたてたばかりの、いちばん新しい電気炉の列なの。", "event": "say", "at": "2026-12-25T17:41:26.530319+00:00"}
+{"tick": 4747597, "tasks": [{"type": "walk", "position": [92, -41]}, {"type": "walk", "position": [88, -49.5]}, {"type": "wait", "ticks": 330}], "event": "do", "at": "2026-12-25T17:41:26.598417+00:00"}
+{"tick": 4748164, "finished": [{"type": "walk", "ok": true}, {"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:41:36.543253+00:00"}
+{"tick": 4748164, "goal": "紫の研究パック", "event": "goal", "at": "2026-12-25T17:41:52.444710+00:00"}
+{"tick": 4748164, "text": "そして、｜さっき足りなかった紫の研究パックは、ここ！ 材料は、線路のレールと、電気炉と、モジュールっていう強化パーツなの。ぜいたくでしょ？", "event": "say", "at": "2026-12-25T17:41:52.860138+00:00"}
+{"tick": 4748164, "tasks": [{"type": "walk", "position": [80, -43]}, {"type": "walk", "position": [65, -41.5]}, {"type": "wait", "ticks": 400}], "event": "do", "at": "2026-12-25T17:41:52.912899+00:00"}
+{"tick": 4748724, "finished": [{"type": "walk", "ok": true}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:42:02.596822+00:00"}
+{"tick": 4748724, "text": "いま待ってるのは、｜レール。そのレールは、材料の石が足りないみたい。紫が1分に40個くらいで止まってるのは、もとをたどると、石だったんだ。", "event": "say", "at": "2026-12-25T17:42:04.693193+00:00"}
+{"tick": 4748724, "tasks": [{"type": "wait", "ticks": 560}], "event": "do", "at": "2026-12-25T17:42:04.744358+00:00"}
+{"tick": 4749285, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:42:14.293438+00:00"}
+{"tick": 4749285, "goal": "銅板のベルト", "event": "goal", "at": "2026-12-25T17:42:23.667230+00:00"}
+{"tick": 4749285, "text": "さっきの銅板を、｜追いかけてみよう！ 赤いベルトにのって、工場の北がわをまっすぐ西へ、100マス以上も旅するの。前の話で、つむぎがつないだんだよ。", "event": "say", "at": "2026-12-25T17:42:24.093327+00:00"}
+{"tick": 4749285, "tasks": [{"type": "walk", "position": [66.5, -51]}, {"type": "walk", "position": [60, -56.5]}, {"type": "walk", "position": [21, -56.5]}, {"type": "wait", "ticks": 120}], "event": "do", "at": "2026-12-25T17:42:24.162253+00:00"}
+{"tick": 4750063, "finished": [{"type": "walk", "ok": true, "msg": "detour: walked ~48 tiles for 10 straight, farthest off the line at (80, -45); on the straight line: own buildings or pipes"}, {"type": "walk", "ok": true}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:42:37.649610+00:00"}
+{"tick": 4750063, "goal": "赤い回路", "event": "goal", "at": "2026-12-25T17:42:39.548083+00:00"}
+{"tick": 4750063, "text": "着いた先は、｜赤い回路の列。右で銅を細い銅線にして、緑の回路とプラスチックを合わせると、発展基板、つまり赤い回路のできあがり！", "event": "say", "at": "2026-12-25T17:42:39.959839+00:00"}
+{"tick": 4750063, "tasks": [{"type": "walk", "position": [-5.5, -42]}, {"type": "walk", "position": [-12.5, -31]}, {"type": "wait", "ticks": 330}], "event": "do", "at": "2026-12-25T17:42:40.014366+00:00"}
+{"tick": 4750141, "finished": [{"type": "interrupted", "ok": false, "msg": "under attack: stone-wall, laser-turret, gate at (-76.0, -107.0), 99 tiles from you; 3 tasks suspended (resume to continue)"}], "event": "done", "at": "2026-12-25T17:42:41.564179+00:00"}
+{"tick": 4750141, "tasks": [], "event": "do", "at": "2026-12-25T17:42:52.345116+00:00"}
+{"tick": 4750814, "finished": [{"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:43:04.062752+00:00"}
+{"tick": 4750814, "text": "赤い回路は、｜1分におよそ200個。モジュールにも、青い研究パックにも、電気炉にも使うから、つくってもつくっても、すぐなくなっちゃう。", "event": "say", "at": "2026-12-25T17:43:05.043666+00:00"}
+{"tick": 4750814, "tasks": [{"type": "wait", "ticks": 200}, {"type": "walk", "position": [-13, -22]}, {"type": "wait", "ticks": 280}], "event": "do", "at": "2026-12-25T17:43:05.111585+00:00"}
+{"tick": 4751364, "finished": [{"type": "wait", "ok": true}, {"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:43:14.709936+00:00"}
+{"tick": 4751364, "goal": "青い研究パック", "event": "goal", "at": "2026-12-25T17:43:25.178035+00:00"}
+{"tick": 4751364, "text": "青い水玉の列は、｜前のツアーで「いちばん新しい工場だよ」って紹介した、青い研究パックの工場。いまでは古株だね。赤い回路とエンジンと、硫黄からできるの。", "event": "say", "at": "2026-12-25T17:43:25.613723+00:00"}
+{"tick": 4751364, "tasks": [{"type": "walk", "position": [-13, -1]}, {"type": "wait", "ticks": 180}, {"type": "walk", "position": [-22, -20.5]}, {"type": "walk", "position": [-30, -26]}], "event": "do", "at": "2026-12-25T17:43:25.678952+00:00"}
+{"tick": 4751900, "finished": [{"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "wait", "ok": true}, {"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "walk", "ok": true}], "event": "done", "at": "2026-12-25T17:43:34.947124+00:00"}
+{"tick": 4751900, "goal": "ロボット工房", "event": "goal", "at": "2026-12-25T17:43:44.394827+00:00"}
+{"tick": 4751900, "text": "次は、｜ロボットのふるさと！ エンジンと電池で、空飛ぶロボットの体を組みたててるよ。基地では物を運ぶ子が329台、建てたり直したりする子が43台いるんだよ。", "event": "say", "at": "2026-12-25T17:43:44.810222+00:00"}
+{"tick": 4751900, "tasks": [{"type": "walk", "position": [-60.5, -70]}, {"type": "walk", "position": [-66, -70]}, {"type": "walk", "position": [-78.5, -69.5]}, {"type": "wait", "ticks": 150}], "event": "do", "at": "2026-12-25T17:43:44.862900+00:00"}
+{"tick": 4752840, "finished": [{"type": "walk", "ok": true}, {"type": "walk", "ok": true}, {"type": "walk", "ok": true, "msg": "detour: walked ~38 tiles for 13 straight, farthest off the line at (-72, -85); on the straight line: own buildings or pipes"}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:44:00.714750+00:00"}
+{"tick": 4752840, "text": "まん中の機械は、｜黄色い研究パック。ロボットの体に、青い回路と軽量化素材まで使う、いちばん手間のかかるパックなの。いまは1分に2個くらいの、のんびりやさん。", "event": "say", "at": "2026-12-25T17:44:02.810746+00:00"}
+{"tick": 4752840, "tasks": [{"type": "wait", "ticks": 620}], "event": "do", "at": "2026-12-25T17:44:02.860933+00:00"}
+{"tick": 4753461, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:44:13.626968+00:00"}
+{"tick": 4753461, "goal": "ウランの駅", "event": "goal", "at": "2026-12-25T17:44:22.916347+00:00"}
+{"tick": 4753461, "text": "おとなりは、｜ウランの駅。遠くの鉱山からウランの鉱石を運んでくる列車が、ちょうど止まってるよ。この列車に乗って、鉱山まで行ってみよう！", "event": "say", "at": "2026-12-25T17:44:23.330635+00:00"}
+{"tick": 4753461, "tasks": [{"type": "walk", "position": [-60.5, -71]}, {"type": "walk", "position": [-56.5, -71.5]}, {"type": "wait", "ticks": 200}], "event": "do", "at": "2026-12-25T17:44:23.377957+00:00"}
+{"tick": 4754294, "finished": [{"type": "walk", "ok": true, "msg": "detour: walked ~88 tiles for 18 straight, farthest off the line at (-54, -90); on the straight line: wall at (-63, -72): a gate opens it; own buildings or pipes"}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:44:37.446888+00:00"}
+{"tick": 4754294, "goal": "ウランの列車", "event": "goal", "at": "2026-12-25T17:44:45.277749+00:00"}
+{"tick": 4754294, "text": "出発進行ー！ ｜線路は北西へ、600マス以上。この列車は、第48話で開通したの。鉱石を運んで帰って、行きは硫酸っていう液体を積んでいくの。", "event": "say", "at": "2026-12-25T17:44:45.698024+00:00"}
+{"tick": 4754294, "tasks": [{"type": "ride", "station": "ウラン", "max_wait": 400}], "event": "do", "at": "2026-12-25T17:44:45.761438+00:00"}
+{"tick": 4761106, "finished": [{"type": "walk", "ok": true}, {"type": "ride", "ok": true, "msg": "rode train 34 to ウラン: waited 89 s to leave, 24 s on the way; got off at (-515.0, -443.1) [boarded 4754310, left 4759651]"}], "event": "done", "at": "2026-12-25T17:46:39.711130+00:00"}
+{"tick": 4761106, "goal": "ウランの鉱山", "event": "goal", "at": "2026-12-25T17:46:47.377749+00:00"}
+{"tick": 4761106, "text": "着いたよ、｜ウランの鉱山！ 緑にぼんやり光ってるのが、ウランの鉱石。硫酸をかけながらじゃないと掘れない、ちょっとわがままな石なんだ。", "event": "say", "at": "2026-12-25T17:46:47.810573+00:00"}
+{"tick": 4761106, "tasks": [{"type": "walk", "position": [-518, -431]}, {"type": "walk", "position": [-531, -419]}, {"type": "wait", "ticks": 330}], "event": "do", "at": "2026-12-25T17:46:47.879071+00:00"}
+{"tick": 4762013, "finished": [{"type": "walk", "ok": true}, {"type": "walk", "ok": true, "msg": "detour: walked ~46 tiles for 17 straight, farthest off the line at (-532, -443); on the straight line: own buildings or pipes"}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:47:03.360771+00:00"}
+{"tick": 4762013, "text": "掘削機は12台。｜まわりを17台のタレットが守ってるよ。基地からうんと離れた、ぽつんと一軒家みたいな鉱山だけど、まだ180万個も埋まってるんだ。", "event": "say", "at": "2026-12-25T17:47:12.094048+00:00"}
+{"tick": 4762013, "tasks": [{"type": "walk", "position": [-538, -428]}, {"type": "walk", "position": [-533, -443]}, {"type": "wait", "ticks": 330}], "event": "do", "at": "2026-12-25T17:47:12.144851+00:00"}
+{"tick": 4762570, "finished": [{"type": "walk", "ok": true}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:47:21.695318+00:00"}
+{"tick": 4762570, "goal": "ウランの列車", "event": "goal", "at": "2026-12-25T17:47:23.611519+00:00"}
+{"tick": 4762570, "text": "2000個つんだら、｜列車は勝手に出発！ 川を渡って、林をぬけて、鉱石といっしょに基地へ帰るよ。ゆられてるだけで着《つ》いちゃうの、らくちんだね。", "event": "say", "at": "2026-12-25T17:47:24.030980+00:00"}
+{"tick": 4762570, "tasks": [{"type": "ride", "station": "基地・ウラン", "max_wait": 400}], "event": "do", "at": "2026-12-25T17:47:24.080907+00:00"}
+{"tick": 4772490, "finished": [{"type": "ride", "ok": true, "msg": "rode train 34 to 基地・ウラン: waited 141 s to leave, 24 s on the way; got off at (-55.1, -93.0) [boarded 4762570, left 4771035]"}], "event": "done", "at": "2026-12-25T17:50:09.794700+00:00"}
+{"tick": 4772490, "goal": "遠心分離機", "event": "goal", "at": "2026-12-25T17:52:44.715911+00:00"}
+{"tick": 4772490, "text": "緑に光ってるのが、｜遠心分離機。鉱石をぐるぐる回して、ウランをより分けるの。当たりのウラン235が出るのは、1000回まわして、7回くらいだけ！", "event": "say", "at": "2026-12-25T17:52:45.148718+00:00"}
+{"tick": 4772490, "tasks": [{"type": "walk", "position": [-61, -86]}, {"type": "walk", "position": [-61, -73]}, {"type": "wait", "ticks": 420}], "event": "do", "at": "2026-12-25T17:52:45.216015+00:00"}
+{"tick": 4773346, "finished": [{"type": "walk", "ok": true}, {"type": "walk", "ok": true, "msg": "detour: walked ~55 tiles for 14 straight, farthest off the line at (-43, -88); on the straight line: own buildings or pipes"}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:52:59.845409+00:00"}
+{"tick": 4773346, "text": "当たりが出たら、｜となりの組立機で、原子炉の燃料棒にするよ。できた燃料棒は、ロボットが原子炉まで空を飛んで届けるの。つむぎたちは歩いて行こう！", "event": "say", "at": "2026-12-25T17:53:01.945181+00:00"}
+{"tick": 4773346, "tasks": [{"type": "wait", "ticks": 200}, {"type": "walk", "position": [-60.5, -62]}, {"type": "walk", "position": [-50, -22]}, {"type": "walk", "position": [-52, 0]}], "event": "do", "at": "2026-12-25T17:53:01.996115+00:00"}
+{"tick": 4774125, "finished": [{"type": "wait", "ok": true}, {"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "walk", "ok": true}, {"type": "walk", "ok": true}], "event": "done", "at": "2026-12-25T17:53:15.178439+00:00"}
+{"code": "local s=game.surfaces.nauvis local n={} for _,e in pairs(s.find_entities_filtered{type={\"generator\",\"boiler\"},force=\"player\"}) do n[e.name]=(n[e.name] or 0)+1 end rcon.print(serpent.line(n))", "event": "lua", "at": "2026-12-25T17:53:17.362047+00:00"}
+{"tick": 4774126, "goal": "西の守り", "event": "goal", "at": "2026-12-25T17:53:24.980110+00:00"}
+{"tick": 4774126, "text": "ここから先は、｜虫と戦う最前線。煙をかぎつけた虫が、西からよく来るの。だから壁でぐるっと囲んで、タレットを並べてるんだ。", "event": "say", "at": "2026-12-25T17:53:25.414453+00:00"}
+{"tick": 4774126, "tasks": [{"type": "walk", "position": [-62, 6]}, {"type": "walk", "position": [-84, 22]}, {"type": "walk", "position": [-84, 37]}, {"type": "wait", "ticks": 180}], "event": "do", "at": "2026-12-25T17:53:25.479801+00:00"}
+{"tick": 4774683, "finished": [{"type": "walk", "ok": true}, {"type": "walk", "ok": true}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:53:35.062140+00:00"}
+{"tick": 4774683, "text": "前のツアーの時は、｜守りは弾のタレットだけ。いまは、電気で撃つレーザータレットが189台！ こわれた壁も、ロボットが勝手に直してくれるんだよ。", "event": "say", "at": "2026-12-25T17:53:37.161964+00:00"}
+{"tick": 4774683, "tasks": [{"type": "walk", "position": [-79, 39]}, {"type": "walk", "position": [-71, 38.5]}, {"type": "walk", "position": [-64, 34]}, {"type": "wait", "ticks": 260}], "event": "do", "at": "2026-12-25T17:53:37.215122+00:00"}
+{"tick": 4775119, "finished": [{"type": "walk", "ok": true}, {"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:53:44.664358+00:00"}
+{"tick": 4775119, "goal": "火力発電所", "event": "goal", "at": "2026-12-25T17:53:54.200763+00:00"}
+{"tick": 4775119, "text": "もくもく湯気は、｜火力発電所。石炭でお湯をわかして、蒸気で発電機を回すの。前は28台だった蒸気機関が、いまは100台をこえたよ！", "event": "say", "at": "2026-12-25T17:53:54.612203+00:00"}
+{"tick": 4775119, "tasks": [{"type": "walk", "position": [-52, 39.5]}, {"type": "walk", "position": [-34.5, 39.5]}, {"type": "wait", "ticks": 200}, {"type": "walk", "position": [-34.5, 57]}], "event": "do", "at": "2026-12-25T17:53:54.679336+00:00"}
+{"tick": 4776355, "finished": [{"type": "walk", "ok": true}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}, {"type": "walk", "ok": true, "msg": "detour: walked ~118 tiles for 18 straight, farthest off the line at (-82, 55); on the straight line: wall at (-36, 55): a gate opens it; own buildings or pipes"}], "event": "done", "at": "2026-12-25T17:54:15.545351+00:00"}
+{"tick": 4776355, "goal": "原子炉", "event": "goal", "at": "2026-12-25T17:54:17.446136+00:00"}
+{"tick": 4776355, "text": "そしてこれが、｜原子炉！ さっきの燃料棒が、ここで熱になるの。その熱でお湯をわかして、8台のタービンをぶんぶん回すんだよ。", "event": "say", "at": "2026-12-25T17:54:17.829284+00:00"}
+{"tick": 4776355, "tasks": [{"type": "walk", "position": [-33, 71]}, {"type": "walk", "position": [-21, 71.5]}, {"type": "wait", "ticks": 360}], "event": "do", "at": "2026-12-25T17:54:17.879919+00:00"}
+{"tick": 4776899, "finished": [{"type": "walk", "ok": true, "msg": "the goal is blocked; stopped at (-32.9, 69.1), 2 tiles short"}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:54:27.178662+00:00"}
+{"tick": 4776899, "text": "原子炉は1台。｜タービン8台で、いま22メガワットだよ。工場ぜんぶの電気の、3割くらいをまかなってるの。石炭の節約にもなって、いいことずくめ！", "event": "say", "at": "2026-12-25T17:54:36.164871+00:00"}
+{"tick": 4776899, "tasks": [{"type": "wait", "ticks": 450}, {"type": "walk", "position": [-25.5, 82]}], "event": "do", "at": "2026-12-25T17:54:36.230381+00:00"}
+{"tick": 4777434, "finished": [{"type": "wait", "ok": true}, {"type": "walk", "ok": true}], "event": "done", "at": "2026-12-25T17:54:45.500409+00:00"}
+{"tick": 4777434, "goal": "東へおさんぽ", "event": "goal", "at": "2026-12-25T17:54:58.412506+00:00"}
+{"tick": 4777434, "tasks": [{"type": "walk", "position": [20, 85]}, {"type": "walk", "position": [62, 62]}, {"type": "walk", "position": [62, 47]}], "event": "do", "at": "2026-12-25T17:54:58.914951+00:00"}
+{"tick": 4777443, "finished": [{"type": "walk", "ok": false, "msg": "no path (found no reachable point near the goal)"}], "event": "done", "at": "2026-12-25T17:54:59.263597+00:00"}
+{"tick": 4777443, "goal": "ロケットの発射台", "event": "goal", "at": "2026-12-25T17:55:01.148291+00:00"}
+{"tick": 4777443, "text": "火力と原子力を足すと、｜出せる力は144メガワット。前のツアーの5倍以上だよ。それでも工場が大きくなるたびに、停電しかけたんだけどね。さあ、東へ戻ろう！", "event": "say", "at": "2026-12-25T17:55:01.580123+00:00"}
+{"tick": 4777443, "tasks": [{"type": "walk", "position": [78, -11]}, {"type": "walk", "position": [77.5, -19]}, {"type": "wait", "ticks": 420}], "event": "do", "at": "2026-12-25T17:55:01.631643+00:00"}
+{"tick": 4779070, "text": "じゃーん！ ｜これがロケットの発射台。第32話で建てて、第34話ではじめて打ち上げたの。それから今までに、60本も飛ばしたんだよ！", "on": "", "event": "say", "at": "2026-12-25T17:55:29.098512+00:00"}
+{"tick": 4779522, "finished": [{"type": "walk", "ok": true, "msg": "detour: walked ~212 tiles for 138 straight, farthest off the line at (20, 109); on the straight line: wall at (-25, 80): a gate opens it; water ~42 tiles: a 2-wide bridge takes ~84 landfill; own buildings or pipes"}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:55:36.729136+00:00"}
+{"tick": 4779522, "text": "ロケット1本に、｜青い回路と軽量化素材とロケット燃料を、およそ50個ずつ使うよ。前のツアーで「めざすはロケット」って言ってた夢が、いまでは定期便なの。", "event": "say", "at": "2026-12-25T17:55:38.845746+00:00"}
+{"tick": 4779522, "tasks": [{"type": "wait", "ticks": 580}], "event": "do", "at": "2026-12-25T17:55:38.914589+00:00"}
+{"tick": 4780103, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:55:48.812287+00:00"}
+{"tick": 4780103, "goal": "つむぎ号", "event": "goal", "at": "2026-12-25T17:56:02.031120+00:00"}
+{"tick": 4780103, "text": "そのロケットで組みたてたのが、｜宇宙船、つむぎ号！ いまは、この星の真上に浮かんでるよ。飛んでくる岩を、タレットで撃ち落としながら旅をするの。", "frame": "frames/tour02/at/04780103-0.jpg", "live": true, "on": "つむぎ号", "event": "say", "at": "2026-12-25T17:56:02.529157+00:00"}
+{"tick": 4780103, "tasks": [{"type": "wait", "ticks": 620}], "on": "つむぎ号", "event": "do", "at": "2026-12-25T17:56:02.598260+00:00"}
+{"tick": 4780724, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:56:13.229139+00:00"}
+{"tick": 4780724, "text": "下のほうにあるのが、｜エンジンの推進機。拾った岩をくだいて、弾も燃料も船の中で作っちゃうの。いまは燃料の材料が足りなくて、次の旅まで、ひと休み中だよ。", "frame": "frames/tour02/at/04780724-0.jpg", "live": true, "on": "つむぎ号", "event": "say", "at": "2026-12-25T17:56:14.928969+00:00"}
+{"tick": 4780724, "tasks": [{"type": "wait", "ticks": 620}], "on": "つむぎ号", "event": "do", "at": "2026-12-25T17:56:14.980485+00:00"}
+{"tick": 4781345, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:56:25.629400+00:00"}
+{"tick": 4781345, "goal": "ヴルカヌス", "event": "goal", "at": "2026-12-25T17:56:40.314059+00:00"}
+{"tick": 4781345, "text": "もうひとつの星、｜火山の星、ヴルカヌス！ 第50話で、つむぎが降り立った所だよ。いまはお留守だけど、工場はちゃんと動いてるの。カメラでのぞいてみよう。", "frame": "frames/tour02/at/04781345-0.jpg", "live": true, "on": "ヴルカヌス", "event": "say", "at": "2026-12-25T17:56:40.814968+00:00"}
+{"tick": 4781345, "tasks": [{"type": "wait", "ticks": 660}], "on": "ヴルカヌス", "event": "do", "at": "2026-12-25T17:56:40.885605+00:00"}
+{"tick": 4782006, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:56:52.214660+00:00"}
+{"tick": 4782006, "goal": "溶岩の工場", "event": "goal", "at": "2026-12-25T17:56:54.280841+00:00"}
+{"tick": 4782006, "text": "オレンジに光ってるのは、｜本物の溶岩！ ここでは鉱石を焼くかわりに、溶岩をポンプでくみ上げて、とけた鉄を取り出すんだ。ごうかいでしょ？", "frame": "frames/tour02/at/04782006-0.jpg", "live": true, "on": "ヴルカヌス", "event": "say", "at": "2026-12-25T17:56:54.779286+00:00"}
+{"tick": 4782006, "tasks": [{"type": "wait", "ticks": 600}], "on": "ヴルカヌス", "event": "do", "at": "2026-12-25T17:56:54.831040+00:00"}
+{"tick": 4782607, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:57:05.246766+00:00"}
+{"tick": 4782607, "text": "まるい大きな機械は、｜鋳造所。とけた鉄を型に流しこんで、ポンポンと板《いた》にしちゃうの。鉄板は、1分におよそ300枚できてるよ。", "frame": "frames/tour02/at/04782607-0.jpg", "live": true, "on": "ヴルカヌス", "event": "say", "at": "2026-12-25T17:57:14.163715+00:00"}
+{"tick": 4782607, "tasks": [{"type": "wait", "ticks": 560}], "on": "ヴルカヌス", "event": "do", "at": "2026-12-25T17:57:14.214412+00:00"}
+{"tick": 4783168, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:57:24.014928+00:00"}
+{"tick": 4783168, "goal": "機械を作る列", "event": "goal", "at": "2026-12-25T17:57:26.097117+00:00"}
+{"tick": 4783168, "text": "そして、｜機械を作る機械の列！ 前の話でたてたの。掘削機も、精製所も、電気炉も、もう船で運ばなくていいの。いまは箱がいっぱいで、ほとんどの機械がひと休み中だよ。", "frame": "frames/tour02/at/04783168-0.jpg", "live": true, "on": "ヴルカヌス", "event": "say", "at": "2026-12-25T17:57:26.616337+00:00"}
+{"tick": 4783168, "tasks": [{"type": "wait", "ticks": 640}], "on": "ヴルカヌス", "event": "do", "at": "2026-12-25T17:57:26.680915+00:00"}
+{"tick": 4783809, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:57:37.714414+00:00"}
+{"tick": 4783809, "text": "でも正直に言うと、｜赤い回路は1分に11個だけ。さっきまで歩いてた星、ナウヴィスの20分の1くらいなの。ここを太くするのが、これからの宿題だね。", "frame": "frames/tour02/at/04783809-0.jpg", "live": true, "on": "ヴルカヌス", "event": "say", "at": "2026-12-25T17:57:40.062729+00:00"}
+{"tick": 4783809, "tasks": [{"type": "wait", "ticks": 560}], "on": "ヴルカヌス", "event": "do", "at": "2026-12-25T17:57:40.114314+00:00"}
+{"tick": 4784370, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:57:49.829457+00:00"}
+{"tick": 4786046, "from": 4784370, "to": 4786046, "event": "hide", "at": "2026-12-25T17:59:05.828235+00:00"}
+{"tick": 4786046, "goal": "間欠泉の発電所", "event": "goal", "at": "2026-12-25T17:59:15.377062+00:00"}
+{"tick": 4786046, "text": "黄色いのは、｜硫酸のわき出す間欠泉だよ。この硫酸から蒸気を作って、発電してるの。太陽電池は夜になると休んじゃうから、大助かりなんだ。", "frame": "frames/tour02/at/04786046-0.jpg", "live": true, "on": "ヴルカヌス", "event": "say", "at": "2026-12-25T17:59:15.878715+00:00"}
+{"tick": 4786046, "tasks": [{"type": "wait", "ticks": 580}], "on": "ヴルカヌス", "event": "do", "at": "2026-12-25T17:59:15.927397+00:00"}
+{"tick": 4786627, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:59:25.961786+00:00"}
+{"tick": 4786627, "goal": "はじまりの基地", "event": "goal", "at": "2026-12-25T17:59:28.029518+00:00"}
+{"tick": 4786627, "text": "ここが、｜つむぎの降りた場所。となりは、帰りのロケットを飛ばした発射台だよ。太陽電池とロボットポートだけの小さな基地から、ぜんぶ始まったの。", "frame": "frames/tour02/at/04786627-0.jpg", "live": true, "on": "ヴルカヌス", "event": "say", "at": "2026-12-25T17:59:28.543056+00:00"}
+{"tick": 4786627, "tasks": [{"type": "wait", "ticks": 580}], "on": "ヴルカヌス", "event": "do", "at": "2026-12-25T17:59:28.599450+00:00"}
+{"tick": 4787208, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:59:38.609710+00:00"}
+{"tick": 4787208, "goal": "石の採掘場", "event": "goal", "at": "2026-12-25T17:59:40.676698+00:00"}
+{"tick": 4787208, "text": "ナウヴィスに戻って、｜石をちょっと見にいこう。さっき足りないって言った石は、この採石場から来てるの。レール用の掘削機8台は、休まずに掘ってるのに、まだ足りないんだ。", "frame": "frames/tour02/at/04787208-0.jpg", "live": true, "on": "ナウヴィス", "event": "say", "at": "2026-12-25T17:59:41.177725+00:00"}
+{"tick": 4787208, "tasks": [{"type": "wait", "ticks": 580}], "on": "ナウヴィス", "event": "do", "at": "2026-12-25T17:59:41.243805+00:00"}
+{"tick": 4787789, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T17:59:51.376139+00:00"}
+{"tick": 4787789, "goal": "精製所", "event": "goal", "at": "2026-12-25T18:00:02.564119+00:00"}
+{"tick": 4787789, "text": "油の仕事をするのが、｜精製所。列車で運んだ原油を、ガスや軽油に分けて、プラスチックや硫黄にするの。プラスチックは1分に300個。ほとんど赤い回路に消えちゃうの。", "frame": "frames/tour02/at/04787789-0.jpg", "live": true, "on": "ナウヴィス", "event": "say", "at": "2026-12-25T18:00:03.061310+00:00"}
+{"tick": 4787789, "tasks": [{"type": "wait", "ticks": 580}], "on": "ナウヴィス", "event": "do", "at": "2026-12-25T18:00:03.148146+00:00"}
+{"tick": 4788370, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T18:00:13.192882+00:00"}
+{"tick": 4788370, "goal": "建物の作業場", "event": "goal", "at": "2026-12-25T18:00:15.877927+00:00"}
+{"tick": 4788370, "text": "ここからは、また歩くよ。｜ここは、建物の作業場。掘削機にベルトに組立機、工場をひろげる道具を、組立機がこつこつ作りためてくれるの。", "frame": "frames/tour02/at/04788370-0.jpg", "live": true, "on": "", "event": "say", "at": "2026-12-25T18:00:16.311363+00:00"}
+{"tick": 4788370, "tasks": [{"type": "walk", "position": [62.5, 38]}, {"type": "walk", "position": [60, 36]}, {"type": "walk", "position": [60, 12]}, {"type": "wait", "ticks": 200}], "event": "do", "at": "2026-12-25T18:00:16.360068+00:00"}
+{"tick": 4789145, "finished": [{"type": "walk", "ok": true, "msg": "detour: walked ~58 tiles for 31 straight, farthest off the line at (58, 29); on the straight line: wall at (45, 62): a gate opens it; own buildings or pipes; standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T18:00:29.530167+00:00"}
+{"tick": 4789145, "goal": "弾と軍事パック", "event": "goal", "at": "2026-12-25T18:00:40.478178+00:00"}
+{"tick": 4789145, "text": "となりは、｜虫と戦うための工場。赤い弾倉と、グレネードと、石の壁を合わせると、黒い軍事の研究パックになるの。レーザーの威力も、このパックで上げたんだ。", "event": "say", "at": "2026-12-25T18:00:40.899004+00:00"}
+{"tick": 4789145, "tasks": [{"type": "walk", "position": [57.5, 9]}, {"type": "walk", "position": [56.8, 1]}, {"type": "wait", "ticks": 430}], "event": "do", "at": "2026-12-25T18:00:40.963751+00:00"}
+{"tick": 4789671, "finished": [{"type": "walk", "ok": true}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T18:00:49.927348+00:00"}
+{"tick": 4789672, "goal": "赤と緑の研究パック", "event": "goal", "at": "2026-12-25T18:00:51.830439+00:00"}
+{"tick": 4789672, "text": "こっちは、｜赤と緑の研究パック。あみだくじみたいなベルトは、前のツアーの時のまま！ ごちゃごちゃだけど、ここがいちばん古くて、いちばん思い出があるの。", "event": "say", "at": "2026-12-25T18:00:52.245630+00:00"}
+{"tick": 4789672, "tasks": [{"type": "walk", "position": [57, 12]}, {"type": "walk", "position": [45.5, 21]}, {"type": "walk", "position": [33, 24.5]}, {"type": "wait", "ticks": 250}], "event": "do", "at": "2026-12-25T18:00:52.313787+00:00"}
+{"tick": 4790255, "finished": [{"type": "walk", "ok": true}, {"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T18:01:02.226259+00:00"}
+{"tick": 4790255, "goal": "研究所", "event": "goal", "at": "2026-12-25T18:01:11.711573+00:00"}
+{"tick": 4790255, "text": "さあ、研究所へ戻ろう！ ｜赤、緑、黒、青、紫、黄色《きいろ》。いろんな色の研究パックが、ベルトやロボットで、ここへ集まってくるの。", "event": "say", "at": "2026-12-25T18:01:12.094831+00:00"}
+{"tick": 4790255, "tasks": [{"type": "walk", "position": [56.5, 26]}, {"type": "walk", "position": [57, 43]}, {"type": "walk", "position": [45, 54.5]}, {"type": "wait", "ticks": 200}], "event": "do", "at": "2026-12-25T18:01:12.161396+00:00"}
+{"tick": 4790816, "finished": [{"type": "walk", "ok": true, "msg": "standing on a belt (it will carry you while you wait); walk 1 tile off it"}, {"type": "walk", "ok": true}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T18:01:21.762118+00:00"}
+{"tick": 4790816, "text": "あれれ、｜28台ぜんぶ、お休みしてる！ じつはね、ツアーのあいだに研究がひとつ終わって、次になにを調べるか、まだ決めてなかったの。", "event": "say", "at": "2026-12-25T18:01:24.059886+00:00"}
+{"tick": 4790816, "tasks": [{"type": "wait", "ticks": 640}], "event": "do", "at": "2026-12-25T18:01:24.112954+00:00"}
+{"tick": 4791457, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T18:01:35.112175+00:00"}
+{"tick": 4791457, "text": "うっかりしてたー！ ｜でも、待ってるあいだに研究パックがたまるから、次の研究は、いきおいよく始められるはず。けがの功名ってやつだね！", "event": "say", "at": "2026-12-25T18:01:37.193554+00:00"}
+{"tick": 4791457, "tasks": [{"type": "walk", "position": [46.5, 58]}, {"type": "walk", "position": [42, 63]}, {"type": "wait", "ticks": 330}], "event": "do", "at": "2026-12-25T18:01:37.261789+00:00"}
+{"tick": 4791904, "finished": [{"type": "walk", "ok": true}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T18:01:44.893431+00:00"}
+{"tick": 4791904, "text": "このお皿みたいなのは、｜着陸パッド。つむぎ号が落とした荷物を、ここで受けとるの。前は、宇宙で作った白い研究パックも届いてたんだよ。", "event": "say", "at": "2026-12-25T18:01:46.977209+00:00"}
+{"tick": 4791904, "tasks": [{"type": "wait", "ticks": 540}], "event": "do", "at": "2026-12-25T18:01:47.030920+00:00"}
+{"tick": 4792445, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T18:01:56.276448+00:00"}
+{"tick": 4792445, "goal": "まとめ", "event": "goal", "at": "2026-12-25T18:02:06.061815+00:00"}
+{"tick": 4792445, "text": "さあ、まとめだよ。｜前のツアーとくらべると、鉄板は1分に1200枚から2500枚。銅板は300枚から1400枚。発電は、およそ26メガワットから144メガワット！", "frame": "frames/tour02/at/04792445-0.jpg", "live": true, "on": "ナウヴィス", "event": "say", "at": "2026-12-25T18:02:06.545096+00:00"}
+{"tick": 4792445, "tasks": [{"type": "wait", "ticks": 680}], "on": "ナウヴィス", "event": "do", "at": "2026-12-25T18:02:06.594718+00:00"}
+{"tick": 4793126, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T18:02:18.178405+00:00"}
+{"tick": 4793126, "text": "つむぎのお気に入りは、｜やっぱり溶岩の工場！ 真っ赤な海からぴかぴかの鉄板が出てくるの、何回見てもわくわくしちゃう。オタクくんは、どこが好きだった？", "frame": "frames/tour02/at/04793126-0.jpg", "live": true, "on": "ヴルカヌス", "event": "say", "at": "2026-12-25T18:02:20.411541+00:00"}
+{"tick": 4793126, "tasks": [{"type": "wait", "ticks": 640}], "on": "ヴルカヌス", "event": "do", "at": "2026-12-25T18:02:20.460788+00:00"}
+{"tick": 4793767, "finished": [{"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T18:02:31.493182+00:00"}
+{"tick": 4793767, "text": "これからは、｜石を足して、紫の研究パックをふやすよ。そしてヴルカヌスを、もっと大きな工場にするの。次のツアーで、どこが変わったか見つけてね！", "frame": "frames/tour02/at/04793767-0.jpg", "live": true, "on": "", "event": "say", "at": "2026-12-25T18:02:33.743243+00:00"}
+{"tick": 4793767, "tasks": [{"type": "walk", "position": [42, 68]}, {"type": "walk", "position": [34, 60]}, {"type": "wait", "ticks": 380}], "event": "do", "at": "2026-12-25T18:02:33.794008+00:00"}
+{"tick": 4794264, "finished": [{"type": "walk", "ok": true}, {"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T18:02:42.277507+00:00"}
+{"tick": 4794264, "text": "工場ツアー、これにて終点でーす！ ｜いっしょに歩いてくれて、ありがとう。オタクくん、また見てね！", "event": "say", "at": "2026-12-25T18:02:44.379071+00:00"}
+{"tick": 4794264, "tasks": [{"type": "walk", "position": [42, 62]}, {"type": "wait", "ticks": 330}], "event": "do", "at": "2026-12-25T18:02:44.446545+00:00"}
+{"tick": 4794648, "finished": [{"type": "walk", "ok": true}, {"type": "wait", "ok": true}], "event": "done", "at": "2026-12-25T18:02:51.194829+00:00"}
