@@ -21,6 +21,7 @@ import random
 import re
 import struct
 import subprocess
+import time
 import types
 import wave
 import urllib.parse
@@ -74,6 +75,17 @@ def parse_time(s):
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
+def read_again(path, tries=5):
+    """iCloud に追い出されたファイルは、最初の読み込みが失敗し、少し待つと読める"""
+    for left in reversed(range(tries)):
+        try:
+            return path.read_text()
+        except OSError:
+            if not left:
+                raise
+            time.sleep(3)
+
+
 def token_curve():
     """セッション記録から (時刻, 累計トークン, 累計出力トークン) の列を作る。"""
     points = {}
@@ -87,16 +99,18 @@ def token_curve():
             curve.append((parse_time(d["at"]), total, out))
         return curve
     begin = parse_time(json.loads(TIMELINE.open().readline())["at"]).timestamp()
+    says = [e["text"] for e in map(json.loads, TIMELINE.read_text().splitlines()) if e.get("event") == "say" and len(e["text"]) >= 15]
     for path in TRANSCRIPTS.glob(f"{TRANSCRIPT_DIRS}/*.jsonl"):
         try:
             # 前の話の記録は、始まりの数を引くので結果に出ない。iCloud に追い出されていると、読むだけで何分も止まる
             if path.stat().st_mtime < begin:
                 continue
-            text = path.read_text()
-        except OSError:
-            continue  # iCloud の置き場所で一時的に読めないことがある
-        # 司令塔のセッションも同じ置き場にあり、プレイ中に動いていると数に混ざる。セリフを言ったセッションだけ数える
-        if "act.py say" not in text and "act.py do --say" not in text:
+            text = read_again(path)
+        except OSError as e:
+            print(f"注意: セッション記録が読めず、トークンの数に入っていない: {path.name}（{e}）")
+            continue
+        # 司令塔や、並行して撮る別の話のセッションも同じ置き場にある。この話のセリフを打ったセッションだけ数える
+        if not any('"tool_use"' in line and any(x in line for x in says) for line in text.splitlines()):
             continue
         for line in text.splitlines():
             try:
