@@ -14,14 +14,14 @@ out = "#{ROOT}/video/out/#{ep}"
 record = "#{ROOT}/logs/uploads/#{ep}.json"
 if File.exist?(record) && ARGV.include?("--replace")
   old = JSON.parse(File.read(record))
-  delete_video(google_auth.access_token, old["id"])
+  delete_video(channel_token, old["id"])
   File.delete(record)
   puts "前の動画を消した: #{old["url"]}"
 end
 if File.exist?(record)
   done = JSON.parse(File.read(record))
   if ARGV.include?("--publish")
-    token = google_auth.access_token
+    token = channel_token
     set_privacy(token, done["id"], "public")
     done = done.merge("privacy" => "public")
     unless done["playlist"]
@@ -32,18 +32,18 @@ if File.exist?(record)
     abort "#{ep} を公開にし、再生リスト「#{PLAYLIST}」に入れた: #{done["url"]}"
   end
   if ARGV.include?("--update-description")
-    token = google_auth.access_token
+    token = channel_token
     update_description(token, done["id"], title_and_description("#{out}/description.md", token)[1])
     abort "#{ep} の説明欄を書き直した: #{done["url"]}"
   end
   abort "#{ep} は上げてある: #{done["url"]}" if done["playlist"] || done["privacy"] != "public"
 
-  add_to_playlist(google_auth.access_token, done["id"])
+  add_to_playlist(channel_token, done["id"])
   File.write(record, JSON.generate(done.merge(playlist: PLAYLIST)) + "\n")
   abort "#{ep} は上げてあったので、再生リスト「#{PLAYLIST}」に入れた: #{done["url"]}"
 end
 
-token = google_auth.access_token
+token = channel_token
 title, description = title_and_description("#{out}/description.md", token)
 youtube = YoutubeUploader.new(token)
 id = youtube.upload("#{out}/final.mp4", title:, description:, privacy:) { puts "送っている……" }
