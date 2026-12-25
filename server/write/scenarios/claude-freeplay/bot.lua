@@ -1115,6 +1115,52 @@ handlers.place = function(c, task)
   finish(task, true, "placed " .. name .. " at " .. serpent.line(e.position) .. (old and (" (replaced " .. old .. ")") or ""))
 end
 
+-- fort: {type="fort", count=5?, ammo=15?, item="gun-turret"?}  今いる所のまわりの空いた升へ、近い順にタレットを置いて弾を入れる。
+-- 襲われてから場所を決めて置くと、木を切る間に倒された（第 58 話）
+local FORT_AMMO = { "uranium-rounds-magazine", "piercing-rounds-magazine", "firearm-magazine" }
+local FORT_EVERY = 10
+handlers.fort = function(c, task)
+  local item, want, each = task.item or "gun-turret", task.count or 5, task.ammo or 15
+  local proto = prototypes.item[item] and prototypes.item[item].place_result
+  if not proto or (proto.type ~= "ammo-turret" and proto.type ~= "electric-turret") then return finish(task, false, item .. " is not a turret") end
+  task.placed, task.rounds = task.placed or 0, task.rounds or 0
+  local function done(why)
+    finish(task, task.placed > 0 and (proto.type ~= "ammo-turret" or task.rounds > 0), string.format("placed %d of %d %s around you, %d magazines in them%s", task.placed, want, item, task.rounds, why or ""))
+  end
+  if task.placed >= want then return done() end
+  if task.next and game.tick < task.next then return end
+  if c.get_item_count(item) == 0 then return done("; no more " .. item) end
+  local s, best = c.surface, nil
+  local cx, cy = math.floor(c.position.x), math.floor(c.position.y)
+  for dx = -8, 8 do
+    for dy = -8, 8 do
+      local q = { x = cx + dx, y = cy + dy }
+      local d = dist(q, c.position)
+      if d <= c.build_distance and (not best or d < best.d)
+        and s.can_place_entity { name = proto.name, position = q, force = c.force, build_check_type = defines.build_check_type.manual }
+        -- 1 マス空けて、自分が閉じ込められないようにする
+        and s.count_entities_filtered { type = proto.type, position = q, radius = 2.9, limit = 1 } == 0 then
+        best = { x = q.x, y = q.y, d = d }
+      end
+    end
+  end
+  if not best then return done("; no more room near you") end
+  local e = s.create_entity { name = proto.name, position = best, force = c.force, raise_built = true }
+  if not e then return done("; create failed") end
+  c.remove_item { name = item, count = 1 }
+  task.placed, task.next = task.placed + 1, game.tick + FORT_EVERY
+  if proto.type ~= "ammo-turret" then return end
+  for _, name in ipairs(FORT_AMMO) do
+    local n = math.min(each, c.get_main_inventory().get_item_count(name))
+    if n > 0 then
+      local put = e.insert { name = name, count = n }
+      if put > 0 then c.get_main_inventory().remove { name = name, count = put } end
+      task.rounds = task.rounds + put
+      return
+    end
+  end
+end
+
 -- place に書いた、置いた後の設定（filter・recipe・bar など）
 function apply_settings(e, task)
   local kind = e.type == "entity-ghost" and e.ghost_type or e.type
@@ -1166,6 +1212,8 @@ handlers.ghost = function(c, task)
     -- 撤去の印が付いた物には、置き換えを頼めない
     if old.to_be_deconstructed() then old.cancel_deconstruction(c.force) end
     if old.order_upgrade { target = name, force = c.force } then
+      -- 置き換えた機械は前のレシピを引き継ぐので、今の機械のうちに替える（第 58 話）
+      if task.recipe and old.type == "assembling-machine" then pcall(old.set_recipe, task.recipe) end
       return finish(task, true, "upgrade marked: " .. old.name .. " -> " .. where .. beyond_robots(c, task, p))
     end
     -- ベルトから地下ベルトなど、種類の違う物は、片付けてから建ててもらう
@@ -2357,6 +2405,8 @@ end
 -- 同じ遭遇で何度も止めないよう、敵が見えなくなるまでは一度きりにする。
 local GUARD_RADIUS = 24
 local GUARD_DELAY = 45
+-- 戦っている最中の作業は、敵が近いだけでは止めない
+local FIGHTING = { shoot = true, fort = true }
 local function suspend(c, msg)
   for _, t in ipairs(storage.queue) do
     if t.type == "walk" then t.path_requested, t.path, t.path_failed, t.wp, t.ticks, t.last_pos, t.near = nil, nil, nil, nil, nil, nil, nil end
@@ -2465,7 +2515,7 @@ end
 
 local function attack_alert(c, task)
   local a = storage.attack
-  if not a or a.alerted or not task or task.type == "shoot" then return end
+  if not a or a.alerted or not task or FIGHTING[task.type] then return end
   local names = {}
   for n in pairs(a.names) do names[#names + 1] = n end
   if held_far_away(c, a) then
@@ -2490,14 +2540,14 @@ local function hurt_alert(c, task)
   for n in pairs(h.by) do by[#by + 1] = n end
   local health = string.format("health %d/%d (hurt by %s)", c.health, c.max_health, table.concat(by, ", "))
   -- 体力が半分を切ったら、相手や作業によらず止める。戻るまでは一度きり
-  if c.health < c.max_health / 2 and not storage.low_alerted then
+  if c.health < c.max_health / 2 and not storage.low_alerted and task.type ~= "fort" then
     storage.low_alerted, storage.bitten_alert = true, game.tick
     suspend(c, "you are badly hurt, " .. health)
     return true
   end
   -- 見張りが一度知らせた後に別の群れが来ても、噛まれたら知らせ直す（第 37 話）。
   -- 逃げている walk（unsafe）と、撃っている間は止めない
-  if storage.guard ~= false and task.type ~= "shoot" and not (task.type == "walk" and task.unsafe)
+  if storage.guard ~= false and not FIGHTING[task.type] and not (task.type == "walk" and task.unsafe)
     and storage.bitten and game.tick - storage.bitten < HURT_RECENT
     and game.tick - (storage.bitten_alert or -math.huge) > ATTACK_QUIET then
     storage.bitten_alert, storage.enemy_handled = game.tick, true
@@ -2518,7 +2568,7 @@ local function guard(c, task)
     storage.enemy_seen, storage.enemy_handled = nil, nil
     return
   end
-  if storage.enemy_handled or not task or task.type == "shoot" then return end
+  if storage.enemy_handled or not task or FIGHTING[task.type] then return end
   storage.enemy_seen = storage.enemy_seen or game.tick
   if game.tick - storage.enemy_seen < GUARD_DELAY then return end
   local sx, sy, near = 0, 0, nil
@@ -2529,7 +2579,12 @@ local function guard(c, task)
   end
   local where = string.format("(%.1f, %.1f)", sx / #units, sy / #units)
   storage.enemy_handled = true
-  suspend(c, #units .. " enemies around " .. where .. ", nearest " .. math.floor(near) .. " tiles")
+  -- 1 匹と聞いて撃ち続け、後ろの群れに倒された（第 58 話）
+  local kinds, behind = {}, {}
+  for _, u in pairs(c.surface.find_entities_filtered { type = "unit", force = "enemy", position = c.position, radius = GUARD_RADIUS * 2 }) do kinds[u.name] = (kinds[u.name] or 0) + 1 end
+  for name, n in pairs(kinds) do behind[#behind + 1] = name .. " " .. n end
+  table.sort(behind)
+  suspend(c, #units .. " enemies around " .. where .. ", nearest " .. math.floor(near) .. " tiles (within " .. GUARD_RADIUS * 2 .. " tiles: " .. table.concat(behind, ", ") .. ")")
 end
 
 -- 酸よけ: 止まってする作業（置く・入れる・撃つ・待つなど）の途中で足元に酸（ワームの酸の火）があれば、火のない近くへずれる。

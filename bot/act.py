@@ -1141,6 +1141,13 @@ def nudge_marks_built(r, tasks):
         print(out)
 
 
+def nudge_idle_built(r, tasks):
+    """建った知らせだけを見て、蒸気の来ていない蒸気機関 9 台に次の増設まで気づかなかった（第 58 話）"""
+    asked = [{"name": t.get("name") or t.get("item"), "position": t["position"], "recipe": t.get("recipe")} for t in tasks if t.get("type") == "ghost"]
+    if out := r.lua(Path(__file__).with_name("idle_built.lua").read_text().replace("ASKED", lua_str(json.dumps(asked)), 1)).strip():
+        print(out)
+
+
 def nudge_outside(r, tasks):
     """壁の外に置いた設備は、襲われるとすぐ壊れる（第 43 話のロボットポート）"""
     import factory_map
@@ -1318,6 +1325,7 @@ if __name__ == "__main__":
         nudge_power_cuts(r)
         nudge_rail_ends(r, tl)
         nudge_marks_built(r, tl)
+        nudge_idle_built(r, tl)
         nudge_outside(r, tl)
         nudge_belt_speed(r, tl)
         noted(show_beacons)(r, tl, planned=False)
