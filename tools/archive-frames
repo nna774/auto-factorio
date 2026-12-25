@@ -85,7 +85,7 @@ def move(place, ep, keep):
 
 args = [a for a in sys.argv[1:] if a != "--keep-final"]
 keep_final = "--keep-final" in sys.argv
-if len(args) != 1 or not re.fullmatch(r"(ep|tour|oss)\d+", args[0]):
+if len(args) != 1 or not re.fullmatch(r"(ep|tour|oss|qwen)\d+", args[0]):
     sys.exit(__doc__)
 ep = args[0]
 upload = ROOT / "logs" / "uploads" / f"{ep}.json"

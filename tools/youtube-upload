@@ -8,7 +8,7 @@
 # 公開で上げた時だけ再生リスト「factorio」に入れる。限定公開の動画も公開の再生リストからは誰でも見えるため。
 require_relative "youtube"
 
-ep = ARGV.find { |a| a.match?(/\A(ep|tour|oss)\d+\z/) } or abort "使い方: tools/youtube-upload ep01 [--public]"
+ep = ARGV.find { |a| a.match?(/\A(ep|tour|oss|qwen)\d+\z/) } or abort "使い方: tools/youtube-upload ep01 [--public]"
 privacy = ARGV.include?("--public") ? "public" : "unlisted"
 out = "#{ROOT}/video/out/#{ep}"
 record = "#{ROOT}/logs/uploads/#{ep}.json"
