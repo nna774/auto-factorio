@@ -11,6 +11,29 @@ for _, t in ipairs(queue) do for _, i in pairs(t.research_unit_ingredients) do i
 for _, e in pairs(s.find_entities_filtered{type = {"lab", "transport-belt", "underground-belt", "splitter", "container", "logistic-container"}, force = f}) do
   for _, n in pairs(order) do stock[n] = stock[n] + e.get_item_count(n) end
 end
+local function halted(name)
+  if st.get_flow_count{name = name, category = "input", precision_index = defines.flow_precision_index.one_minute} > 0 then return end
+  local n, starved, why = 0, 0, {}
+  for _, e in pairs(s.find_entities_filtered{type = "assembling-machine", force = f}) do
+    local r = e.get_recipe()
+    if r and r.name == name then
+      n = n + 1
+      if e.status == defines.entity_status.item_ingredient_shortage then starved = starved + 1 end
+      for _, i in pairs(r.ingredients) do
+        if i.type == "item" and e.get_item_count(i.name) < i.amount then why[i.name] = (why[i.name] or 0) + 1 end
+      end
+    end
+  end
+  local o = {}
+  for k, v in pairs(why) do o[#o + 1] = k .. " が足りない " .. v .. " 台" end
+  return starved * 2 > n and string.format("研究のパックを作るのが止まっている: %s は直近 1 分に 0 個（組立機 %d 台のうち、%s。在庫 %d）", name, n, table.concat(o, "、"), stock[name])
+end
+if SOON then
+  for _, n in pairs(order) do
+    local out = halted(n)
+    if out then rcon.print(out) end
+  end
+end
 local made = {}
 for _, n in pairs(order) do
   made[n] = st.get_flow_count{name = n, category = "input", precision_index = defines.flow_precision_index.ten_minutes}

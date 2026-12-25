@@ -282,6 +282,12 @@ def hurried_landings(events):
     return [(a, b) for a, b in spans if any(c <= a < d for c, d in cuts)]
 
 
+def shown_frames(frames, events):
+    """act.py retake と cut --hide で消した区間を除いたコマ"""
+    hidden = [(ev["from"], ev["to"]) for ev in events if ev["event"] == "hide"]
+    return [f for f in frames if not any(a < f[0] <= b for a, b in hidden)]
+
+
 def surface_switches(events):
     """セリフごとに、次のセリフまでの間で地上と宇宙が入れ替わる最初の tick（入れ替わらなければ None）"""
     out, on = [], None
@@ -559,6 +565,7 @@ def main():
                            "who": ev.get("who") or cast_of(args.episode)})
 
     idle = idle_spans(events)
+    visible = shown_frames(frames, events)
     shown = [ev for ev in events if ev["event"] != "say" or ev["tick"] >= args.since_tick]
     switches, starts = surface_switches(shown), action_starts(shown)
     first_at = parse_time(events[0]["at"]) if args.episode and events else (scenes[0]["at"] if scenes else None)
@@ -582,7 +589,7 @@ def main():
         wav = work / f"s{i:03d}.wav"
         spoken = yomi.apply(sc["raw"])
         rebuilt["tts"] += cached(wav, ["tts", spoken, SPEAKER], lambda: tts(sc["raw"], wav))
-        moving = moving_frames(frames, scenes, i, end, switches, starts)
+        moving = moving_frames(visible, scenes, i, end, switches, starts)
         spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
         ov = work / f"s{i:03d}_say.png"
         # --at で撮った絵は、話している場所が操作の場所と違うので静止画のまま

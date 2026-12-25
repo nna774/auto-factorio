@@ -2,12 +2,16 @@ local s = game.surfaces[1]
 local f = game.forces.player
 local groups, outside, n = {}, {}, 0
 local kinds = {}
-local marks = {}
+local marks, places = {}, {}
 for _, g in pairs(s.find_entities_filtered{name = "entity-ghost", force = f}) do marks[#marks + 1] = {g, g.ghost_prototype} end
 for _, e in pairs(s.find_entities_filtered{to_be_upgraded = true, force = f}) do marks[#marks + 1] = {e, (e.get_upgrade_target())} end
 for _, m in pairs(marks) do
   local g, proto = m[1], m[2]
   n = n + 1
+  local cell = math.floor(g.position.x / 64) .. "/" .. math.floor(g.position.y / 64)
+  local pl = places[cell] or {n = 0, x = 0, y = 0}
+  pl.n, pl.x, pl.y = pl.n + 1, pl.x + g.position.x, pl.y + g.position.y
+  places[cell] = pl
   local nets = s.find_logistic_networks_by_construction_area(g.position, f)
   local it = proto.items_to_place_this[1]
   if #nets == 0 then
@@ -21,6 +25,14 @@ for _, m in pairs(marks) do
   end
 end
 rcon.print("まだ建っていない印 " .. n .. " 個（置き換えも含む）")
+local spots = {}
+for _, pl in pairs(places) do spots[#spots + 1] = pl end
+if #spots > 1 then
+  table.sort(spots, function(a, b) return a.n > b.n end)
+  local o = {}
+  for i = 1, math.min(8, #spots) do o[i] = string.format("(%.0f, %.0f) のあたり %d", spots[i].x / spots[i].n, spots[i].y / spots[i].n, spots[i].n) end
+  rcon.print("場所ごと: " .. table.concat(o, "、"))
+end
 if #outside > 0 then
   local o = {}
   for name, k in pairs(kinds) do o[#o + 1] = name .. " " .. k end
