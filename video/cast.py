@@ -1,4 +1,4 @@
-"""話し手ごとの声・立ち絵・クレジット。話の名前で決まる（ossNN はずんだもん、ほかはつむぎ）。"""
+"""話し手ごとの声・立ち絵・クレジット。話の名前で決まる（ossNN と qwenNN はずんだもん、ほかはつむぎ）。"""
 
 # voice は VOICEVOX の speaker。立ち絵は PSD を video/psd_extract.py で assets/<dir>/parts に分け、video/tachie.py <dir> で frames を作る。
 # size は PSD の大きさ、crop は胸から上（x, y, 幅, 高さ）。show は、PSD の表示のままにしない組の選び方
@@ -12,4 +12,4 @@ CAST = {
 
 
 def of(episode):
-    return "zundamon" if episode.startswith("oss") else "tsumugi"
+    return "zundamon" if episode.startswith(("oss", "qwen")) else "tsumugi"

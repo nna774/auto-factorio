@@ -73,7 +73,7 @@ TIMELINE = LOGS / EPISODE / "timeline.jsonl" if EPISODE else LOGS / "timeline.js
 FRAME_DIR = f"frames/{EPISODE}" if EPISODE else "frames"
 # 工場ツアー（TOUR.md）。画面のパネルをミニマップにし、2 倍速で流すので細かく撮る
 TOUR = EPISODE.startswith("tour")
-NAME = "ずんだもん" if EPISODE.startswith("oss") else "つむぎ"  # 画面の左上に出す名前。声と立ち絵は video/cast.py
+NAME = "ずんだもん" if EPISODE.startswith(("oss", "qwen")) else "つむぎ"  # 画面の左上に出す名前。声と立ち絵は video/cast.py
 TOUR_TASKS = {"walk", "ride", "wait"}
 SHOT_ROOT = Path(__file__).resolve().parent.parent / "camera" / "write" / "script-output"
 

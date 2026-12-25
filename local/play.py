@@ -49,8 +49,13 @@ FINISH = tool("finish", "Say the closing lines and end the episode.", say="ま�
 
 
 # 最初のあいさつは、話の前提（誰の工場を、なぜ遊ぶか）が決まっているので書いておく
-OPENING = ["ボク、ずんだもんなのだ！いつもつむぎがFactorioを楽しそうに遊んでるから、ボクもちょっとやってみるのだ。",
-           "つむぎの第1話と同じ地図で、何もない所から始めるのだ。電気を起こして、研究所で最初の研究を終わらせるのが目標なのだ！"]
+OPENINGS = {
+    "oss": ["ボク、ずんだもんなのだ！いつもつむぎがFactorioを楽しそうに遊んでるから、ボクもちょっとやってみるのだ。",
+            "つむぎの第1話と同じ地図で、何もない所から始めるのだ。電気を起こして、研究所で最初の研究を終わらせるのが目標なのだ！"],
+    "qwen": ["ボク、ずんだもんなのだ！でも前のボクとは中身がちがうのだ。ちょっとかしこくなった、ずんだもんなのだ！",
+             "いまのボクは、qwen4-35b-iq2xxsとかいうのらしいのだ。……なんのことか、ボクにもよくわからないのだ。",
+             "前と同じ、つむぎの第1話の地図で、何もない所から始めるのだ。電気を起こして、最初の研究を終わらせるのが目標なのだ！"],
+}
 
 
 class BadCommand(Exception):
@@ -246,7 +251,7 @@ def look(query, last_tasks):
     return "使えるのは map bottleneck grid area peek rate recipe find research check"
 
 
-NOISE = re.compile(r"^(?:知らせ: )?(目標を \d+ 場面|石炭（直近|注意: 上限のない箱|\s*ok   walk: detour|tick=|inv:|research:|装備:|替えられる:|読み:|長さ:|話が約|操作が短い|「.*」と言っている)")
+NOISE = re.compile(r"^(?:知らせ: )?(目標を \d+ 場面|石炭（直近|注意: 上限のない箱|壁の外に置いた|研究していない。列に足す|\s*ok   walk: detour|tick=|inv:|research:|装備:|替えられる:|読み:|長さ:|話が約|操作が短い|「.*」と言っている)")
 
 
 def failed_in(out):
@@ -508,7 +513,7 @@ class Player:
     def play(self):
         s = self.s
         if not s["calls"] and not s["says"]:
-            for line in OPENING:
+            for line in OPENINGS.get(re.sub(r"\d+$", "", self.a.episode), OPENINGS["oss"]):
                 if not self.a.dry:
                     act_py("say", line)
                 s["says"].append(line)
