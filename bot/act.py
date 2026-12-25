@@ -403,6 +403,7 @@ end
 root.place.caption = data.place
 root.place.visible = data.place ~= ""
 root.map.zoom = data.map_zoom
+root.map.surface_index = data.surface and game.surfaces[data.surface].index or c.surface.index
 if data.look then
   root.map.entity = nil
   root.map.position = data.look
@@ -417,7 +418,7 @@ TOUR_MAP_ZOOM = 2
 def update_hud(r, st, look=None):
     """カメラ役のプレイヤーの画面に、目標・行動・所持品を表示する。ツアーでは場所の名前とミニマップを出す。"""
     if TOUR:
-        data = {"place": current_goal(), "map_zoom": TOUR_MAP_ZOOM, "look": look}
+        data = {"place": current_goal(), "map_zoom": TOUR_MAP_ZOOM, "look": look or (LOOK if ON else None), "surface": r.lua("rcon.print(game.surfaces[1].name)").strip() if ON else None}
         r.lua(TOUR_LUA % lua_str(json.dumps({k: v for k, v in data.items() if v is not None}, ensure_ascii=False)))
         return
     doing = DOING.get(st.get("current"), "考え中") if st.get("current") else "考え中"
