@@ -55,6 +55,7 @@
   act.py research [name ...] [--first] [--available]
                                 研究を予約の列に積み、列を表示する（名前なしなら表示だけ）。--available で今積める研究の一覧
 """
+import collections
 import contextlib
 import functools
 import io
@@ -247,7 +248,7 @@ def nudge_length(text):
 def nudge_goal():
     n = says_since_goal()
     if n >= GOAL_NUDGE:
-        print(f"目標を {n} 場面替えていない。今やっていることが画面の目標と違うなら、act.py goal '<今の目標>' で替える")
+        print(f"目標「{current_goal()}」を {n} 場面替えていない。今やっていることが画面の目標と違うなら、act.py goal '<今の目標>' で替える")
 
 
 def current_goal():
@@ -482,11 +483,12 @@ def _do(r, tasks, timeout, zoom):
     start_recording(r, st0, zoom, first=not switched)
     r.lua('remote.call("claude","enqueue",' + lua_str(json.dumps(tasks)) + ')')
     t0 = time.time()
-    finished = []
+    finished, held = [], []
     while time.time() - t0 < timeout:
         time.sleep(0.15)
         st = status(r)
         finished += st["finished"]
+        held += st.get("held") or []
         update_hud(r, st)
         if st["queue"] == 0:
             # 行動が尽きたら、手作業クラフトの完成を待たずに時間を止める（立ち尽くしを防ぐ）。
@@ -494,13 +496,13 @@ def _do(r, tasks, timeout, zoom):
             if not st["paused"]:
                 r.lua("game.tick_paused = true")
                 st["paused"] = True
-            st["finished"] = finished
+            st["finished"], st["held"] = finished, held
             record("done", tick=st["tick"], finished=finished)
             return st
     # 時間切れのまま戻ると、積んだ行動が残ってゲームが動き続ける。行動を捨てて時間を止める。
     r.lua('remote.call("claude","clear") game.tick_paused = true')
     st = status(r)
-    st["finished"] = finished + st["finished"]
+    st["finished"], st["held"] = finished + st["finished"], held + (st.get("held") or [])
     st["timeout"] = True
     record("done", tick=st["tick"], finished=st["finished"], timeout=True)
     return st
@@ -629,6 +631,8 @@ def show(st, every=False, brief=False):
         ago = (st["tick"] - ua.get("last", st["tick"])) / 60
         print(f'結果の知らせ: ALERT: {ua["surface"] + " の" if ua.get("surface") else ""}建物が攻撃されている ({a["x"]:.1f}, {a["y"]:.1f})、最後の被弾は {ago:.0f} 秒前'
               '（10 秒被弾がなければ消える）')
+    for h in st.get("held") or []:
+        print(f"結果の知らせ: 遠くの襲撃（タレットがそろっていて、まだ何も壊されていないので止めていない）: {h}。片付いたら傷と弾を見る")
     finished = st.get("finished", [])
     plain = {}
     for f in finished:
@@ -677,6 +681,19 @@ def spread(tasks):
             if t["heading"] not in OPPOSITE or not str(t.get("item") or t.get("name")).endswith("signal"):
                 sys.exit(f"heading は信号だけに、列車の進む向き（{'・'.join(OPPOSITE)}）で書く（{t}）。何も積んでいない")
             t = {**{k: v for k, v in t.items() if k != "heading"}, "direction": OPPOSITE[t["heading"]]}
+        if isinstance(t, dict) and "path" in t:
+            pts = t["path"]
+            if t.get("type") not in ("place", "ghost") or not str(t.get("item") or t.get("name")).endswith("transport-belt") or t.keys() & {"position", "line", "box", "at", "direction"}:
+                sys.exit(f"path はベルトの place だけに、角の [[x,y],…] を流れる順で書く（向きは自分で決まる。{t}）。何も積んでいない")
+            if len(pts) < 2 or any((a[0] != b[0]) == (a[1] != b[1]) for a, b in zip(pts, pts[1:])):
+                sys.exit(f"path は 2 点以上で、隣どうしは縦か横にまっすぐ並べる（{t}）。何も積んでいない")
+            rest = {k: v for k, v in t.items() if k not in ("path", "to_dir")}
+            for (xa, ya), (xb, yb) in zip(pts, pts[1:]):
+                way = ("east" if xb > xa else "west") if ya == yb else ("south" if yb > ya else "north")
+                n = int(max(abs(xb - xa), abs(yb - ya)))
+                out += [{**rest, "position": [xa + (xb - xa) * i / n, ya + (yb - ya) * i / n], "direction": way} for i in range(n)]
+            out.append({**rest, "position": list(pts[-1]), "direction": t.get("to_dir", way)})
+            continue
         if isinstance(t, dict) and "at" in t:
             if not t["at"] or not all(isinstance(p, list) and len(p) == 2 for p in t["at"]) or t.keys() & {"position", "line", "box"}:
                 sys.exit(f"at は [[x,y],[x,y],…] の形で、position・line・box とは一緒に書かない（{t}）。何も積んでいない")
@@ -1623,6 +1640,20 @@ if __name__ == "__main__":
             'line=line..ch end rows[#rows+1]=line end '
             f'rcon.print("      x={x1}..{x2}  i鉄 c銅 k石炭 s石 o油 rほかの資源 ~水 !溶岩 #建物 ↑→↓←ベルト +電柱 W壁 G門 Tタレット Rロボットポート Q物流チェスト pパイプ H線路 t木・岩 ^崖 E敵 .空き _宇宙") '
             'rcon.print(table.concat(rows,"\\n"))'))
+    elif cmd == "belt_down" and "--as" in sys.argv:
+        # belt_down X,Y --as fast [--to X,Y] --out <ファイル>: 本線を速いベルトに替える place の束を書き出す
+        opt = dict(zip(sys.argv[3::2], sys.argv[4::2]))
+        if set(opt) - {"--as", "--to", "--out"} or "--out" not in opt:
+            sys.exit("belt_down X,Y --as fast [--to X,Y] --out <ファイル>")
+        x, y = map(float, sys.argv[2].split(","))
+        tx, ty = map(float, opt["--to"].split(",")) if "--to" in opt else (None, None)
+        res = json.loads(r.lua(Path(__file__).with_name("belt_upgrade.lua").read_text()
+                               .replace("ARGS", lua_str(json.dumps({"x": x, "y": y, "tx": tx, "ty": ty, "tier": opt["--as"]})), 1)))
+        if "error" in res:
+            sys.exit(res["error"])
+        Path(opt["--out"]).write_text(json.dumps(res["tasks"]))
+        need = collections.Counter(t["item"] for t in res["tasks"])
+        print(f"{opt['--out']} に {len(res['tasks'])} 個。要る物: " + "、".join(f"{k} {n}" for k, n in need.items()) + f"。止めた所: {res['stop']}")
     elif cmd in ("turrets", "belt_down"):
         at = [float(v) for v in sys.argv[2].split(",")] if cmd == "belt_down" else [0, 0]
         code = Path(__file__).with_name(cmd + ".lua").read_text()

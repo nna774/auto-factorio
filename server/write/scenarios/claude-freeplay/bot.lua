@@ -1128,10 +1128,14 @@ handlers.ghost = function(c, task)
   local p = pos_of(task.position)
   local name = resolve_place(task)
   if not name then return finish(task, false, "unknown entity " .. tostring(task.name)) end
-  if task.bar then return finish(task, false, "a ghost cannot hold bar; use set_bar after it is built") end
   local s, dir = surface_of(c, task), task.direction and defines.direction[task.direction] or defines.direction.north
   if not c.force.is_chunk_charted(s, { math.floor(p.x / 32), math.floor(p.y / 32) }) then return finish(task, false, "not charted yet: " .. serpent.line(p)) end
   local where = name .. " at " .. serpent.line(p)
+  -- 印には箱の上限を付けられないので、ロボットが建てた時に付ける
+  if task.bar then
+    storage.ghost_bars = storage.ghost_bars or {}
+    storage.ghost_bars[s.name .. " " .. p.x .. " " .. p.y] = task.bar
+  end
   local same = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
   if same and same.direction == dir then
     apply_settings(same, task)
@@ -2426,12 +2430,35 @@ local function on_damaged(event)
   a.names[e.name] = true
 end
 
+-- 遠くて、近くに撃てるタレットがそろい、まだ何も壊されていない襲撃では作業を止めない。
+-- 第 55 話は、守れている遠い壁の襲撃で 10 回以上止まった
+local HELD_FAR, HELD_RADIUS, HELD_TURRETS = 100, 25, 3
+local function held_far_away(c, a)
+  if a.lost then return false end
+  if a.surface == c.surface.name and dist(a.position, c.position) < HELD_FAR then return false end
+  local s, ready = game.surfaces[a.surface], 0
+  for _, t in pairs(s and s.find_entities_filtered { type = { "ammo-turret", "electric-turret" }, force = c.force, position = a.position, radius = HELD_RADIUS } or {}) do
+    local ammo = t.type == "ammo-turret" and t.get_inventory(defines.inventory.turret_ammo)
+    if ammo and ammo.get_item_count() >= 3 or not ammo and t.energy > t.electric_buffer_size * 0.2 then ready = ready + 1 end
+    if ready >= HELD_TURRETS then return true end
+  end
+  return false
+end
+
 local function attack_alert(c, task)
   local a = storage.attack
   if not a or a.alerted or not task or task.type == "shoot" then return end
-  a.alerted = true
   local names = {}
   for n in pairs(a.names) do names[#names + 1] = n end
+  if held_far_away(c, a) then
+    if not a.held then
+      a.held = true
+      storage.held = storage.held or {}
+      table.insert(storage.held, string.format("%s (%.0f, %.0f) %s", a.surface, a.position.x, a.position.y, table.concat(names, ", ")))
+    end
+    return
+  end
+  a.alerted = true
   suspend(c, string.format("under attack: %s at (%.1f, %.1f), %s", table.concat(names, ", "), a.position.x, a.position.y,
     a.surface == c.surface.name and string.format("%d tiles from you", dist(a.position, c.position)) or "on " .. a.surface .. ", far from you"))
 end
@@ -2699,6 +2726,8 @@ end
 local function on_died(event)
   local e = event.entity
   if e.valid then remember_lost(e) end
+  local a = storage.attack
+  if a and e.valid and e.force.name == "player" and e.surface.name == a.surface and dist(e.position, a.position) < HELD_RADIUS then a.lost = true end
   if not (storage.char and e == storage.char) then return end
   local by = event.cause and event.cause.valid and event.cause.name or "unknown"
   storage.death = { tick = game.tick, position = e.position, cause = by }
@@ -2708,6 +2737,16 @@ local function on_died(event)
   table.insert(storage.done, { type = "died", ok = false,
     msg = "died at " .. serpent.line(e.position) .. " by " .. by .. "; respawned at spawn, items are in the character-corpse" })
   log_line("died by " .. by)
+end
+
+local function on_robot_built(event)
+  local e = event.entity
+  local key = e.surface.name .. " " .. e.position.x .. " " .. e.position.y
+  local bar = storage.ghost_bars and storage.ghost_bars[key]
+  if not bar then return end
+  storage.ghost_bars[key] = nil
+  local inv = e.get_inventory(defines.inventory.chest)
+  if inv then inv.set_bar(bar + 1) end
 end
 
 local function on_path(event)
@@ -2739,6 +2778,8 @@ local function status()
     done[#done + 1] = { type = t.type, ok = t.ok, msg = t.msg }
   end
   storage.done = {}
+  local held = storage.held
+  storage.held = nil
   return helpers.table_to_json({
     tick = game.tick,
     paused = game.tick_paused,
@@ -2765,6 +2806,7 @@ local function status()
     under_attack = storage.attack and game.tick - storage.attack.last <= ATTACK_QUIET
       and { position = storage.attack.position, surface = storage.attack.surface ~= c.surface.name and storage.attack.surface or nil, since = storage.attack.first, last = storage.attack.last } or nil,
     finished = done,
+    held = held,
   })
 end
 
@@ -2782,6 +2824,7 @@ bot.events = {
   [defines.events.on_entity_died] = on_died,
   [defines.events.on_biter_base_built] = on_base_built,
   [defines.events.on_entity_damaged] = on_damaged,
+  [defines.events.on_robot_built_entity] = on_robot_built,
 }
 
 bot.add_remote_interface = function()
