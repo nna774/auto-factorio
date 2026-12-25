@@ -268,7 +268,8 @@ def idle_spans(events):
             cuts.append([a, b])
     for a, b in cuts:
         m = (b - a) // 3600
-        label = f"早送り（ゲーム内 {m // 60}時間{m % 60:02d}分）" if m >= 60 else f"早送り（ゲーム内 {m}分）"
+        inside = f"{m // 60}時間{m % 60:02d}分" if m >= 60 else f"{m}分" if m else f"{(b - a) // 60}秒"
+        label = f"早送り（ゲーム内 {inside}）"
         spans.append((a, b, CUT_SECONDS, label))
     return spans
 
