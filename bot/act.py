@@ -69,6 +69,7 @@ from pathlib import Path
 # --on で向けているプラットフォームの名前と、カメラの中心
 ON, LOOK = "", {"x": 0, "y": 0}
 LOOK_GIVEN = False
+SAME_PLANET = False  # つむぎのいる星の、離れた所へ指令を出している
 PLANETS = {"ナウヴィス": "nauvis", "ヴルカヌス": "vulcanus", "フルゴラ": "fulgora", "グレバ": "gleba", "アクィロ": "aquilo"}
 ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb", "rate", "power")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
@@ -130,7 +131,7 @@ def for_platform(tasks):
     """地上と同じ書き方の task を、プラットフォームか離れた星に印を置く形に直す"""
     usable = PLANET_TASKS if ON in PLANETS else ON_TASKS
     if extra := {str(t.get("type")) for t in tasks} - set(usable):
-        sys.exit(f"--on {ON} では使えない task: {'、'.join(sorted(extra))}。つむぎはそこにいないので、使えるのは {'・'.join(usable)}。何も積んでいない")
+        sys.exit(f"--on {ON} では使えない task: {'、'.join(sorted(extra))}。ロボットに頼むので、使えるのは {'・'.join(usable)}。何も積んでいない")
     return [{**t, "type": usable[t["type"]], **({} if t["type"] in ("wait", "craft", "fly", "hub_request", "hub_untrash") else {"on": PLANETS.get(ON, ON)})} for t in tasks]
 
 
@@ -420,7 +421,7 @@ def update_hud(r, st, look=None):
     doing = DOING.get(st.get("current"), "考え中") if st.get("current") else "考え中"
     data = {"goal": current_goal(), "doing": doing, "inv": st.get("inventory", []), "title": NAME, "held": "持ち物"}
     if ON:
-        data |= {"title": f"つむぎ → {ON}", "held": f"{ON}の倉庫" if ON in PLANETS else f"{ON}の荷物", "away": True}
+        data |= {"title": f"つむぎ → {ON}" + ("の離れた所" if SAME_PLANET else ""), "held": f"{ON}の倉庫" if ON in PLANETS else f"{ON}の荷物", "away": True}
         data["inv"] = json.loads(r.lua(DEPOT_LUA % (LOOK["x"], LOOK["y"]) if ON in PLANETS else HUB_LUA).strip() or "[]") or []
     r.lua(HUD_LUA % lua_str(json.dumps(data, ensure_ascii=False)))
 
@@ -1166,8 +1167,8 @@ if __name__ == "__main__":
     r.lua("rcon.print(1)")  # 初回の実績無効化警告を吸収
     if ON and r.lua('rcon.print(game.surfaces[1] and 1 or 0)').strip() != "1":
         sys.exit(f"{ON} にはまだ行けない" if ON in PLANETS else f"{ON} という建ったプラットフォームはない（act.py platform で名前を見る）")
-    if ON in PLANETS and r.lua('local c=remote.call("claude","character") rcon.print(c and c.surface==game.surfaces[1] and 1 or 0)').strip() == "1":
-        sys.exit(f"つむぎは今 {ON} にいる。--on を外して打つ")
+    if ON in PLANETS:
+        SAME_PLANET = r.lua('local c=remote.call("claude","character") rcon.print(c and c.surface==game.surfaces[1] and 1 or 0)').strip() == "1"
     cmd = sys.argv[1]
     if cmd == "status":
         st = status(r)
