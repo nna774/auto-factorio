@@ -227,10 +227,10 @@ local function out_of_fuel(t)
   return false
 end
 
--- p から within マス以内に、走っている（走り出す）列車があるか
-local function train_near(surface, p, within)
+-- p から within マス以内に、走っている（走り出す）列車があるか。moving なら、いま動いている物だけを見る
+local function train_near(surface, p, within, moving)
   for _, t in pairs(game.train_manager.get_trains { surface = surface }) do
-    if math.abs(t.speed) > 0.01 or t.state == defines.train_state.on_the_path and not out_of_fuel(t) then
+    if math.abs(t.speed) > 0.01 or not moving and t.state == defines.train_state.on_the_path and not out_of_fuel(t) then
       for _, loco in pairs({ t.front_stock, t.back_stock }) do
         if loco and loco.valid and dist(loco.position, p) < within then return true end
       end
@@ -243,16 +243,23 @@ local function on_rail(surface, p)
   return #surface.find_entities_filtered { type = RAIL_TYPES, position = p, radius = 1.5, limit = 1 } > 0
 end
 
--- 線路から離れて立てる、一番近い所
-local function off_rail_point(c)
-  local s = c.surface
+-- 線路から離れて立てる、一番近い所。まっすぐ歩いて行ける所があれば、そちらを先にする
+local function off_rail_point(s, from, force)
+  local blocked
+  local function free(p) return s.can_place_entity { name = "character", position = p, force = force } end
   for r = 2, 6 do
     for k = 0, 7 do
-      local p = { x = c.position.x + r * math.cos(k * math.pi / 4), y = c.position.y + r * math.sin(k * math.pi / 4) }
-      if #s.find_entities_filtered { type = RAIL_TYPES, position = p, radius = 2.5, limit = 1 } == 0
-        and s.can_place_entity { name = "character", position = p, force = c.force } then return p end
+      local dx, dy = math.cos(k * math.pi / 4), math.sin(k * math.pi / 4)
+      local p = { x = from.x + r * dx, y = from.y + r * dy }
+      if #s.find_entities_filtered { type = RAIL_TYPES, position = p, radius = 2.5, limit = 1 } == 0 and free(p) then
+        local clear = true
+        for i = 1, r - 1 do clear = clear and free { x = from.x + i * dx, y = from.y + i * dy } end
+        if clear then return p end
+        blocked = blocked or p
+      end
     end
   end
+  return blocked
 end
 
 local function approach_point(c, target, keep)
@@ -597,8 +604,10 @@ handlers.walk = function(c, task)
     wp = task.path[task.wp]
   end
   -- 線路に沿って歩いている時に列車が来たら、脇へよけて、通り過ぎてから道を探し直す（第 26 話）
-  if game.tick % 5 == 0 and not task.dodge and (task.train_wait or 0) < 3600 and on_rail(c.surface, c.position) and train_near(c.surface, c.position, 90) then
-    task.dodge = off_rail_point(c)
+  -- 待ちすぎた後は、動かない列車を待たない。動いている列車は、いつまでもよける（第 56 話）
+  local tired = (task.train_wait or 0) >= 3600
+  if game.tick % 5 == 0 and not task.dodge and on_rail(c.surface, c.position) and train_near(c.surface, c.position, 90, tired) then
+    task.dodge = off_rail_point(c.surface, c.position, c.force)
   end
   if task.dodge then
     task.dodge_ticks = (task.dodge_ticks or 0) + 1
@@ -609,14 +618,15 @@ handlers.walk = function(c, task)
     end
     stop_char(c)
     task.train_wait = (task.train_wait or 0) + 1
-    if game.tick % 5 == 0 and (task.train_wait > 3600 or not train_near(c.surface, c.position, 90)) then
+    if game.tick % 5 == 0 and not train_near(c.surface, c.position, 90, tired) then
       task.dodge, task.dodge_ticks, task.path, task.wp, task.last_pos = nil, nil, nil, nil, nil
       request_walk_path(c, task, goal, radius)
     end
     return
   end
   -- 線路の上を歩くと列車にひかれる（第 22 話、川の橋）。レールに乗る手前で、近くを列車が走っていれば通り過ぎるまで待つ。
-  -- 橋のように長くレールの上を歩く時は、その長さの分（列車はキャラの約 8 倍速い）遠くの列車まで見る。レールの上では止まらない
+  -- 橋のように、レールの上によける所がない時は、その長さの分（列車はキャラの約 8 倍速い）遠くの列車まで見る。
+  -- よけられる線路でも同じだけ見ると、どこかの列車が動いている間ずっと待つ（第 56 話）
   if game.tick % 5 == 0 then
     local s = c.surface
     task.hold = nil
@@ -629,7 +639,7 @@ handlers.walk = function(c, task)
           for j = k + 1, #task.path do
             local w = task.path[j].position
             if not on_rail(s, w) then break end
-            run = run + dist(prev, w)
+            if not off_rail_point(s, w, c.force) then run = run + dist(prev, w) end
             prev = w
             if run > 200 then break end
           end
@@ -1151,10 +1161,16 @@ handlers.ghost = function(c, task)
     apply_settings(g, task)
     return finish(task, true, "already marked: " .. where)
   end
-  local old = replaceable_at(s, c.force, name, p, dir)
+  local old, cleared = replaceable_at(s, c.force, name, p, dir), nil
   if old and old.type ~= "entity-ghost" and old.direction == dir then
-    local ok = old.order_upgrade { target = name, force = c.force }
-    return finish(task, ok, (ok and "upgrade marked: " or "cannot mark upgrade: ") .. old.name .. " -> " .. where .. beyond_robots(c, task, p))
+    -- 撤去の印が付いた物には、置き換えを頼めない
+    if old.to_be_deconstructed() then old.cancel_deconstruction(c.force) end
+    if old.order_upgrade { target = name, force = c.force } then
+      return finish(task, true, "upgrade marked: " .. old.name .. " -> " .. where .. beyond_robots(c, task, p))
+    end
+    -- ベルトから地下ベルトなど、種類の違う物は、片付けてから建ててもらう
+    old.order_deconstruction(c.force)
+    cleared = old
   end
   local ask = task.underground == "output" and (dir + 8) % 16 or dir
   local box = prototypes.entity[name].collision_box
@@ -1166,14 +1182,15 @@ handlers.ghost = function(c, task)
   for _, o in pairs(s.find_entities_filtered { area = area, force = c.force }) do
     if o.type ~= "character" and not o.type:find("robot$") then only_plants = false end
   end
-  if not s.can_place_entity { name = name, position = p, direction = ask, force = c.force, build_check_type = defines.build_check_type.manual_ghost, forced = only_plants } then
+  if not s.can_place_entity { name = name, position = p, direction = ask, force = c.force, build_check_type = defines.build_check_type.manual_ghost, forced = only_plants or cleared ~= nil } then
+    if cleared then cleared.cancel_deconstruction(c.force) end
     return finish(task, false, "cannot mark " .. where)
   end
   local e = s.create_entity { name = "entity-ghost", inner_name = name, position = p, direction = dir, force = c.force, type = task.underground }
   if not e then return finish(task, false, "create failed") end
   apply_settings(e, task)
   for _, t in pairs(plants) do t.order_deconstruction(c.force) end
-  finish(task, true, "marked " .. where .. beyond_robots(c, task, p))
+  finish(task, true, "marked " .. where .. (cleared and " (after removing " .. cleared.name .. ")" or "") .. beyond_robots(c, task, p))
 end
 
 -- build_wait: {type="build_wait", ticks=3600?, position?, radius?}  印（ghost・置き換え・撤去）が全部片付くまで待つ。position を付けると半径の中だけ
@@ -1345,6 +1362,7 @@ end
 
 -- clear_ghosts: {type="clear_ghosts", position, radius, name?}  建て直し待ちの印を消す（壊されたタレットの跡など）
 handlers.clear_ghosts = function(c, task)
+  if not task.position then return finish(task, false, "clear_ghosts needs position (and radius)") end
   local n = 0
   for _, g in pairs(surface_of(c, task).find_entities_filtered { type = task.on and { "entity-ghost", "tile-ghost" } or "entity-ghost", force = c.force, position = pos_of(task.position), radius = task.radius or 10 }) do
     if not task.name or g.ghost_name == task.name then

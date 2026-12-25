@@ -49,6 +49,7 @@
   act.py save <name>            サーバーで <name>.zip にセーブし、書き終えるまで待つ
   act.py stop                   作業用の写しにセーブしてからサーバーを止める（/quit を直に打たない）
   act.py cut <from> <to>        その tick の区間を動画では 1 秒の早送りにする（消えない）
+  act.py cut <from> <to> --hide その tick の区間のコマを、動画に一切出さない（消した締めの跡など）
   act.py cut <from> end         その tick から後ろを動画に入れない（まとめの後の修理など）
   act.py retake [--force]       最後の goal から後ろの記録を消して、締めを撮り直す（世界は戻らない）
   act.py resume [--say '<セリフ>'] 敵の割り込み（interrupted）で棚上げした作業を積み直して続ける
@@ -538,7 +539,7 @@ DESCRIBE_LUA = (
     'local D={[0]="N",[4]="E",[8]="S",[12]="W"} '
     'local function lane(tl) local c={} for _,it in pairs(tl.get_contents()) do c[#c+1]=it.name.."x"..it.count end return #c>0 and table.concat(c,",") or "-" end '
     'local function describe(e) '
-    'local l=string.format("%s (%g,%g)",e.name,e.position.x,e.position.y) '
+    'local l=string.format("%s (%g,%g)",(e.type=="entity-ghost" and "印:"..e.ghost_name or e.name),e.position.x,e.position.y) '
     'if e.supports_direction then l=l.." d"..e.direction end '
     'if e.status then l=l.." "..(n[e.status] or e.status) end '
     'if e.type=="assembling-machine" or e.type=="furnace" then local rc=e.get_recipe() if not rc and e.type=="furnace" then rc=e.previous_recipe end local rn=nm(rc) if rn then l=l.." recipe="..rn end end '
@@ -1183,8 +1184,9 @@ if __name__ == "__main__":
             print(f"{a} から後ろは動画に入れない")
             sys.exit(0)
         b = int(sys.argv[3])
-        record("cut", tick=b, **{"from": a, "to": b})
-        print(f"cut {a}-{b}")
+        kind = "hide" if "--hide" in sys.argv else "cut"
+        record(kind, tick=b, **{"from": a, "to": b})
+        print(f"{kind} {a}-{b}")
         sys.exit(0)
     aim_away(sys.argv)
     if sys.argv[1] == "do":
@@ -1367,7 +1369,7 @@ if __name__ == "__main__":
             'o[#o+1]=string.format("%d,%d (worm %s)",v[2],v[3],v[4]<1e9 and string.format("%.0f",v[4]) or "-") end end '
             'rcon.print(table.concat(o,"\\n"))'))
     elif cmd == "area":
-        # area <x1,y1> <x2,y2> [種類 ...] [--enemy]: 範囲の建物を、状態・レシピ・中身つきで一覧にする
+        # area <x1,y1> <x2,y2> [種類 ...] [--enemy] [--hurt]: 範囲の建物を、状態・レシピ・中身つきで一覧にする。--hurt は傷んだ物だけ
         (x1, y1), (x2, y2) = ([float(v) for v in a.split(",")] for a in sys.argv[2:4])
         rest = sys.argv[4:]
         force = "enemy" if "--enemy" in rest else "player"
@@ -1389,6 +1391,7 @@ if __name__ == "__main__":
             f'local es if #kinds==0 then es=s.find_entities_filtered{{area={box},force="{force}"}} else es={{}} '
             f'if #names>0 then for _,e in pairs(s.find_entities_filtered{{area={box},name=names,force=ff(names)}}) do es[#es+1]=e end end '
             f'if #types>0 then for _,e in pairs(s.find_entities_filtered{{area={box},type=types,force=ff(types)}}) do es[#es+1]=e end end end '
+            + ('local hurt={} for _,e in pairs(es) do if e.health and e.max_health and e.health<e.max_health then hurt[#hurt+1]=e end end es=hurt ' if "--hurt" in rest else "") +
             'local cnt,sum={},{} for _,e in pairs(es) do cnt[e.name]=(cnt[e.name] or 0)+1 end for k,v in pairs(cnt) do sum[#sum+1]=k.." "..v end table.sort(sum) '
             f'local o={{#es.." entities"..(#es>1 and "（"..table.concat(sum,"、").."）" or "")}} for i,e in ipairs(es) do if i>{most} then o[#o+1]="...（残り "..(#es-{most}).." 件。--max 数 で増やす）" break end '
             'o[#o+1]=describe(e) end rcon.print(table.concat(o,"\\n"))'))
@@ -1741,7 +1744,11 @@ if __name__ == "__main__":
             'for _,e in pairs(game.surfaces[1].find_entities_filtered(q)) do local rc=e.type=="assembling-machine" and e.get_recipe() '
             'local n=e.name..(rc and (" "..rc.name) or "") by[n]=by[n] or {} local st=names[e.status] or "-" by[n][st]=(by[n][st] or 0)+1 end '
             'local keys={} for n in pairs(by) do keys[#keys+1]=n end table.sort(keys) '
-            'for _,n in ipairs(keys) do local t={} for st,c in pairs(by[n]) do t[#t+1]=st.." "..c end table.sort(t) o[#o+1]=n..": "..table.concat(t,"、") end end end '
+            'for _,n in ipairs(keys) do local t={} for st,c in pairs(by[n]) do t[#t+1]=st.." "..c end table.sort(t) o[#o+1]=n..": "..table.concat(t,"、") end '
+            # 動いていない研究所が、どのパックを待っているか
+            'local cr=game.forces.player.current_research if k=="lab" and cr then local labs=game.surfaces[1].find_entities_filtered{type="lab",force="player"} local t={} '
+            'for _,i in pairs(cr.research_unit_ingredients) do local h=0 for _,l in pairs(labs) do if l.get_item_count(i.name)>0 then h=h+1 end end t[#t+1]=i.name.." "..h end '
+            'o[#o+1]="  パックを持っている研究所（"..#labs.." 台のうち）: "..table.concat(t,"、") end end end '
             'rcon.print(table.concat(o,"\\n"))'))
     elif cmd == "peek":
         # peek <x> <y> か peek <x,y> [<x,y> ...]: その位置の設備の中身・ベルトの車線・液体を見るだけ（取り出さない）
@@ -1871,7 +1878,7 @@ if __name__ == "__main__":
         code = (Path(__file__).with_name("fluid.lua")).read_text()
         print(r.lua(f"local ARG={{x={x},y={y},limit={limit}}} " + code))
     elif cmd == "retake":
-        # retake [--force]: 最後の goal から後ろの記録を消して、締めを撮り直す。世界は戻らない
+        # retake [--force]: 最後の goal から後ろの記録を消して、締めを撮り直す。世界は戻らない。消した間のコマも隠す
         rows = TIMELINE.read_text().splitlines()
         events = [json.loads(x) for x in rows]
         start = max((i for i, ev in enumerate(events) if ev["event"] == "goal"), default=None)
@@ -1883,6 +1890,8 @@ if __name__ == "__main__":
             sys.exit(f"目標「{events[start]['goal']}」の後で工場を変えている（{'・'.join(sorted(map(str, built)))}）。消すと、動画で急に物が増える。それでもよければ --force")
         TIMELINE.with_name("timeline.before-retake.jsonl").write_text("\n".join(rows) + "\n")
         TIMELINE.write_text("".join(x + "\n" for x in rows[:start]))
+        last = max(ev.get("tick", 0) for ev in gone)
+        record("hide", tick=last, **{"from": events[start]["tick"], "to": last})
         print(f"目標「{events[start]['goal']}」から後ろの {len(gone)} 件を消した（セリフ {sum(ev['event'] == 'say' for ev in gone)} 本）。元の記録は timeline.before-retake.jsonl。goal から撮り直す")
     elif cmd == "thumb":
         # サムネイル用。GUI なし・昼で撮る。カメラ役のプレイヤーは名前が空なので、つながっている者で撮る

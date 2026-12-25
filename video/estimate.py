@@ -55,6 +55,7 @@ def main():
     frames = sorted((int(p.stem), p) for p in (mv.FRAMES / ep).glob("*.[pj][np]g") if p.stat().st_size > 0 and int(p.stem) < last)
     says = [ev for ev in events if ev["event"] == "say"]
     idle = mv.idle_spans(events)
+    visible = mv.shown_frames(frames, events)
     switches, starts = mv.surface_switches(events), mv.action_starts(events)
 
     voice, how = [pace.text_seconds(s["text"]) for s in says], "文字列から"
@@ -72,7 +73,7 @@ def main():
     for i, sc in enumerate(says):
         end = says[i + 1]["tick"] if i + 1 < len(says) else (frames[-1][0] if frames else sc["tick"])
         before = action
-        moving = mv.moving_frames(frames, says, i, end, switches, starts)
+        moving = mv.moving_frames(visible, says, i, end, switches, starts)
         frozen = voice[i] + TAIL
         if len(moving) >= 2:
             spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
@@ -93,7 +94,7 @@ def main():
     long = [(s, i) for s, i in sorted(stopped, reverse=True) if s >= STILL_LONG]
     if long:
         print(f"  {STILL_LONG} 秒以上止まるセリフ {len(long)} 本。長い順:")
-        for s, i in long[:5]:
+        for s, i in long[:15]:
             print(f"    {s:.0f} 秒 [{says[i]['tick']}] {says[i]['text'][:30]}…")
     quiet = [(s, i) for s, i in sorted(silent, reverse=True) if s >= SILENT_LONG]
     if quiet:
