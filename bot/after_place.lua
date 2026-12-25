@@ -4,9 +4,6 @@ local NARROW = {wall = true, gate = true, ["transport-belt"] = true, ["undergrou
 local BELT = {["transport-belt"] = true, ["underground-belt"] = true, splitter = true}
 for _, t in ipairs(helpers.json_to_table(ARGS)) do
   local e = s.find_entities_filtered{name = t.name, position = t.position, radius = 0.6, force = "player", limit = 1}[1]
-  if e and e.type ~= "electric-pole" and e.prototype.electric_energy_source_prototype and not e.is_connected_to_electric_network() then
-    out[#out + 1] = string.format("電気が来ていない: %s (%g, %g)。電柱の給電の範囲の外", e.name, e.position.x, e.position.y)
-  end
   if e and e.type == "logistic-container" and not s.find_logistic_network_by_position(e.position, "player") then
     out[#out + 1] = string.format("ロボットの網の外: %s (%g, %g)。ロボットポートの届く範囲に入れる", e.name, e.position.x, e.position.y)
   end

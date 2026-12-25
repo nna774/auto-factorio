@@ -834,6 +834,26 @@ def nudge_side_loads(tasks):
         print(f"横からの合流 {len(out)} か所: {'、'.join(out[:5])}。片方の車線にしか乗らない。両方に乗せるなら分配器、つなぐ気がないなら 1 マス空ける")
 
 
+def belt_touch(r, tasks, refuse=False):
+    """今あるベルトとのぶつかり。隣の線の終わりから石炭や鉄が混ざり、地下の口をふつうのベルトで消した（第 57 話）"""
+    belts = [{k: t[k] for k in ("position", "direction", "underground") if k in t} for t in tasks
+             if t.get("type") in ("place", "ghost") and re.search(r"(transport|underground)-belt$", str(t.get("name")))
+             and isinstance(t.get("position"), list) and t.get("direction", "north") in ("north", "east", "south", "west")]
+    if not belts:
+        return
+    for b in belts:
+        b.setdefault("direction", "north")
+    gone = [t["position"] for t in tasks if t.get("type") in ("mine", "unbuild") and isinstance(t.get("position"), list)]
+    out = json.loads(r.lua(Path(__file__).with_name("belt_touch.lua").read_text().replace("ARGS", lua_str(json.dumps({"belts": belts, "gone": gone})), 1)))
+    if out["cut"]:
+        why = f"地下ベルトの口 {out['cut']} を、ふつうのベルトで置き換えようとしている。地下の道が切れる。同じ速さの地下ベルトに替えるか、わざとなら先に mine・unbuild する"
+        if refuse:
+            sys.exit(why + "。何も積んでいない")
+        print(why)
+    if out["flow"]:
+        print(f"今あるベルトの終わりが、新しい線の途中へ流れ込む: {out['flow']}。つなぐ気がないなら、1 マス外すか離して通す")
+
+
 def refuse_unknown_keys(tasks):
     """place と set_bar が読まない鍵を断る。黙って捨てると、効いたと思い込む（第 26・27・49 話）。"""
     for i, t in enumerate(tasks, 1):
@@ -928,6 +948,24 @@ def nudge_train_block(r):
     """信号で止まった列車は、普通の待ちとにらみ合いの見分けがつきにくい（ユーザーから）"""
     if out := train_block(r, True):
         print(out + "\n（にらみ合いは、1 本を手動にして下げてから、すれ違う所と信号を直す）" if "にらみ合い" in out else out)
+
+
+def nudge_no_power(r):
+    """ロボットに建てさせた手わたしの腕に電気が来ず、後半まで気づかなかった（第 57 話）"""
+    if out := r.lua(Path(__file__).with_name("no_power.lua").read_text()).strip():
+        print(f"電柱の給電の範囲の外で、電気が来ていない: {out}")
+
+
+RESEARCH_LUA = (
+    'local t=game.forces.player.current_research if not t then return end local o={} for _,i in pairs(t.research_unit_ingredients) do o[#o+1]=i.name end table.sort(o) '
+    'local now={name=t.name,packs=table.concat(o,"・")} local was=storage.told_research storage.told_research=now '
+    'if was and was.packs~=now.packs then rcon.print(string.format("研究が %s から %s に替わり、要るパックも変わった（%s → %s）",was.name,now.name,was.packs,now.packs)) end')
+
+
+def nudge_research(r):
+    """要るパックの違う研究どうしで、動いている研究所の数を比べて話した（第 57 話）"""
+    if out := r.lua(RESEARCH_LUA).strip():
+        print(out + "。動いている研究所の数は、前と比べられない")
 
 
 def nudge_labs(r):
@@ -1236,6 +1274,7 @@ if __name__ == "__main__":
         refuse_unknown_keys(tasks if isinstance(tasks, list) else [tasks])
         nudge_bar(named(tasks))
         nudge_side_loads(named(tasks))
+        belt_touch(r, named(tasks), refuse=True)
         nudge_out_of_net(r, named(tasks))
         free = disk_free_gb()
         if free < DISK_STOP_GB:
@@ -1292,6 +1331,8 @@ if __name__ == "__main__":
             nudge_no_fuel(r)
             nudge_train_fuel(r)
             nudge_train_block(r)
+            nudge_no_power(r)
+            nudge_research(r)
             nudge_labs(r)
         if ON and ON not in PLANETS:
             print(platform_state(r, ON))
@@ -1800,6 +1841,7 @@ if __name__ == "__main__":
         refuse_unknown_keys(tasks)
         nudge_bar(tasks)
         nudge_side_loads(tasks)
+        belt_touch(r, tasks)
         nudge_out_of_net(r, tasks)
         places = [t for t in tasks if t.get("type") == "place"]
         walks = [t for t in tasks if t.get("type") == "walk"]
