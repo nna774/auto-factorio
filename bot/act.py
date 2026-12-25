@@ -1004,11 +1004,12 @@ BROKEN_LUA = (
     'local o=(pf and pf.name.."の " or "")..l.name.." "..b.n.." 個（例 ("..l.position.x..", "..l.position.y..")" '
     'if not pf then if c and c.surface==s then o=o.."、"..math.floor(((l.position.x-c.position.x)^2+(l.position.y-c.position.y)^2)^0.5).." マス先" end '
     'local nets=s.find_logistic_networks_by_construction_area(l.position,f) local have=0 for _,n in pairs(nets) do have=have+n.get_item_count(l.name) end '
-    'if #nets==0 then o=o.."、ロボットの届かない所。手で置く" elseif have<b.n then o=o.."、ロボットの倉庫に "..have.." 個で建て直せない" else o=o.."、ロボットが建て直す" end '
+    'local bare=l.name:find("turret") and guarded(s,l.position)~="設備" '
+    'if bare then o=o.."、60 マス以内に守る設備がない。直さなくてよい" elseif #nets==0 then o=o.."、ロボットの届かない所。手で置く" elseif have<b.n then o=o.."、ロボットの倉庫に "..have.." 個で建て直せない" else o=o.."、ロボットが建て直す" end '
     # 5 分より間が空いたら別の襲撃として数える
     'local raids,last=0,-math.huge for _,p in pairs(storage.lost) do if p.surface==l.surface and p.tick and (p.position.x-l.position.x)^2+(p.position.y-l.position.y)^2<900 then '
     'if p.tick-last>18000 then raids=raids+1 end last=p.tick end end '
-    'if raids>1 then o=o.."、【このあたりで壊されたのは "..raids.." 回目。直すだけにせず、タレットか壁を増やす】" end end '
+    'if raids>1 and not bare then o=o.."、【このあたりで壊されたのは "..raids.." 回目。直すだけにせず、タレットか壁を増やす】" end end '
     'rcon.print(o.."）") end')
 
 
@@ -1070,7 +1071,7 @@ def nudge_new_nests(r):
 
 def nudge_broken(r):
     """遠くや宇宙で壊された物は、画面を見ていないと気づかない（第 40 話の西の壁のタレット）"""
-    if out := r.lua(BROKEN_LUA).strip():
+    if out := r.lua(Path(__file__).with_name("guarded.lua").read_text() + BROKEN_LUA).strip():
         print("壊された: " + "、".join(out.splitlines()))
 
 
@@ -1710,7 +1711,7 @@ if __name__ == "__main__":
     elif cmd in ("turrets", "belt_down"):
         at = [float(v) for v in sys.argv[2].split(",")] if cmd == "belt_down" else [0, 0]
         code = Path(__file__).with_name(cmd + ".lua").read_text()
-        print(r.lua(code.replace("ARGS", lua_str(json.dumps({"x": at[0], "y": at[1]})), 1)).strip())
+        print(r.lua(Path(__file__).with_name("guarded.lua").read_text() + code.replace("ARGS", lua_str(json.dumps({"x": at[0], "y": at[1]})), 1)).strip())
     elif cmd == "trace":
         # trace <x>,<y> [深さ]: その建物か車線の上流（どこから何が来るか）と下流（どこへ行くか）をたどる
         import factory_map

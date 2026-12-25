@@ -33,8 +33,10 @@ for _, t in pairs(s.find_entities_filtered{force = "player", type = {"ammo-turre
   end
 end
 table.sort(groups, function(a, b) if (a.out > 0) ~= (b.out > 0) then return a.out > 0 end return a.kills > b.kills end)
-local out, hand, far, more = {}, 0, 0, 0
+local out, hand, far, more, alone = {}, 0, 0, 0, {}
 for _, g in pairs(groups) do
+  local guards = guarded(s, {g.x, g.y})
+  if guards ~= "設備" then alone[#alone + 1] = string.format("(%g, %g) %d 台%s", g.x, g.y, g.all, guards and "（レーダーだけ）" or "") goto next end
   hand = hand + g.hand far = far + g.out
   table.sort(g.low, function(a, b) return a[1] < b[1] end)
   local low = {}
@@ -44,6 +46,8 @@ for _, g in pairs(groups) do
     .. (g.dark > 0 and string.format("、うち %d 台は電気が来ていない", g.dark) or "")
     .. (g.out > 0 and string.format("、【壊れてもロボットが直せない %d 台】", g.out) or "")
     .. (#low > 0 and "、少ない: " .. table.concat(low, " ") or "") end
+  ::next::
 end
 rcon.print(string.format("手で弾を入れるタレット %d 台、ロボットの建設の範囲の外 %d 台。直せない所・倒した数の多い所から", hand, far))
 rcon.print(table.concat(out, "\n") .. (more > 0 and "\nほか " .. more .. " か所" or ""))
+if #alone > 0 then rcon.print("60 マス以内に守る設備がない（弾の補給も直しもしなくてよい。通りがかりに拾う）: " .. table.concat(alone, "、")) end

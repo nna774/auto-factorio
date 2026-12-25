@@ -17,7 +17,7 @@ LISTS = ("belts", "entities", "resources")
 
 
 def fetch(r):
-    out = r.lua(LUA.read_text())
+    out = r.lua(LUA.with_name("guarded.lua").read_text() + LUA.read_text())
     try:
         # Lua の空テーブルは JSON で {} になる
         m = {k: [] if v == {} and k in LISTS else v for k, v in json.loads(out).items()}

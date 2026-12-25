@@ -269,7 +269,7 @@ for _, t in pairs(s.find_entities_filtered{force = "player", type = "ammo-turret
   if not fed[t.unit_number] then out.hand_turrets[#out.hand_turrets + 1] = pos(t.position) end
   local k = 0
   for _, x in pairs(t.get_inventory(defines.inventory.turret_ammo).get_contents()) do k = k + x.count end
-  if k < 5 then out.low_turrets[#out.low_turrets + 1] = {position = pos(t.position), ammo = k} end
+  if k < 5 and guarded(s, t.position) == "設備" then out.low_turrets[#out.low_turrets + 1] = {position = pos(t.position), ammo = k} end
 end
 out.wall_ends = {}
 do
