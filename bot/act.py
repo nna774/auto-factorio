@@ -670,13 +670,24 @@ OPPOSITE = {"north": "south", "south": "north", "east": "west", "west": "east",
 
 
 def spread(tasks):
-    """line・box を付けた task を、1 個ずつの position に開く。壁の座標を作るプログラムを毎話書いていた（第 43・44 話）"""
+    """line・box・at・replace を付けた task を、1 個ずつの position に開く。壁の座標を作るプログラムを毎話書いていた（第 43・44 話）"""
     out = []
     for t in tasks if isinstance(tasks, list) else [tasks]:
         if isinstance(t, dict) and "heading" in t:
             if t["heading"] not in OPPOSITE or not str(t.get("item") or t.get("name")).endswith("signal"):
                 sys.exit(f"heading は信号だけに、列車の進む向き（{'・'.join(OPPOSITE)}）で書く（{t}）。何も積んでいない")
             t = {**{k: v for k, v in t.items() if k != "heading"}, "direction": OPPOSITE[t["heading"]]}
+        if isinstance(t, dict) and "at" in t:
+            if not t["at"] or not all(isinstance(p, list) and len(p) == 2 for p in t["at"]) or t.keys() & {"position", "line", "box"}:
+                sys.exit(f"at は [[x,y],[x,y],…] の形で、position・line・box とは一緒に書かない（{t}）。何も積んでいない")
+            out += spread([{**{k: v for k, v in t.items() if k != "at"}, "position": p} for p in t["at"]])
+            continue
+        if isinstance(t, dict) and "replace" in t:
+            if t.get("type") != "place":
+                sys.exit(f"replace は place だけに書く（{t}）。何も積んでいない")
+            for one in spread([{k: v for k, v in t.items() if k != "replace"}]):
+                out += ([{"type": "mine", "position": one["position"], "name": t["replace"]}] if one["type"] == "place" else []) + [one]
+            continue
         if isinstance(t, dict) and "fill" in t:
             item, count = t["fill"]
             for one in spread([{k: v for k, v in t.items() if k != "fill"}]):
@@ -1348,7 +1359,8 @@ if __name__ == "__main__":
             i = rest.index("--max")
             most = int(rest[i + 1])
             del rest[i:i + 2]
-        kinds = [t for t in rest if not t.startswith("--")]
+        groups = {"belt": ["transport-belt", "underground-belt", "splitter"], "turret": ["ammo-turret", "electric-turret", "fluid-turret"], "pole": ["electric-pole"]}
+        kinds = [k for t in rest if not t.startswith("--") for k in (groups.get(t, [t]) if force == "player" else [t])]
         box = f'{{{{{min(x1, x2)},{min(y1, y2)}}},{{{max(x1, x2)},{max(y1, y2)}}}}}'
         print(r.lua(
             DESCRIBE_LUA +
@@ -1603,13 +1615,13 @@ if __name__ == "__main__":
             'local t=s.get_tile(x,y) if t.name=="empty-space" then ch="_" elseif t.name:find("lava") then ch="!" elseif t.collides_with("water_tile") then ch="~" end '
             'for _,e in pairs(s.find_entities_filtered{area=area,type="resource"}) do ch=R[e.name] or "r" end '
             'for _,e in pairs(s.find_entities_filtered{area=area}) do if e.type~="resource" and not skip[e.type] and (e.force.name~="enemy" or foe[e.type]) then '
-            'if e.force.name=="player" then if e.type=="transport-belt" or e.type=="underground-belt" or e.type=="splitter" then ch="=" '
+            'if e.force.name=="player" then if e.type=="transport-belt" or e.type=="underground-belt" or e.type=="splitter" then ch=({[0]="↑",[4]="→",[8]="↓",[12]="←"})[e.direction] or "=" '
             'elseif e.type=="electric-pole" then ch="+" else ch=G[e.type] or "#" end '
             'elseif e.type=="cliff" then ch="^" '
             'elseif e.type=="tree" or e.type=="simple-entity" then if ch=="." then ch="t" end '
             'elseif e.force.name=="enemy" then ch="E" end end end '
             'line=line..ch end rows[#rows+1]=line end '
-            f'rcon.print("      x={x1}..{x2}  i鉄 c銅 k石炭 s石 o油 rほかの資源 ~水 !溶岩 #建物 =ベルト +電柱 W壁 G門 Tタレット Rロボットポート Q物流チェスト pパイプ H線路 t木・岩 ^崖 E敵 .空き _宇宙") '
+            f'rcon.print("      x={x1}..{x2}  i鉄 c銅 k石炭 s石 o油 rほかの資源 ~水 !溶岩 #建物 ↑→↓←ベルト +電柱 W壁 G門 Tタレット Rロボットポート Q物流チェスト pパイプ H線路 t木・岩 ^崖 E敵 .空き _宇宙") '
             'rcon.print(table.concat(rows,"\\n"))'))
     elif cmd in ("turrets", "belt_down"):
         at = [float(v) for v in sys.argv[2].split(",")] if cmd == "belt_down" else [0, 0]
@@ -1766,6 +1778,9 @@ if __name__ == "__main__":
         show_beacons(r, tasks, planned=True)
         code = (
             f'local ts=helpers.json_to_table({lua_str(json.dumps(places))}) local s=game.surfaces[1] '
+            f'local gone=helpers.json_to_table({lua_str(json.dumps([t["position"] for t in tasks if t.get("type") == "mine" and t.get("position")]))}) local swap_n=0 '
+            'local function leaves(e) for _,p in pairs(gone) do local b=e.bounding_box local x,y=p[1] or p.x,p[2] or p.y '
+            'if x>=b.left_top.x and x<=b.right_bottom.x and y>=b.left_top.y and y<=b.right_bottom.y then return true end end end '
             'local c=remote.call("claude","character") local o={} local need={} local bad=0 local done_n=0 local turn_n=0 '
             'for i,t in ipairs(ts) do local name=t.name local item=nil '
             'if not prototypes.entity[name] and prototypes.item[name] and prototypes.item[name].place_result then item=name name=prototypes.item[name].place_result.name end '
@@ -1787,12 +1802,12 @@ if __name__ == "__main__":
             'o[#o+1]=string.format("%d. %s (%g,%g): %s から拾い、%s へ置く",i,name,pos.x,pos.y,at(1),at(-1)) end end '
             'if same and (not t.direction or same.direction==d) then done_n=done_n+1 if item then need[item]=need[item]-((its and its[1] and its[1].count) or 1) end '
             'elseif same and same.supports_direction and (pe.tile_width==pe.tile_height or (same.direction-d)%8==0) then turn_n=turn_n+1 if item then need[item]=need[item]-1 end '
-            'elseif not s.can_place_entity{name=name,position=pos,direction=t.underground=="output" and (d+8)%16 or d,force="player",build_check_type=defines.build_check_type.manual} then bad=bad+1 '
+            'elseif not s.can_place_entity{name=name,position=pos,direction=t.underground=="output" and (d+8)%16 or d,force="player",build_check_type=defines.build_check_type.manual} then '
             'local bb=pe.collision_box local box={{pos.x+bb.left_top.x,pos.y+bb.left_top.y},{pos.x+bb.right_bottom.x,pos.y+bb.right_bottom.y}} '
-            'local w={} for _,e in pairs(s.find_entities_filtered{area=box}) do if e.type~="resource" and e.type~="character" then w[#w+1]=string.format("%s (%g,%g)",e.name,e.position.x,e.position.y) end end '
+            'local going=false local w={} for _,e in pairs(s.find_entities_filtered{area=box}) do if e.type~="resource" and e.type~="character" then if leaves(e) then going=true else w[#w+1]=string.format("%s (%g,%g)",e.name,e.position.x,e.position.y) end end end '
             'local water=s.count_tiles_filtered{area=box,collision_mask="water_tile"} if water>0 then w[#w+1]="水 "..water.." 升" end '
-            'if #w==0 then w[#w+1]="ふさぐ物は見えない（電柱の線・地面の種類・すでに同じ物がある、など）" end '
-            'o[#o+1]=string.format("%d. %s (%g,%g) %s: 置けない。%s",i,name,pos.x,pos.y,t.direction or "north",table.concat(w,"、")) end end end '
+            'if #w==0 and going then swap_n=swap_n+1 else bad=bad+1 if #w==0 then w[#w+1]="ふさぐ物は見えない（電柱の線・地面の種類・すでに同じ物がある、など）" end '
+            'o[#o+1]=string.format("%d. %s (%g,%g) %s: 置けない。%s",i,name,pos.x,pos.y,t.direction or "north",table.concat(w,"、")) end end end end '
             # ベルトの終わりの 1 マス先に、この束にない既存のベルトがあれば、流れ込むと注意する（第 24 話で、石炭が鋼のベルトへ混ざった）
             'local planned={} for _,t in ipairs(ts) do local x=t.position[1] or t.position.x local y=t.position[2] or t.position.y planned[x..","..y]=true end '
             'local V={north={0,-1},east={1,0},south={0,1},west={-1,0}} '
@@ -1802,7 +1817,7 @@ if __name__ == "__main__":
             'if b then o[#o+1]=string.format("%d. %s (%g,%g) %s: 注意。先の (%g,%g) の %s へ流れ込む（終わりにするなら向きか場所を変える）",i,nm,x-v[1],y-v[2],t.direction or "north",x,y,b.name) end end end end end '
             'local making={} if c.object_name=="LuaEntity" and c.type=="character" and c.crafting_queue_size>0 then for _,q in pairs(c.crafting_queue) do for _,x in pairs(prototypes.recipe[q.recipe].products) do making[x.name]=(making[x.name] or 0)+(x.amount or 0)*q.count end end end '
             'local lack={} for it,n in pairs(need) do local h=c.get_item_count(it) if h<n then lack[#lack+1]=it.." "..n.." 要る・手持ち "..h..((making[it] or 0)>0 and ("・手作り中 "..making[it]) or "") end end '
-            'o[#o+1]=string.format("place %d 個のうち置けない %d 個%s",#ts,bad,done_n>0 and ("、もう置いてある "..done_n.." 個（task から外してよい）") or "")..(turn_n>0 and ("、向きだけ変える "..turn_n.." 個（手持ちは減らない）") or "") '
+            'o[#o+1]=string.format("place %d 個のうち置けない %d 個%s",#ts,bad,done_n>0 and ("、もう置いてある "..done_n.." 個（task から外してよい）") or "")..(swap_n>0 and ("、この束の mine で空く所 "..swap_n.." 個") or "")..(turn_n>0 and ("、向きだけ変える "..turn_n.." 個（手持ちは減らない）") or "") '
             'o[#o+1]=#lack>0 and ("足りない: "..table.concat(lack,"、")) or "手持ちは足りている" '
             'rcon.print(table.concat(o,"\\n"))')
         if ON in PLANETS and places:
