@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -341,7 +342,7 @@ class Player:
         # いつも深く考えさせると、独り言をくり返して遅い。続けてつまずいた時だけ深くする
         last = [h["result"] for h in self.s["history"][-2:]]
         stuck = len(last) == 2 and all(failed_in(r) or "動かしていない" in r or "探せるのは" in r for r in last)
-        think = self.a.think if self.a.think != "auto" else "medium" if stuck else "low"
+        think = self.a.think if self.a.think != "auto" else self.a.think_stuck if stuck else "low"
         msg = self.reply(tools, think)
         if not msg.get("tool_calls") and think != "low":
             # 考えすぎて上限まで使うと、道具を呼ばずに終わる
@@ -361,6 +362,9 @@ class Player:
                 t0 = time.time()
                 r = json.load(urllib.request.urlopen(req, timeout=900))
                 break
+            except urllib.error.HTTPError as e:
+                # 頼み方が悪い時は、待っても直らない
+                sys.exit(f"Ollama が断った（{e}）: {e.read().decode()[-400:]}")
             except OSError as e:
                 # トンネルや相手の機械が一時的に切れても、撮影を捨てない
                 print(f"つながらない（{e}）。30 秒後にもう一度", flush=True)
@@ -572,6 +576,7 @@ def main():
     ap.add_argument("--calls", type=int, default=400)
     ap.add_argument("--hours", type=float, default=7, help="モデルの返事を待った時間の合計がこれを越えたら締める")
     ap.add_argument("--think", default="auto", choices=["auto", "low", "medium", "high"])
+    ap.add_argument("--think-stuck", default="medium", help="auto の時、続けてつまずいたら使う深さ。qwen4 に medium は無いので high")
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--dry", action="store_true")
     args = ap.parse_args()
