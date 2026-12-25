@@ -207,6 +207,7 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 - ep56: 23499 Serene Sunlit / MFP【Marron Fields Production】（10 巡目）
 - ep57: 6877 ピコピコチップチューン日和 / 今川彰人オーケストラ（9 巡目）
 - tour02: 6877 ピコピコチップチューン日和 / 今川彰人オーケストラ（10 巡目）
+- ep58: 22597 のんびりな時間 / のる（10 巡目）
 
 ## 司令塔の手順
 
