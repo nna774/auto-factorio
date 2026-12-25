@@ -4,6 +4,7 @@
   python3 video/lines.py ep01 set <番号> '<新しいセリフ>'
   python3 video/lines.py ep01 replace '<元の文字列>' '<新しい文字列>'
   python3 video/lines.py ep01 insert <番号> '<セリフ>'   # その番号の場面の直前に足す
+  python3 video/lines.py ep01 insert --tick <tick> '<セリフ>'   # 長い操作の途中に足す。その時の絵で話す
   python3 video/lines.py ep01 delete <番号>
 
 番号は list の左端。直した後は make_video.py を流せば、変わった場面だけ作り直される。
@@ -11,6 +12,7 @@ insert / delete は後ろの場面の番号がずれるので、それ以降の�
 """
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -57,6 +59,17 @@ def main():
             sys.exit(f"「{old}」を含むセリフが {len(hits)} 個ある。1 個に絞れる文字列にするか set を使え。")
         events[says[hits[0]]]["text"] = events[says[hits[0]]]["text"].replace(old, new)
         changed = hits
+    elif cmd == "insert" and args[0] == "--tick":
+        tick, text = int(args[1]), args[2]
+        i = max((k for k, e in enumerate(events) if e.get("event") in ("do", "done", "say", "goal") and e.get("tick", 0) <= tick), default=None)
+        if i is None or i + 1 == len(events):
+            sys.exit(f"tick {tick} は記録の外")
+        a, b = events[i], events[i + 1]
+        ta, tb = (datetime.fromisoformat(e["at"]) for e in (a, b))
+        part = min(1, max(0, (tick - a["tick"]) / max(1, b.get("tick", tick) - a["tick"])))
+        on = next((e["on"] for e in reversed(events[:i + 1]) if "on" in e), "")
+        events.insert(i + 1, {"tick": tick, "text": text, "on": on, "event": "say", "at": (ta + (tb - ta) * part).isoformat()})
+        changed = [say_indexes(events).index(i + 1)]
     elif cmd == "insert":
         n, text = int(args[0]), args[1]
         # 挿入先の場面と同じ時刻・tick にして、その場面の静止画で喋らせる。

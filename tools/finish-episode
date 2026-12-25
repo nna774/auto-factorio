@@ -56,6 +56,8 @@ if length < shortest:
     sys.exit(f"書き出しは {length // 60:.0f} 分 {length % 60:02.0f} 秒で、{shortest // 60} 分 {shortest % 60:02d} 秒に届かない。プレイに戻って場面を足す")
 run("python3", "video/bgm.py", str(out / "episode.mp4"), str(ROOT / "assets" / "bgm" / f"{bgm}.mp3"), str(out / "final.mp4"))
 size = (out / "final.mp4").stat().st_size // 2**20
+# セーブの写しが取れなくても、書き出しは終わっているので止めない
+subprocess.run(["tools/backup-saves"], cwd=ROOT)
 if no_upload:
     print(f"結果: {ep} {length // 60:.0f} 分 {length % 60:02.0f} 秒、final.mp4 {size}MB、アップロードは飛ばした（司令塔が tools/youtube-upload {ep} で上げる）")
     sys.exit(0)

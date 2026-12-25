@@ -27,6 +27,13 @@ for _, pf in pairs(f.platforms) do
         th[#th + 1] = string.format("(%g, %g) %s", e.position.x, e.position.y, #fl > 0 and table.concat(fl, "・") or "燃料なし")
       end
       if #th > 0 then o[#o + 1] = "推進機: " .. table.concat(th, "、") end
+      local tank = {}
+      for _, e in pairs(s.find_entities_filtered{type = "thruster", force = f}) do for k, v in pairs(e.get_fluid_contents()) do tank[k] = (tank[k] or 0) + v end end
+      local carbon, ore, ice = hub.get_item_count("carbon"), hub.get_item_count("iron-ore"), hub.get_item_count("ice")
+      if #th > 0 then
+        local a, b = (tank["thruster-fuel"] or 0) + carbon / 2 * 75, (tank["thruster-oxidizer"] or 0) + ore / 2 * 75
+        o[#o + 1] = string.format("旅の燃料（中身と材料を足して。ヴルカヌスまでの片道に 約 8500 ずつ要る）: 燃料 %.0f（炭素 %d）%s・酸化剤 %.0f（鉄鉱石 %d）%s・氷 %d", a, carbon, a < 8500 and "【足りない】" or "", b, ore, b < 8500 and "【足りない】" or "", ice)
+      end
       if pf.space_connection then o[#o + 1] = string.format("航路 %s の %.0f%%", pf.space_connection.name, pf.distance * 100) end
       local st, flow = f.get_item_production_statistics(s), {}
       local function n10(n, cat) return st.get_flow_count{name = n, category = cat, precision_index = defines.flow_precision_index.ten_minutes, count = true} end
@@ -45,6 +52,10 @@ for _, pf in pairs(f.platforms) do
         for _, x in pairs(e.get_inventory(defines.inventory.turret_ammo).get_contents()) do k = k + x.count end
         guns, shots, low = guns + 1, shots + k, math.min(low, k)
       end
+      local made = n10("firearm-magazine", "input") + n10("piercing-rounds-magazine", "input")
+      local used = n10("firearm-magazine", "output") + n10("piercing-rounds-magazine", "output")
+      local mags = shots + hub.get_item_count("firearm-magazine") + hub.get_item_count("piercing-rounds-magazine")
+      if used > made then o[#o + 1] = string.format("弾の減り: 直近 10 分で 作る %.0f・使う %.0f。このままだと約 %.0f 分で切れる", made, used, mags / (used - made) * 10) end
       if guns > 0 then o[#o + 1] = string.format("守り: 弾を撃つタレット %d 台に弾倉 %d 個（一番少ない台で %d 個）、本体に %d 個。リペアキット %d 個", guns, shots, low, hub.get_item_count("firearm-magazine") + hub.get_item_count("piercing-rounds-magazine"), hub.get_item_count("repair-pack")) end
       local hurt = {}
       for _, e in pairs(s.find_entities_filtered{force = f}) do
@@ -63,6 +74,40 @@ for _, pf in pairs(f.platforms) do
       o[#o + 1] = string.format("本体の体力 %d/%d、荷物の空き %d / %d 枠%s%s", hub.health, hub.max_health, free, #inv,
         free <= 5 and "【もうすぐ満杯。満杯だと破砕機が止まり、届いた荷物もこぼれる。使わないかけらは 1 枠に 1 個ずつたまる】" or "",
         spilled > 0 and "、床にこぼれた物 " .. spilled .. " 個（枠が空けば本体が拾う）" or "")
+      local trash = {}
+      for _, x in pairs(hub.get_inventory(defines.inventory.hub_trash).get_contents()) do trash[#trash + 1] = x.name .. "×" .. x.count end
+      if #trash > 0 then o[#o + 1] = "【捨てる欄に " .. table.concat(trash, "、") .. " が残っている。残っている間は出発しない。hub_untrash で荷物へ戻す】" end
+      local asks = {}
+      for _, sec in pairs(hub.get_logistic_point(defines.logistic_member_index.space_platform_hub_requester).sections) do
+        if sec.is_manual then
+          for i = 1, sec.filters_count do
+            local v = sec.get_slot(i)
+            if v.value then asks[#asks + 1] = string.format("%s %d/%d（%s）", v.value.name, hub.get_item_count(v.value.name), v.min or 0,
+              v.minimum_delivery_count and v.minimum_delivery_count .. " 個から積む" or "1 便ぶんから積む") end
+          end
+        end
+      end
+      if #asks > 0 then o[#o + 1] = "取り寄せの注文（今ある数/ほしい数）: " .. table.concat(asks, "、") end
+      local below = pf.space_location and game.planets[pf.space_location.name] and game.planets[pf.space_location.name].surface
+      local silo_states = {}
+      for k, v in pairs(defines.rocket_silo_status) do silo_states[v] = k end
+      for _, e in pairs(below and below.find_entities_filtered{type = "rocket-silo", force = f} or {}) do
+        local cargo, unit = {}, e.get_inventory(defines.inventory.rocket_silo_attached_cargo_unit)
+        for _, x in pairs(unit and unit.get_contents() or {}) do cargo[#cargo + 1] = x.name .. "×" .. x.count end
+        o[#o + 1] = string.format("下の発射台 (%g, %g): %s、部品 %d、積み荷 %s%s、自動の取り寄せ %s%s", e.position.x, e.position.y, silo_states[e.rocket_silo_status], e.rocket_parts,
+          #cargo > 0 and table.concat(cargo, "・") or "なし", unit and string.format("（荷室の空き %d / %d 枠）", unit.count_empty_stacks(), #unit) or "", e.use_transitional_requests and "入" or "切",
+          e.use_transitional_requests and free == 0 and "【船の荷物が満杯なので積まれない。要らないかけらを drop で落とす】" or "")
+      end
+      local stuck = {}
+      for _, e in pairs(s.find_entities_filtered{type = "inserter", force = f}) do
+        local to, held = e.drop_target, e.held_stack
+        local rc, fits = to and to.type == "assembling-machine" and to.get_recipe(), false
+        for _, x in pairs(rc and rc.ingredients or {}) do if held.valid_for_read and x.name == held.name then fits = true end end
+        if held.valid_for_read and rc and not fits then
+          stuck[#stuck + 1] = string.format("(%g, %g) が %s", e.position.x, e.position.y, held.name)
+        end
+      end
+      if #stuck > 0 then o[#o + 1] = "持った品を機械に渡せない腕: " .. table.concat(stuck, "、") .. "。レシピに合わない品なので、腕を外して置き直す" end
       o[#o + 1] = "荷物: " .. (#c > 0 and table.concat(c, "、") or "空")
       local by, ghosts, tiles = {}, {}, 0
       for _, e in pairs(s.find_entities_filtered{force = f}) do

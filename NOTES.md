@@ -195,6 +195,15 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 - ep44: 24105 Dappled Afternoon / MFP【Marron Fields Production】（8 巡目）
 - ep45: 23499 Serene Sunlit / MFP【Marron Fields Production】（8 巡目）
 - ep46: 6877 ピコピコチップチューン日和 / 今川彰人オーケストラ（8 巡目）
+- ep47: 22597 のんびりな時間 / のる（8 巡目）
+- ep48: 23764 Paper Cup Coffee / MFP【Marron Fields Production】（8 巡目）
+- ep49: 21564 無機質な工場マップで流れていそうなBGM / Masuo（8 巡目）
+- ep50: 24105 Dappled Afternoon / MFP【Marron Fields Production】（9 巡目）
+- ep51: 23499 Serene Sunlit / MFP【Marron Fields Production】（9 巡目）
+- ep52: 22597 のんびりな時間 / のる（9 巡目）
+- ep53: 23764 Paper Cup Coffee / MFP【Marron Fields Production】（9 巡目）
+- ep54: 21564 無機質な工場マップで流れていそうなBGM / Masuo（9 巡目）
+- ep55: 24105 Dappled Afternoon / MFP【Marron Fields Production】（10 巡目）
 
 ## 司令塔の手順
 
@@ -217,7 +226,7 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 - この世界は Space Age 入り（base 2.1.28）で、人工衛星はない。最初のロケットには `space-platform-starter-pack` を積み、宇宙プラットフォームを作る。
 - `force.create_space_platform` を呼ぶと、パックを積んだ発射台が次の tick に自分で打ち上げる。同じ tick に `launch_rocket` も呼ぶと、パックを残したまま空で飛んだ。
 - 荷物は発射台の `rocket_silo_attached_cargo_unit` に入れる（`LuaEntity.insert` は手前の枠に入り、積まずに飛ぶ）。`launch_rocket` の 2 つ目の引数のキャラは乗客で、渡すとつむぎが宇宙へ運ばれる。
-- プラットフォームの上は、印（`entity-ghost`・`tile-ghost`）を置けば本体が荷物から自動で建てる。`act.py --on <名前>` は、地上の面を指す Lua をその面に向け直し、task に `on` を付けて送る。
+- プラットフォームの上は、印（`entity-ghost`・`tile-ghost`）を置けば本体が荷物から自動で建てる。`act.py --on <名前>` は、地上の面を指す Lua をその面に向け直し、task に `on` を付けて送る。星の名前（ナウヴィス・ヴルカヌスなど）も同じ仕組みで、task の `on` には `nauvis` のような中の名前が入る。
 - 地上と宇宙が切り替わる所は、同じ tick に両方の絵ができる。コマの名前は tick だけなので、切り替わりのセリフの絵は `at/` に別に撮り（timeline の `live`）、操作の最初の 1 コマは撮らない。続きのコマとつなぐので jpg にする。
 - `act.py` の Lua に書いた `game.surfaces[1]` は、送る時に、つむぎが今いる星の面に置き換わる（`act.py lua` も同じ。`bot/rcon.py` を直に使う時は置き換わらない）。死んだ時は最後にいた星で作り直す。試験世界のヴルカヌスで、建てる・見る・映すと、死んだ後の作り直しを確かめた（2026-12-23）。
 - 宇宙との乗り降りと飛行は `board`・`fly`・`land`（使い方は `PLAY.md`）。試験世界でナウヴィスとヴルカヌスを往復させた（2026-12-23。飛行は燃料を足し、航路の途中を飛ばした。端から端までと、小惑星への守りは試していない）。

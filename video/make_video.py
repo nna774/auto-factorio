@@ -86,8 +86,12 @@ def token_curve():
             out += d["output"]
             curve.append((parse_time(d["at"]), total, out))
         return curve
+    begin = parse_time(json.loads(TIMELINE.open().readline())["at"]).timestamp()
     for path in TRANSCRIPTS.glob(f"{TRANSCRIPT_DIRS}/*.jsonl"):
         try:
+            # 前の話の記録は、始まりの数を引くので結果に出ない。iCloud に追い出されていると、読むだけで何分も止まる
+            if path.stat().st_mtime < begin:
+                continue
             text = path.read_text()
         except OSError:
             continue  # iCloud の置き場所で一時的に読めないことがある
@@ -151,12 +155,12 @@ def overlay_png(path, play_tick, tokens, goal, subtitle=None):
 def tts(text, path):
     text = yomi.apply(text)  # 読み間違いの置き換え（字幕は元の表記のまま）
     q = urllib.request.urlopen(urllib.request.Request(
-        f"{VOICEVOX}/audio_query?" + urllib.parse.urlencode({"text": text, "speaker": SPEAKER}), method="POST"))
+        f"{VOICEVOX}/audio_query?" + urllib.parse.urlencode({"text": text, "speaker": SPEAKER}), method="POST"), timeout=120)
     query = json.load(q)
     query["speedScale"] = 1.15
     req = urllib.request.Request(f"{VOICEVOX}/synthesis?speaker={SPEAKER}", data=json.dumps(query).encode(),
                                  headers={"Content-Type": "application/json"}, method="POST")
-    path.write_bytes(urllib.request.urlopen(req).read())
+    path.write_bytes(urllib.request.urlopen(req, timeout=120).read())
 
 
 def duration(path):
@@ -264,9 +268,18 @@ def idle_spans(events):
             cuts.append([a, b])
     for a, b in cuts:
         m = (b - a) // 3600
-        label = f"早送り（ゲーム内 {m // 60}時間{m % 60:02d}分）" if m >= 60 else f"早送り（ゲーム内 {m}分）"
+        inside = f"{m // 60}時間{m % 60:02d}分" if m >= 60 else f"{m}分" if m else f"{(b - a) // 60}秒"
+        label = f"早送り（ゲーム内 {inside}）"
         spans.append((a, b, CUT_SECONDS, label))
     return spans
+
+
+def hurried_landings(events):
+    """早送りの中で荷物が降りた tick の区間。縮めると、星の絵が一瞬だけ混じる"""
+    cuts = [(ev["from"], ev["to"]) for ev in events if ev["event"] == "cut"]
+    spans = [(int(m[1]), int(m[2])) for ev in events for f in ev.get("finished") or []
+             if (m := LANDING.search(f.get("msg") or ""))]
+    return [(a, b) for a, b in spans if any(c <= a < d for c, d in cuts)]
 
 
 def surface_switches(events):
@@ -283,12 +296,25 @@ def surface_switches(events):
     return out
 
 
-def moving_frames(frames, scenes, i, end, switches):
+def action_starts(events):
+    """セリフごとに、その後の最初の do の tick（なければ None）"""
+    out = []
+    for ev in events:
+        if ev["event"] == "say":
+            out.append(None)
+        elif ev["event"] == "do" and out and out[-1] is None:
+            out[-1] = ev["tick"]
+    return out
+
+
+def moving_frames(frames, scenes, i, end, switches, starts):
     """場面のセリフから次のセリフまでのコマ。地上と宇宙が切り替わる所のコマは、切り替わった後の絵なので使わない"""
+    # 映す所を移したセリフから do までのコマは、移る前の所を映している
+    begin = starts[i] if scenes[i].get("live") and starts[i] else scenes[i]["tick"]
     until = switches[i]
     if until is None and i + 1 < len(scenes) and scenes[i + 1].get("live"):
         until = end
-    return [f for f in frames if scenes[i]["tick"] < f[0] and (f[0] <= end if until is None else f[0] < until)]
+    return [f for f in frames if begin < f[0] and (f[0] <= end if until is None else f[0] < until)]
 
 
 def is_tour(episode):
@@ -513,6 +539,8 @@ def main():
     if empty:
         print(f"0 バイトの画像 {len(empty)} 枚を飛ばす（ディスクが満杯だった間の物）")
     frames = sorted((int(p.stem), p) for p in FRAMES.glob("*.[pj][np]g") if p.stat().st_size > 0 and int(p.stem) < last)
+    hidden = hurried_landings(events)
+    frames = [f for f in frames if not any(a <= f[0] <= b for a, b in hidden)]
     curve = token_curve()
     out = Path(args.out).resolve()  # 部品の鍵に場所が入るので、相対・絶対の書き方で作り直しにならないようそろえる
     work = out.parent / "work"
@@ -531,7 +559,8 @@ def main():
                            "who": ev.get("who") or cast_of(args.episode)})
 
     idle = idle_spans(events)
-    switches = surface_switches([ev for ev in events if ev["event"] != "say" or ev["tick"] >= args.since_tick])
+    shown = [ev for ev in events if ev["event"] != "say" or ev["tick"] >= args.since_tick]
+    switches, starts = surface_switches(shown), action_starts(shown)
     first_at = parse_time(events[0]["at"]) if args.episode and events else (scenes[0]["at"] if scenes else None)
     base = tokens_at(curve, first_at) if first_at else (0, 0)
     clips = []
@@ -553,7 +582,7 @@ def main():
         wav = work / f"s{i:03d}.wav"
         spoken = yomi.apply(sc["raw"])
         rebuilt["tts"] += cached(wav, ["tts", spoken, SPEAKER], lambda: tts(sc["raw"], wav))
-        moving = moving_frames(frames, scenes, i, end, switches)
+        moving = moving_frames(frames, scenes, i, end, switches, starts)
         spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
         ov = work / f"s{i:03d}_say.png"
         # --at で撮った絵は、話している場所が操作の場所と違うので静止画のまま

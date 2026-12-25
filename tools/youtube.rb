@@ -11,6 +11,7 @@ require_relative "youtube_uploader"
 # 再生リストを編集するには、投稿より広い管理の権限が要る。
 SCOPE = "https://www.googleapis.com/auth/youtube".freeze
 PLAYLIST = "factorio".freeze
+CHANNEL_ID = "UCWkiF7lY3DTqEvIXcTstWbw".freeze # 久我山広報室
 
 def google_auth = GoogleAuth.new(dir: "#{ROOT}/secrets/youtube", scope: SCOPE)
 
@@ -23,6 +24,16 @@ def api(token, method, path, body = nil)
   raise "YouTube がエラーを返した: #{response.code} #{response.body}" unless response.is_a?(Net::HTTPSuccess)
 
   JSON.parse(response.body)
+end
+
+# 認証の時に別のアカウントを選べてしまうので、使う前に毎回チャンネルを確かめる
+def channel_token(expected: CHANNEL_ID)
+  token = google_auth.access_token
+  channel = api(token, "Get", "channels?part=snippet&mine=true")["items"]&.first
+  return token if channel && channel["id"] == expected
+
+  abort "認証のチャンネルが違う: #{channel ? "#{channel["snippet"]["title"]}（#{channel["id"]}）" : "チャンネルがない"}。" \
+        "tools/youtube-auth をやり直し、#{expected} のアカウントを選ぶこと"
 end
 
 def playlist_id(token, title)

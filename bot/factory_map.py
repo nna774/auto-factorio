@@ -101,7 +101,8 @@ def resource_patches(cells):
                             stack.append(n)
             tiles = sum(g["tiles"] for g in group)
             patches.append({"name": name, "amount": sum(g["amount"] for g in group), "tiles": tiles,
-                            "free": sum(g.get("free", 0) for g in group),
+                            # 遠い所は数えていない。第 50 話は、減った分を敵がいる印と読み違えた
+                            "free": None if any(g.get("far") for g in group) else sum(g.get("free", 0) for g in group),
                             "box": (min(g.get("x0", 0) for g in group), min(g.get("y0", 0) for g in group),
                                     max(g.get("x1", 0) for g in group), max(g.get("y1", 0) for g in group)),
                             "center": (sum(g["sx"] for g in group) / tiles, sum(g["sy"] for g in group) / tiles)})
@@ -737,7 +738,7 @@ def render(m):
             far.append(p)
             continue
         lines.append(f"- {p['name']}: 中心 ({p['center'][0]:.0f}, {p['center'][1]:.0f})、範囲 x {x0:.0f}〜{x1:.0f}・y {y0:.0f}〜{y1:.0f}、"
-                     f"{p['tiles']} マス（うち何も建っていないのは {p['free']} マス）、残り {p['amount']:,}")
+                     f"{p['tiles']} マス" + ("" if p["free"] is None else f"（うち何も建っていないのは {p['free']} マス）") + f"、残り {p['amount']:,}")
     if far:
         lines += ["", "キャラクターから 200 マスより遠い物:", ""]
         for name in sorted({p["name"] for p in far}):

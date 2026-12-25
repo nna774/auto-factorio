@@ -37,7 +37,7 @@ for x = x0, x1 do for y = y0, y1 do
   end
 end end
 local c = remote.call("claude", "character")
-if c then
+if c and c.surface == s then
   for dx = -1, 1 do for dy = -1, 1 do
     local x, y = math.floor(c.position.x) + dx, math.floor(c.position.y) + dy
     if taken[x .. "," .. y] and s.count_entities_filtered{area = {{x + 0.05, y + 0.05}, {x + 0.95, y + 0.95}}} == s.count_entities_filtered{area = {{x + 0.05, y + 0.05}, {x + 0.95, y + 0.95}}, type = "character"} and not s.get_tile(x, y).collides_with("player") then taken[x .. "," .. y] = nil end

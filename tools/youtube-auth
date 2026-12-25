@@ -6,4 +6,5 @@ google_auth.authorize do |url|
   puts "ブラウザで許可すること。開かなければ次の URL を開く:", url
   system("open", url)
 end
-puts "認証できた"
+channel_token
+puts "認証できた。投稿先のチャンネルも合っている"
