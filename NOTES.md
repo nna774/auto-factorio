@@ -205,6 +205,7 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 - ep54: 21564 無機質な工場マップで流れていそうなBGM / Masuo（9 巡目）
 - ep55: 24105 Dappled Afternoon / MFP【Marron Fields Production】（10 巡目）
 - ep56: 23499 Serene Sunlit / MFP【Marron Fields Production】（10 巡目）
+- ep57: 6877 ピコピコチップチューン日和 / 今川彰人オーケストラ（9 巡目）
 
 ## 司令塔の手順
 

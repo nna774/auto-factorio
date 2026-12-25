@@ -1,0 +1,722 @@
+# 工場の地図（tick 4742477）
+
+- キャラクター: (-15, -23)
+- 手持ち: firearm-magazine×462、copper-ore×183、transport-belt×177、stone-wall×163、piercing-rounds-magazine×145、repair-pack×141、iron-ore×107、steel-plate×101、iron-plate×74、gun-turret×62、copper-plate×59、wood×56、medium-electric-pole×31、fast-transport-belt×27、long-handed-inserter×22、pipe×22、stone×20、underground-belt×10、stone-brick×10、fast-inserter×7、wooden-chest×5、pipe-to-ground×4、assembling-machine-2×4、efficiency-module×3、productivity-module×3、electronic-circuit×3、iron-chest×2、small-electric-pole×2、big-electric-pole×2、requester-chest×2、storage-tank×1、splitter×1、construction-robot×1
+- 研究中: braking-force-3（48%）
+- 研究済み: advanced-circuit、advanced-combinators、advanced-material-processing、advanced-material-processing-2、advanced-oil-processing、automated-rail-transportation、automation、automation-2、automation-3、automation-science-pack、automobilism、battery、battery-equipment、belt-immunity-equipment、big-mining-drill、braking-force-1、braking-force-2、bulk-inserter、calcite-processing、chemical-science-pack、circuit-network、concrete、construction-robotics、defender、discharge-defense-equipment、distractor、effect-transmission、efficiency-module、electric-energy-accumulators、electric-energy-distribution-1、electric-energy-distribution-2、electric-engine、electric-mining-drill、electronics、elevated-rail、energy-shield-equipment、engine、exoskeleton-equipment、explosive-rocketry、explosives、fast-inserter、flamethrower、flammables、fluid-handling、fluid-wagon、follower-robot-count-1、follower-robot-count-2、follower-robot-count-3、foundry、gate、gun-turret、heavy-armor、inserter-capacity-bonus-1、inserter-capacity-bonus-2、inserter-capacity-bonus-3、inserter-capacity-bonus-4、inserter-capacity-bonus-5、lamp、land-mine、landfill、laser、laser-shooting-speed-1、laser-shooting-speed-2、laser-shooting-speed-3、laser-shooting-speed-4、laser-shooting-speed-5、laser-turret、laser-weapons-damage-1、laser-weapons-damage-2、laser-weapons-damage-3、laser-weapons-damage-4、laser-weapons-damage-5、logistic-robotics、logistic-science-pack、logistic-system、logistics、logistics-2、logistics-3、low-density-structure、lubricant、military、military-2、military-3、military-4、military-science-pack、mining-productivity-1、mining-productivity-2、modular-armor、modules、night-vision-equipment、nuclear-fuel-reprocessing、nuclear-power、oil-gathering、oil-processing、personal-laser-defense-equipment、personal-roboport-equipment、physical-projectile-damage-1、physical-projectile-damage-2、physical-projectile-damage-3、physical-projectile-damage-4、physical-projectile-damage-5、planet-discovery-vulcanus、plastics、power-armor、processing-unit、production-science-pack、productivity-module、quality-module、radar、railway、refined-flammables-1、refined-flammables-2、refined-flammables-3、repair-pack、research-speed-1、research-speed-2、research-speed-3、research-speed-4、research-speed-5、robotics、rocket-fuel、rocket-silo、rocketry、solar-energy、solar-panel-equipment、space-platform、space-platform-thruster、space-science-pack、speed-module、steam-power、steel-axe、steel-processing、stone-wall、stronger-explosives-1、stronger-explosives-2、stronger-explosives-3、sulfur-processing、tank、toolbelt、tungsten-carbide、uranium-mining、uranium-processing、utility-science-pack、weapon-shooting-speed-1、weapon-shooting-speed-2、weapon-shooting-speed-3、weapon-shooting-speed-4、weapon-shooting-speed-5、worker-robots-speed-1、worker-robots-speed-2、worker-robots-storage-1、worker-robots-storage-2
+- 電柱: 98 本
+- 発電 (13.5, 8.5) のあたりの電力網: 使用 6.5MW / 出せる量 14.2MW（46%）、発電機 4 台、太陽光 13 枚
+- 箱の在庫（近ければ手で作るよりここから `take` する）: stone 計 5258（1600 個 (136.5, 81.5)、1600 個 (136.5, 83.5)、1600 個 (139.5, 81.5)、…） / copper-cable 計 1600（1600 個 (142.5, 112.5)） / steel-plate 計 288（288 個 (128.5, 82.5)） / calcite 計 250（150 個 (44.5, 77.5)、100 個 (178.5, 20.5)） / iron-plate 計 176（176 個 (131.5, 91.5)） / inserter 計 100（100 個 (142.5, 117.5)） / plastic-bar 計 54（54 個 (36.5, 103.5)） / coal 計 24（24 個 (36.5, 105.5)）
+
+## 止まっている・詰まっている設備
+
+- electric-mining-drill (21.5, -77.5): waiting_for_space_in_destination（落とし先のベルト: 左 coal×4 / 右 coal×4）
+- electric-mining-drill (21.5, -73.5): waiting_for_space_in_destination（落とし先のベルト: 左 coal×4 / 右 coal×4）
+- electric-mining-drill (21.5, -70.5): waiting_for_space_in_destination
+- electric-mining-drill (24.5, -77.5): waiting_for_space_in_destination（落とし先のベルト: 左 coal×4 / 右 coal×4）
+- electric-mining-drill (24.5, -73.5): waiting_for_space_in_destination（落とし先のベルト: 左 coal×4 / 右 coal×4）
+- electric-mining-drill (25.5, -70.5): waiting_for_space_in_destination
+- electric-mining-drill (28.5, -77.5): waiting_for_space_in_destination（落とし先のベルト: 左 coal×2 / 右 coal×4）
+- electric-mining-drill (31.5, -77.5): waiting_for_space_in_destination（落とし先のベルト: 左 空 / 右 coal×4）
+- electric-mining-drill (35.5, -77.5): waiting_for_space_in_destination（落とし先のベルト: 左 空 / 右 coal×3）
+- electric-mining-drill (169.5, 42.5): waiting_for_space_in_destination（落とし先のベルト: 左 calcite×1 / 右 calcite×3）
+- chemical-plant: full_output 5 台 (37.5, 77.5)、(41.5, 77.5)、(35.5, 98.5)、(42.5, 99.5)、…
+- stone-furnace: no_ingredients 7 台 (38, 88)、(40, 88)、(44, 88)、(46, 88)、…
+- assembling-machine-1: full_output 19 台 (96.5, 71.5)、(97.5, 56.5)、(101.5, 56.5)、(103.5, 62.5)、…
+- assembling-machine-2: full_output 6 台 (127.5, 84.5)、(127.5, 87.5)、(127.5, 91.5)、(135.5, 113.5)、…
+- foundry (132.5, 87.5): full_output
+- foundry (144.5, 102.5): full_output
+- burner-mining-drill (177, 21): waiting_for_space_in_destination
+- 床に落ちている物 6 個（`clear` に `"items":true` を付けると、ロボットが拾う）: iron-plate 2（例 (128.5, 87.5)）、pipe-to-ground 1（例 (129.5, 80.5)）、steel-plate 1（例 (131.5, 83.5)）、electronic-circuit 1（例 (139.5, 116.5)）、iron-gear-wheel 1（例 (138.5, 117.5)）
+- 壁の外にある設備 265 個（基地のまわりだけ数える。タレット・電柱・ベルト・パイプ・線路は除く。壁で囲うか、中へ移す）: (120, 80) のあたり 88 個（inserter・assembling-machine-1・passive-provider-chest）、(120, 40) のあたり 41 個（inserter・assembling-machine-1・passive-provider-chest）、(40, 80) のあたり 31 個（inserter・stone-furnace・chemical-plant）、(120, 120) のあたり 29 個（inserter・assembling-machine-1・assembling-machine-2）、(40, -80) のあたり 17 個（electric-mining-drill・passive-provider-chest・fast-inserter）、(160, 120) のあたり 12 個（inserter・fast-inserter・foundry）、(40, 0) のあたり 9 個（solar-panel・rocket-silo・roboport）、(0, 0) のあたり 8 個（solar-panel・storage-chest・passive-provider-chest）
+- ベルトが途切れている疑い 2 か所（終わりの 2〜3 マス先に別のベルトがある）: (133.5, 59.5)、(144.5, 98.5)
+- 2 種類以上が来る車線 1 か所（混ざり始める所。今は乗っていなくても、つながりから来うる物。1 車線 1 種類に組み替える。T 字・十字で合流させる）:
+  - (133.5, 53.5) 南向きの右の車線: advanced-circuit（インサーター (113.5, 62.5)・インサーター (127.5, 62.5)）、electronic-circuit（インサーター (121.5, 62.5)）
+- 地面に落とす・地面から取る掘削機とインサーター 11 台（置き場所か向きの間違い。直すか外す）: inserter (128.5, 80.5)、inserter (129.5, 82.5)、inserter (131.5, 84.5)、inserter (143.5, 87.5)、inserter (137.5, 117.5)、inserter (139.5, 108.5)、inserter (139.5, 115.5)、inserter (139.5, 119.5)、inserter (141.5, 117.5)、fast-inserter (147.5, 100.5)、long-handed-inserter (147.5, 101.5)
+- インサーターで弾が届いていない（手で入れる）タレット 10 台。あたり: (32, -64) 4 台、(32, 0) 3 台、(128, 96) 3 台（弾のベルトを引いてインサーターで入れる）
+- 鋼を焼いているかまど: (132.5, 102.5)、(132.5, 105.5)（鋼の作業場でないなら、燃料のインサーターが鉄板を入れている）
+
+## 敵（キャラクターから 200 マス以内の表示済みの範囲と、今レーダーに映っている範囲）
+
+- 動いている敵はいない
+
+## 採掘機
+
+- electric-mining-drill (169.5, 42.5) (0, 1)向き: calcite → transport-belt、waiting_for_space_in_destination
+- electric-mining-drill (169.5, 46.5) (0, -1)向き: calcite → transport-belt、working
+- burner-mining-drill (177, 21) (1, 0)向き: calcite → iron-chest、燃料 coal×26、waiting_for_space_in_destination
+- electric-mining-drill (21.5, -77.5) (0, 1)向き: coal → transport-belt、waiting_for_space_in_destination
+- electric-mining-drill (21.5, -73.5) (0, -1)向き: coal → transport-belt、waiting_for_space_in_destination
+- electric-mining-drill (21.5, -70.5) (1, 0)向き: coal → passive-provider-chest、waiting_for_space_in_destination
+- electric-mining-drill (24.5, -77.5) (0, 1)向き: coal → transport-belt、waiting_for_space_in_destination
+- electric-mining-drill (24.5, -73.5) (0, -1)向き: coal → transport-belt、waiting_for_space_in_destination
+- electric-mining-drill (25.5, -70.5) (-1, 0)向き: coal → passive-provider-chest、waiting_for_space_in_destination
+- electric-mining-drill (28.5, -77.5) (0, 1)向き: coal → transport-belt、waiting_for_space_in_destination
+- electric-mining-drill (28.5, -73.5) (0, -1)向き: coal → transport-belt、working
+- electric-mining-drill (29.5, -70.5) (1, 0)向き: coal → passive-provider-chest、working
+- electric-mining-drill (31.5, -77.5) (0, 1)向き: coal → transport-belt、waiting_for_space_in_destination
+- electric-mining-drill (31.5, -73.5) (0, -1)向き: coal → transport-belt、working
+- electric-mining-drill (33.5, -70.5) (-1, 0)向き: coal → passive-provider-chest、working
+- electric-mining-drill (35.5, -77.5) (0, 1)向き: coal → transport-belt、waiting_for_space_in_destination
+- pumpjack (42.5, 81.5) (-1, 0)向き: sulfuric-acid-geyser → pumpjack、working
+
+## かまど
+
+- stone-furnace (38, 88): 投入 空、出力 steel-plate×3、燃料 coal×2、no_ingredients
+- stone-furnace (40, 88): 投入 空、出力 steel-plate×3、燃料 coal×2、no_ingredients
+- stone-furnace (44, 88): 投入 空、出力 steel-plate×3、燃料 coal×4、no_ingredients
+- stone-furnace (46, 88): 投入 空、出力 空、燃料 coal×6、no_ingredients
+- stone-furnace (48, 88): 投入 空、出力 空、燃料 coal×5、no_ingredients
+- stone-furnace (50, 88): 投入 空、出力 空、燃料 coal×7、no_ingredients
+- stone-furnace (52, 88): 投入 空、出力 空、燃料 coal×6、no_ingredients
+- electric-furnace (132.5, 102.5): 投入 iron-plate×8、出力 空、燃料 空、working
+- electric-furnace (132.5, 105.5): 投入 iron-plate×10、出力 空、燃料 空、working
+- electric-furnace (138.5, 78.5): 投入 stone×4、出力 stone-brick×96、燃料 空、working
+
+## 組立機
+
+- oil-refinery (25.5, 93.5): レシピ simple-coal-liquefaction、出力 空、working
+- chemical-plant (33.5, 104.5): レシピ plastic-bar、出力 空、fluid_ingredient_shortage
+- oil-refinery (34.5, 92.5): レシピ simple-coal-liquefaction、出力 空、working
+- chemical-plant (35.5, 98.5): レシピ heavy-oil-cracking、出力 空、full_output
+- chemical-plant (37.5, 77.5): レシピ steam-condensation、出力 空、full_output
+- chemical-plant (41.5, 77.5): レシピ acid-neutralisation、出力 空、full_output
+- chemical-plant (42.5, 99.5): レシピ light-oil-cracking、出力 空、full_output
+- chemical-plant (45.5, 97.5): レシピ plastic-bar、出力 plastic-bar×6、full_output
+- assembling-machine-1 (96.5, 71.5): レシピ splitter、出力 splitter×2、full_output
+- assembling-machine-1 (97.5, 56.5): レシピ electric-mining-drill、出力 electric-mining-drill×2、full_output
+- assembling-machine-1 (100.5, 71.5): レシピ transport-belt、出力 transport-belt×12、full_output
+- assembling-machine-1 (101.5, 56.5): レシピ iron-gear-wheel、出力 iron-gear-wheel×3、full_output
+- assembling-machine-1 (103.5, 62.5): レシピ iron-stick、出力 iron-stick×14、full_output
+- assembling-machine-1 (104.5, 71.5): レシピ iron-gear-wheel、出力 iron-gear-wheel×6、full_output
+- assembling-machine-1 (105.5, 56.5): レシピ assembling-machine-1、出力 assembling-machine-1×3、full_output
+- assembling-machine-1 (107.5, 62.5): レシピ medium-electric-pole、出力 medium-electric-pole×3、full_output
+- assembling-machine-1 (108.5, 71.5): レシピ roboport、出力 空、item_ingredient_shortage
+- assembling-machine-1 (109.5, 56.5): レシピ assembling-machine-2、出力 空、item_ingredient_shortage
+- assembling-machine-1 (113.5, 56.5): レシピ iron-gear-wheel、出力 iron-gear-wheel×4、full_output
+- assembling-machine-2 (115.5, 62.5): レシピ advanced-circuit、出力 空、working
+- assembling-machine-1 (115.5, 71.5): レシピ passive-provider-chest、出力 passive-provider-chest×3、full_output
+- assembling-machine-1 (117.5, 56.5): レシピ chemical-plant、出力 chemical-plant×2、full_output
+- assembling-machine-1 (119.5, 62.5): レシピ electronic-circuit、出力 空、working
+- assembling-machine-1 (119.5, 71.5): レシピ steel-chest、出力 steel-chest×3、full_output
+- assembling-machine-1 (121.5, 56.5): レシピ pipe、出力 pipe×7、full_output
+- assembling-machine-1 (125.5, 56.5): レシピ oil-refinery、出力 oil-refinery×2、full_output
+- assembling-machine-2 (125.5, 62.5): レシピ advanced-circuit、出力 空、working
+- assembling-machine-1 (126.5, 80.5): レシピ pipe-to-ground、出力 pipe-to-ground×6、full_output
+- assembling-machine-2 (127.5, 84.5): レシピ pipe、出力 pipe×4、full_output
+- assembling-machine-2 (127.5, 87.5): レシピ iron-gear-wheel、出力 iron-gear-wheel×3、full_output
+- assembling-machine-2 (127.5, 91.5): レシピ transport-belt、出力 transport-belt×6、full_output
+- assembling-machine-1 (129.5, 56.5): レシピ iron-gear-wheel、出力 iron-gear-wheel×4、full_output
+- assembling-machine-1 (129.5, 109.5): レシピ underground-belt、出力 underground-belt×4、full_output
+- assembling-machine-1 (129.5, 113.5): レシピ transport-belt、出力 transport-belt×8、full_output
+- assembling-machine-1 (129.5, 117.5): レシピ iron-gear-wheel、出力 iron-gear-wheel×4、full_output
+- foundry (132.5, 87.5): レシピ casting-iron、出力 iron-plate×100、full_output
+- assembling-machine-1 (133.5, 56.5): レシピ electric-furnace、出力 空、working
+- assembling-machine-2 (135.5, 113.5): レシピ inserter、出力 inserter×5、full_output
+- assembling-machine-2 (135.5, 117.5): レシピ iron-gear-wheel、出力 iron-gear-wheel×4、full_output
+- foundry (138.5, 87.5): レシピ molten-iron-from-lava、出力 stone×14、working
+- assembling-machine-2 (139.5, 113.5): レシピ electronic-circuit、出力 electronic-circuit×3、full_output
+- foundry (142.5, 108.5): レシピ casting-copper-cable、出力 copper-cable×200、working
+- foundry (144.5, 102.5): レシピ molten-copper-from-lava、出力 空、full_output
+
+## 研究所
+
+- なし
+
+## 箱
+
+- iron-chest (36.5, 103.5): 中身 plastic-bar×54、normal
+- iron-chest (36.5, 105.5): 中身 coal×24、normal
+- iron-chest (44.5, 77.5): 中身 calcite×150、normal
+- iron-chest (128.5, 82.5): 中身 steel-plate×288、normal
+- iron-chest (131.5, 91.5): 中身 iron-plate×176、normal
+- iron-chest (136.5, 81.5): 中身 stone×1600、normal
+- iron-chest (136.5, 83.5): 中身 stone×1600、normal
+- iron-chest (139.5, 81.5): 中身 stone×1600、normal
+- iron-chest (139.5, 83.5): 中身 stone×458、normal
+- iron-chest (142.5, 87.5): 中身 空、normal
+- iron-chest (142.5, 112.5): 中身 copper-cable×1600、normal
+- iron-chest (142.5, 117.5): 中身 inserter×100、normal
+- iron-chest (178.5, 20.5): 中身 calcite×100、normal
+
+## 発電
+
+- 電力網 (13.5, 8.5) のあたり: 今の発電 6.5MW / 出せる量 14.2MW（46%）、発電機 4 台、太陽光 13 枚
+- offshore-pump (143.5, 88.5): working
+- steam-turbine (29.5, 75.5): working
+- steam-engine (40.5, 63.5): working
+- steam-engine (40.5, 68.5): working
+- steam-turbine (46.5, 75.5): working
+
+## インサーター（つかむ所 → 置く所）
+
+- fast-inserter: foundry → iron-chest が 1 個
+- fast-inserter: foundry → 地面 が 1 個
+- fast-inserter: passive-provider-chest → transport-belt が 1 個
+- fast-inserter: transport-belt → oil-refinery が 1 個
+- inserter: assembling-machine-1 → assembling-machine-1 が 15 個
+- inserter: assembling-machine-1 → assembling-machine-2 が 1 個
+- inserter: assembling-machine-1 → passive-provider-chest が 11 個
+- inserter: assembling-machine-1 → transport-belt が 1 個
+- inserter: assembling-machine-1 → 地面 が 1 個
+- inserter: assembling-machine-2 → assembling-machine-1 が 1 個
+- inserter: assembling-machine-2 → assembling-machine-2 が 3 個
+- inserter: assembling-machine-2 → passive-provider-chest が 3 個
+- inserter: assembling-machine-2 → transport-belt が 2 個
+- inserter: assembling-machine-2 → 地面 が 2 個
+- inserter: chemical-plant → iron-chest が 1 個
+- inserter: chemical-plant → transport-belt が 1 個
+- inserter: electric-furnace → transport-belt が 3 個
+- inserter: foundry → assembling-machine-2 が 2 個
+- inserter: foundry → iron-chest が 4 個
+- inserter: foundry → passive-provider-chest が 1 個
+- inserter: foundry → transport-belt が 4 個
+- inserter: foundry → 地面 が 1 個
+- inserter: iron-chest → assembling-machine-2 が 1 個
+- inserter: iron-chest → chemical-plant が 2 個
+- inserter: iron-chest → electric-furnace が 1 個
+- inserter: iron-chest → iron-chest が 2 個
+- inserter: iron-chest → transport-belt が 2 個
+- inserter: iron-chest → 地面 が 1 個
+- inserter: passive-provider-chest → assembling-machine-2 が 1 個
+- inserter: passive-provider-chest → transport-belt が 2 個
+- inserter: transport-belt → assembling-machine-1 が 36 個
+- inserter: transport-belt → assembling-machine-2 が 8 個
+- inserter: transport-belt → chemical-plant が 1 個
+- inserter: transport-belt → electric-furnace が 2 個
+- inserter: transport-belt → foundry が 2 個
+- inserter: transport-belt → iron-chest が 1 個
+- inserter: transport-belt → oil-refinery が 3 個
+- inserter: transport-belt → transport-belt が 2 個
+- inserter: transport-belt → 地面 が 1 個
+- inserter: underground-belt → assembling-machine-1 が 1 個
+- inserter: underground-belt → oil-refinery が 1 個
+- inserter: 地面 → foundry が 1 個
+- inserter: 地面 → iron-chest が 2 個
+- long-handed-inserter: foundry → 地面 が 1 個
+  - (23.5, -69.5) passive-provider-chest → transport-belt、waiting_for_space_in_destination
+  - (25.5, 90.5) transport-belt → oil-refinery、waiting_for_space_in_destination
+  - (26.5, 90.5) transport-belt → oil-refinery、waiting_for_space_in_destination
+  - (27.5, 90.5) underground-belt → oil-refinery、waiting_for_space_in_destination
+  - (31.5, -69.5) passive-provider-chest → transport-belt
+  - (35.5, 103.5) chemical-plant → iron-chest
+  - (35.5, 105.5) iron-chest → chemical-plant、waiting_for_space_in_destination
+  - (37.5, 90.5) transport-belt → oil-refinery、waiting_for_space_in_destination
+  - (37.5, 91.5) transport-belt → oil-refinery、waiting_for_space_in_destination
+  - (43.5, 77.5) iron-chest → chemical-plant、waiting_for_space_in_destination
+  - (45.5, 77.5) transport-belt → iron-chest、waiting_for_space_in_destination
+  - (45.5, 95.5) transport-belt → chemical-plant、waiting_for_space_in_destination
+  - (47.5, 97.5) chemical-plant → transport-belt、waiting_for_space_in_destination
+  - (55.5, 76.5) transport-belt → transport-belt、waiting_for_space_in_destination
+  - (94.5, 71.5) assembling-machine-1 → passive-provider-chest、waiting_for_space_in_destination
+  - (96.5, 54.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (96.5, 69.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (96.5, 73.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (97.5, 58.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (98.5, 54.5) assembling-machine-1 → passive-provider-chest
+  - (98.5, 71.5) assembling-machine-1 → assembling-machine-1、waiting_for_space_in_destination
+  - (99.5, 56.5) assembling-machine-1 → assembling-machine-1、waiting_for_space_in_destination
+  - (100.5, 73.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (101.5, 58.5) transport-belt → assembling-machine-1
+  - (102.5, 71.5) assembling-machine-1 → assembling-machine-1、waiting_for_space_in_destination
+  - (103.5, 56.5) assembling-machine-1 → assembling-machine-1、waiting_for_space_in_destination
+  - (103.5, 60.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (104.5, 54.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (104.5, 73.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (105.5, 58.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (105.5, 62.5) assembling-machine-1 → assembling-machine-1、waiting_for_space_in_destination
+  - (105.5, 73.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (106.5, 71.5) assembling-machine-1 → assembling-machine-1
+  - (107.5, 56.5) assembling-machine-1 → assembling-machine-1
+  - (107.5, 60.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (107.5, 64.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (108.5, 54.5) transport-belt → assembling-machine-1
+  - (108.5, 73.5) transport-belt → assembling-machine-1
+  - (109.5, 58.5) transport-belt → assembling-machine-1
+  - (109.5, 63.5) assembling-machine-1 → passive-provider-chest、waiting_for_space_in_destination
+  - (109.5, 73.5) transport-belt → assembling-machine-1
+  - (110.5, 54.5) assembling-machine-1 → passive-provider-chest
+  - (110.5, 71.5) assembling-machine-1 → passive-provider-chest
+  - (111.5, 56.5) assembling-machine-1 → assembling-machine-1
+  - (113.5, 58.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (113.5, 62.5) assembling-machine-2 → transport-belt
+  - (113.5, 71.5) assembling-machine-1 → passive-provider-chest、waiting_for_space_in_destination
+  - (114.5, 64.5) transport-belt → assembling-machine-2
+  - (115.5, 56.5) assembling-machine-1 → assembling-machine-1、waiting_for_space_in_destination
+  - (115.5, 64.5) transport-belt → assembling-machine-2
+  - (115.5, 69.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (116.5, 54.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (117.5, 58.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (117.5, 62.5) assembling-machine-1 → assembling-machine-2
+  - (117.5, 71.5) assembling-machine-1 → assembling-machine-1、waiting_for_space_in_destination
+  - (118.5, 54.5) assembling-machine-1 → passive-provider-chest、waiting_for_space_in_destination
+  - (119.5, 56.5) assembling-machine-1 → assembling-machine-1、waiting_for_space_in_destination
+  - (119.5, 60.5) transport-belt → assembling-machine-1
+  - (119.5, 64.5) transport-belt → assembling-machine-1
+  - (119.5, 73.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (120.5, 64.5) transport-belt → assembling-machine-1
+  - (121.5, 58.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (121.5, 62.5) assembling-machine-1 → transport-belt
+  - (123.5, 56.5) assembling-machine-1 → assembling-machine-1、waiting_for_space_in_destination
+  - (123.5, 62.5) transport-belt → assembling-machine-2
+  - (124.5, 54.5) underground-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (124.5, 80.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (125.5, 54.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (125.5, 58.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (125.5, 64.5) transport-belt → assembling-machine-2
+  - (125.5, 84.5) assembling-machine-2 → passive-provider-chest、waiting_for_space_in_destination
+  - (125.5, 91.5) assembling-machine-2 → passive-provider-chest、waiting_for_space_in_destination
+  - (126.5, 54.5) assembling-machine-1 → passive-provider-chest、waiting_for_space_in_destination
+  - (126.5, 64.5) transport-belt → assembling-machine-2
+  - (126.5, 78.5) assembling-machine-1 → passive-provider-chest、waiting_for_space_in_destination
+  - (126.5, 82.5) assembling-machine-2 → assembling-machine-1、waiting_for_space_in_destination
+  - (127.5, 56.5) assembling-machine-1 → assembling-machine-1、waiting_for_space_in_destination
+  - (127.5, 62.5) assembling-machine-2 → transport-belt
+  - (127.5, 89.5) assembling-machine-2 → assembling-machine-2、waiting_for_space_in_destination
+  - (128.5, 80.5) assembling-machine-1 → 地面、waiting_for_space_in_destination
+  - (128.5, 96.5) transport-belt → transport-belt
+  - (129.5, 58.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (129.5, 82.5) 地面 → iron-chest
+  - (129.5, 85.5) foundry → assembling-machine-2、waiting_for_space_in_destination
+  - (129.5, 87.5) foundry → assembling-machine-2、waiting_for_space_in_destination
+  - (129.5, 91.5) passive-provider-chest → assembling-machine-2、waiting_for_space_in_destination
+  - (129.5, 107.5) assembling-machine-1 → passive-provider-chest、waiting_for_space_in_destination
+  - (129.5, 111.5) assembling-machine-1 → assembling-machine-1、waiting_for_space_in_destination
+  - (129.5, 115.5) assembling-machine-1 → assembling-machine-1、waiting_for_space_in_destination
+  - (130.5, 90.5) foundry → passive-provider-chest
+  - (130.5, 92.5) passive-provider-chest → transport-belt
+  - (130.5, 102.5) electric-furnace → transport-belt
+  - (130.5, 105.5) electric-furnace → transport-belt
+  - (131.5, 84.5) foundry → 地面、waiting_for_space_in_destination
+  - (131.5, 90.5) foundry → iron-chest
+  - (131.5, 92.5) iron-chest → transport-belt
+  - (131.5, 109.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (131.5, 113.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (131.5, 117.5) transport-belt → assembling-machine-1、waiting_for_space_in_destination
+  - (132.5, 54.5) transport-belt → assembling-machine-1
+  - (132.5, 90.5) foundry → transport-belt、waiting_for_space_in_destination
+  - (133.5, 54.5) transport-belt → assembling-machine-1
+  - (133.5, 58.5) transport-belt → assembling-machine-1
+  - (133.5, 90.5) foundry → transport-belt、waiting_for_space_in_destination
+  - (133.5, 113.5) transport-belt → assembling-machine-2、waiting_for_space_in_destination
+  - (134.5, 54.5) assembling-machine-1 → passive-provider-chest
+  - (134.5, 90.5) foundry → transport-belt
+  - (134.5, 102.5) transport-belt → electric-furnace
+  - (134.5, 105.5) transport-belt → electric-furnace、waiting_for_space_in_destination
+  - (135.5, 111.5) assembling-machine-2 → passive-provider-chest
+  - (135.5, 115.5) assembling-machine-2 → assembling-machine-2、waiting_for_space_in_destination
+  - (135.5, 119.5) transport-belt → assembling-machine-2、waiting_for_space_in_destination
+  - (136.5, 78.5) electric-furnace → transport-belt、waiting_for_space_in_destination
+  - (136.5, 82.5) iron-chest → iron-chest、waiting_for_space_in_destination
+  - (136.5, 84.5) foundry → iron-chest、waiting_for_space_in_destination
+  - (137.5, 113.5) assembling-machine-2 → assembling-machine-2、waiting_for_space_in_destination
+  - (137.5, 117.5) assembling-machine-2 → 地面、waiting_for_space_in_destination
+  - (139.5, 80.5) iron-chest → electric-furnace、waiting_for_space_in_destination
+  - (139.5, 82.5) iron-chest → iron-chest、waiting_for_space_in_destination
+  - (139.5, 84.5) foundry → iron-chest
+  - (139.5, 108.5) 地面 → foundry、waiting_for_space_in_destination
+  - (139.5, 115.5) assembling-machine-2 → 地面、waiting_for_space_in_destination
+  - (139.5, 119.5) transport-belt → 地面、waiting_for_space_in_destination
+  - (140.5, 84.5) transport-belt → foundry、waiting_for_space_in_destination
+  - (141.5, 87.5) foundry → iron-chest
+  - (141.5, 112.5) iron-chest → assembling-machine-2、waiting_for_space_in_destination
+  - (141.5, 113.5) transport-belt → assembling-machine-2、waiting_for_space_in_destination
+  - (141.5, 117.5) 地面 → iron-chest、waiting_for_space_in_destination
+  - (142.5, 111.5) foundry → iron-chest、waiting_for_space_in_destination
+  - (143.5, 87.5) iron-chest → 地面
+  - (143.5, 112.5) iron-chest → transport-belt
+  - (144.5, 99.5) transport-belt → foundry、waiting_for_space_in_destination
+  - (145.5, 110.5) foundry → transport-belt
+  - (147.5, 100.5) foundry → 地面
+  - (147.5, 101.5) foundry → 地面
+
+## ベルト
+
+- (31.5, -68.5) → (43.5, 29.5)（125 本）: 載っている物 coal×592
+  - 左の車線: coal×102
+  - 右の車線: coal×466
+- (27.5, 89.5) → (25.5, 89.5)（3 本）: 載っている物 calcite×10、coal×10
+  - 左の車線: calcite×10
+  - 右の車線: coal×10
+- (36.5, -75.5) → (23.5, -68.5)（29 本）: 載っている物 coal×188
+  - 左の車線: coal×75、終わりから 4 本が満杯（詰まり）
+  - 右の車線: coal×113、終わりから 27 本が満杯（詰まり）
+- (43.5, 34.5) → (43.5, 52.5)（19 本）: 載っている物 coal×110
+  - 左の車線: coal×14
+  - 右の車線: coal×72
+- (43.5, 57.5) → (44.5, 66.5)（11 本）: 載っている物 coal×64
+  - 左の車線: coal×8
+  - 右の車線: coal×41
+- (33.5, 89.5) → (32.5, 89.5)（2 本）: 載っている物 calcite×24、coal×24
+  - 左の車線: calcite×4
+  - 右の車線: coal×4
+- (39.5, 91.5) → (36.5, 89.5)（6 本）: 載っている物 calcite×31、coal×31
+  - 左の車線: calcite×19
+  - 右の車線: coal×19
+- (47.5, 66.5) → (48.5, 73.5)（9 本）: 載っている物 coal×58
+  - 左の車線: coal×7
+  - 右の車線: coal×29
+- (48.5, 77.5) → (46.5, 77.5)（3 本）: 載っている物 calcite×20
+  - 左の車線: calcite×10
+  - 右の車線: calcite×10
+- (48.5, 78.5) → (48.5, 79.5)（2 本）: 載っている物 coal×30
+  - 左の車線: coal×2
+  - 右の車線: coal×4
+- (48.5, 84.5) → (48.5, 86.5)（3 本）: 載っている物 coal×30
+  - 左の車線: coal×2
+  - 右の車線: coal×8
+- (48.5, 90.5) → (43.5, 91.5)（13 本）: 載っている物 coal×65、calcite×42
+  - 左の車線: calcite×26、coal×4
+  - 右の車線: coal×45
+- (56.5, 76.5) → (47.5, 95.5)（29 本）: 載っている物 calcite×115
+  - 左の車線: calcite×115、終わりから 15 本が満杯（詰まり）
+- (48.5, 97.5) → (81.5, 79.5)（52 本）: 載っている物 plastic-bar×225
+  - 右の車線: plastic-bar×205
+- (94.5, 58.5) → (97.5, 53.5)（9 本）: 載っている物 electronic-circuit×1、advanced-circuit×1
+  - 左の車線: electronic-circuit×1
+- (81.5, 74.5) → (88.5, 66.5)（16 本）: 載っている物 plastic-bar×78
+  - 右の車線: plastic-bar×58
+- (93.5, 66.5) → (102.5, 65.5)（65 本）: 載っている物 plastic-bar×259、copper-cable×58
+  - 左の車線: plastic-bar×112、終わりから 28 本が満杯（詰まり）
+  - 右の車線: plastic-bar×147、copper-cable×58、終わりから 11 本が満杯（詰まり）
+- (94.5, 64.5) → (94.5, 60.5)（5 本）: 載っている物 advanced-circuit×2、electronic-circuit×1
+  - 左の車線: electronic-circuit×1
+  - 右の車線: advanced-circuit×2
+- (99.5, 53.5) → (109.5, 53.5)（11 本）: 載っている物 electronic-circuit×11、advanced-circuit×2
+  - 左の車線: electronic-circuit×3
+  - 右の車線: advanced-circuit×2
+- (111.5, 53.5) → (117.5, 53.5)（7 本）: 載っている物 electronic-circuit×32
+  - 左の車線: electronic-circuit×24
+- (112.5, 62.5) → (112.5, 64.5)（3 本）: 載っている物 空
+- (119.5, 53.5) → (124.5, 53.5)（6 本）: 載っている物 electronic-circuit×32、advanced-circuit×1
+  - 左の車線: electronic-circuit×20
+  - 右の車線: advanced-circuit×1
+- (122.5, 62.5) → (122.5, 64.5)（3 本）: 載っている物 electronic-circuit×1
+- (127.5, 53.5) → (133.5, 53.5)（7 本）: 載っている物 electronic-circuit×26、stone-brick×4、advanced-circuit×2
+  - 左の車線: electronic-circuit×22、stone-brick×4、終わりから 6 本が満杯（詰まり）
+  - 右の車線: electronic-circuit×4、advanced-circuit×2
+- (112.5, 67.5) → (94.5, 67.5)（21 本）: 載っている物 electronic-circuit×3、advanced-circuit×2
+  - 左の車線: electronic-circuit×2
+  - 右の車線: advanced-circuit×2
+- (122.5, 69.5) → (113.5, 68.5)（13 本）: 載っている物 electronic-circuit×3、advanced-circuit×1
+  - 左の車線: electronic-circuit×3
+  - 右の車線: advanced-circuit×1
+- (123.5, 74.5) → (133.5, 59.5)（90 本）: 載っている物 iron-plate×356、steel-plate×200
+  - 左の車線: iron-plate×356、終わりから 87 本が満杯（詰まり）
+  - 右の車線: steel-plate×200、終わりから 41 本が満杯（詰まり）
+- (128.5, 62.5) → (128.5, 64.5)（3 本）: 載っている物 advanced-circuit×1
+- (135.5, 63.5) → (133.5, 52.5)（15 本）: 載っている物 stone-brick×57
+  - 左の車線: stone-brick×50
+- (128.5, 67.5) → (122.5, 68.5)（8 本）: 載っている物 空
+- (129.5, 68.5) → (129.5, 68.5)（1 本）: 載っている物 空
+- (130.5, 93.5) → (123.5, 76.5)（35 本）: 載っている物 iron-plate×152、steel-plate×4
+  - 左の車線: iron-plate×132
+  - 右の車線: iron-plate×12、steel-plate×3
+- (130.5, 94.5) → (131.5, 94.5)（2 本）: 載っている物 空
+- (133.5, 91.5) → (132.5, 92.5)（3 本）: 載っている物 iron-plate×8
+  - 左の車線: iron-plate×8
+- (135.5, 74.5) → (135.5, 65.5)（10 本）: 載っている物 stone-brick×44
+  - 左の車線: stone-brick×36
+- (135.5, 78.5) → (135.5, 76.5)（3 本）: 載っている物 stone-brick×17
+  - 左の車線: stone-brick×9
+- (134.5, 91.5) → (142.5, 113.5)（53 本）: 載っている物 iron-plate×206
+  - 右の車線: iron-plate×206、終わりから 34 本が満杯（詰まり）
+- (136.5, 64.5) → (129.5, 64.5)（8 本）: 載っている物 copper-cable×14
+  - 左の車線: copper-cable×6
+  - 右の車線: copper-cable×8
+- (141.5, 89.5) → (144.5, 98.5)（13 本）: 載っている物 calcite×99
+  - 左の車線: calcite×48、終わりから 3 本が満杯（詰まり）
+  - 右の車線: calcite×51、終わりから 12 本が満杯（詰まり）
+- (143.5, 86.5) → (141.5, 64.5)（25 本）: 載っている物 copper-cable×50
+  - 左の車線: copper-cable×20
+  - 右の車線: copper-cable×22
+- (129.5, 105.5) → (128.5, 97.5)（10 本）: 載っている物 steel-plate×1
+  - 左の車線: steel-plate×1
+- (144.5, 112.5) → (147.5, 104.5)（12 本）: 載っている物 copper-cable×24
+  - 左の車線: copper-cable×6
+  - 右の車線: copper-cable×10
+- (147.5, 99.5) → (143.5, 91.5)（13 本）: 載っている物 copper-cable×30
+  - 左の車線: copper-cable×10
+  - 右の車線: copper-cable×10
+- (146.5, 110.5) → (146.5, 110.5)（1 本）: 載っている物 空
+- (170.5, 44.5) → (141.5, 86.5)（74 本）: 載っている物 calcite×408
+  - 左の車線: calcite×91
+  - 右の車線: calcite×287
+- (53.5, 77.5) → (53.5, 77.5)（1 本）: 載っている物 calcite×44
+  - 左の車線: calcite×2
+  - 右の車線: calcite×2
+- (54.5, 75.5) → (54.5, 77.5)（3 本）: 載っている物 calcite×22
+  - 左の車線: calcite×11
+  - 右の車線: calcite×11
+- (55.5, 75.5) → (55.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (56.5, 75.5) → (56.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (57.5, 75.5) → (57.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (58.5, 75.5) → (58.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (59.5, 75.5) → (59.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (60.5, 75.5) → (60.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (61.5, 75.5) → (61.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (62.5, 75.5) → (62.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (63.5, 75.5) → (63.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (64.5, 75.5) → (64.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (65.5, 75.5) → (65.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (66.5, 75.5) → (66.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (67.5, 75.5) → (67.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (68.5, 75.5) → (68.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (69.5, 75.5) → (69.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (70.5, 75.5) → (70.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (71.5, 75.5) → (71.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (72.5, 75.5) → (72.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (73.5, 75.5) → (73.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (74.5, 75.5) → (74.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (75.5, 75.5) → (75.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (76.5, 75.5) → (76.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (77.5, 75.5) → (77.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (78.5, 75.5) → (78.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (79.5, 75.5) → (79.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (80.5, 75.5) → (80.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (81.5, 75.5) → (81.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (82.5, 75.5) → (82.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (83.5, 75.5) → (83.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (84.5, 75.5) → (84.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (85.5, 75.5) → (85.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (86.5, 75.5) → (86.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (87.5, 75.5) → (87.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (88.5, 75.5) → (88.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (89.5, 75.5) → (89.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (90.5, 75.5) → (90.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (91.5, 75.5) → (91.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (92.5, 75.5) → (92.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (93.5, 75.5) → (93.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (94.5, 75.5) → (94.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (95.5, 75.5) → (95.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (125.5, 51.5) → (125.5, 53.5)（3 本）: 載っている物 stone-brick×10
+  - 左の車線: stone-brick×10
+- (126.5, 51.5) → (126.5, 51.5)（1 本）: 載っている物 stone-brick×4
+  - 左の車線: stone-brick×4
+- (127.5, 51.5) → (127.5, 51.5)（1 本）: 載っている物 stone-brick×4
+  - 左の車線: stone-brick×4
+- (96.5, 75.5) → (96.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (97.5, 75.5) → (97.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (98.5, 75.5) → (98.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (99.5, 75.5) → (99.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (100.5, 75.5) → (100.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (101.5, 75.5) → (101.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (102.5, 75.5) → (102.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (103.5, 75.5) → (103.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (104.5, 75.5) → (104.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (105.5, 75.5) → (105.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (106.5, 75.5) → (106.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (107.5, 75.5) → (107.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (108.5, 75.5) → (108.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (109.5, 75.5) → (109.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (110.5, 75.5) → (110.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (111.5, 75.5) → (111.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (112.5, 75.5) → (112.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (113.5, 75.5) → (113.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (114.5, 75.5) → (114.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (115.5, 75.5) → (115.5, 75.5)（1 本）: 載っている物 calcite×8
+  - 左の車線: calcite×4
+  - 右の車線: calcite×4
+- (116.5, 75.5) → (116.5, 75.5)（1 本）: 載っている物 calcite×7
+  - 左の車線: calcite×3
+  - 右の車線: calcite×4
+- (117.5, 75.5) → (117.5, 75.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+- (118.5, 75.5) → (118.5, 75.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+- (119.5, 75.5) → (119.5, 75.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+- (120.5, 75.5) → (120.5, 75.5)（1 本）: 載っている物 calcite×5
+  - 左の車線: calcite×1
+  - 右の車線: calcite×4
+- (121.5, 75.5) → (121.5, 75.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+- (122.5, 75.5) → (122.5, 75.5)（1 本）: 載っている物 calcite×5
+  - 左の車線: calcite×1
+  - 右の車線: calcite×4
+- (123.5, 75.5) → (123.5, 75.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+- (124.5, 75.5) → (124.5, 75.5)（1 本）: 載っている物 calcite×5
+  - 左の車線: calcite×1
+  - 右の車線: calcite×4
+- (125.5, 75.5) → (125.5, 75.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+- (126.5, 75.5) → (126.5, 75.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+- (127.5, 75.5) → (127.5, 75.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+- (129.5, 51.5) → (128.5, 51.5)（2 本）: 載っている物 stone-brick×8
+  - 左の車線: stone-brick×8
+- (131.5, 51.5) → (130.5, 51.5)（2 本）: 載っている物 stone-brick×8
+  - 左の車線: stone-brick×8
+- (133.5, 51.5) → (132.5, 51.5)（2 本）: 載っている物 stone-brick×8
+  - 左の車線: stone-brick×8
+- (128.5, 75.5) → (128.5, 75.5)（1 本）: 載っている物 calcite×5
+  - 左の車線: calcite×1
+  - 右の車線: calcite×4
+- (129.5, 75.5) → (129.5, 75.5)（1 本）: 載っている物 calcite×5
+  - 左の車線: calcite×1
+  - 右の車線: calcite×4
+- (130.5, 75.5) → (130.5, 75.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+- (131.5, 75.5) → (131.5, 75.5)（1 本）: 載っている物 calcite×5
+  - 左の車線: calcite×1
+  - 右の車線: calcite×4
+- (132.5, 75.5) → (132.5, 75.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+- (133.5, 75.5) → (133.5, 75.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+- (134.5, 75.5) → (134.5, 75.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+- (135.5, 75.5) → (135.5, 75.5)（1 本）: 載っている物 calcite×6
+  - 左の車線: calcite×2
+  - 右の車線: calcite×4
+- (136.5, 75.5) → (136.5, 75.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+- (137.5, 75.5) → (137.5, 75.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+- (139.5, 71.5) → (138.5, 75.5)（6 本）: 載っている物 calcite×24
+  - 左の車線: calcite×3
+  - 右の車線: calcite×21
+- (139.5, 70.5) → (139.5, 70.5)（1 本）: 載っている物 calcite×4
+  - 右の車線: calcite×4
+
+## その他
+
+- cargo-pod-container、gun-turret、laser-turret、passive-provider-chest、pipe、pipe-to-ground、radar、roboport、rocket-silo、solar-panel、storage-chest、storage-tank
+
+## 見つけている資源（マップに表示済みの範囲）
+
+- calcite: 中心 (186, 32)、範囲 x 162〜210・y 8〜50、1536 マス、残り 750,713
+- coal: 中心 (23, -90)、範囲 x -10〜48・y -116〜-64、2075 マス（うち何も建っていないのは 1907 マス）、残り 712,460
+- sulfuric-acid-geyser: 中心 (56, 96)、範囲 x 38〜74・y 76〜116、17 マス（うち何も建っていないのは 16 マス）、残り 14,169,950
+- tungsten-ore: 中心 (-176, 158)、範囲 x -200〜-152・y 130〜184、1785 マス（うち何も建っていないのは 1785 マス）、残り 401,930
+
+キャラクターから 200 マスより遠い物:
+
+- calcite: (556, 283) 残り 15,449,807、(109, 536) 残り 3,693,036
+- coal: (440, 222) 残り 12,561,390、(-182, 523) 残り 7,603,245、(-245, -360) 残り 6,709,594、(-319, -174) 残り 352,831、(37, -426) 残り 51,195
+- sulfuric-acid-geyser: (-184, -443) 残り 140,648,277、(239, 197) 残り 20,587,008、(562, 258) 残り 11,144,073
+- tungsten-ore: (367, 406) 残り 1,654,033、(-205, -249) 残り 148,116
+
+鉱床の中の空き具合は `python3 bot/act.py grid X1,Y1 X2,Y2` で文字の絵にして見られる。
