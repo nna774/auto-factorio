@@ -35,6 +35,7 @@
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
   act.py check '<json tasks>'   do に渡す予定の place・walk を先に確かめる（置けない物とふさいでいる物、足りない材料、立てない行き先）
   act.py fluid X,Y [上限]       液体の建物の口ごとに何用か・中身・口の位置と、管をたどった行き先（管を指せばその流れ）
+  act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物
   act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）
   act.py belt_down X,Y          そのベルトを下流へ終わりまでたどり、曲がり角・分配器・枝と、車線の中身を出す
   act.py platform [名前]        宇宙プラットフォームの様子（状態・足場の広さ・荷物・設備・まだ建っていない印と足りない荷物）
@@ -269,7 +270,7 @@ local p = game.players[1]
 if not (p and p.connected) then return end
 local data = helpers.json_to_table(%s)
 local root = p.gui.screen.claude_hud
-if root and not (root.research and root.equip and root.equip.column_count == 6 and root.craft and root.craft.head and root.held) then root.destroy() root = nil end
+if root and not (root.research and root.equip and root.equip.column_count == 6 and root.craft and root.craft.head and root.held and root.map and root.goal) then root.destroy() root = nil end
 if not root then
   root = p.gui.screen.add{type="frame", name="claude_hud", direction="vertical", caption="つむぎ"}
   root.add{type="label", name="goal"}
@@ -290,6 +291,17 @@ if not root then
   cr.add{type="table", name="queue", column_count=10}
   root.add{type="label", name="held", caption="持ち物"}
   root.add{type="table", name="inv", column_count=10}
+  local m = root.add{type="minimap", name="map", position={0, 0}, surface_index=1, force="player"}
+  m.style.width = 436
+  m.style.height = 170
+  local mid = m.add{type="flow", name="mid"}
+  mid.style.width = 436
+  mid.style.height = 170
+  mid.style.horizontal_align = "center"
+  mid.style.vertical_align = "center"
+  local dot = mid.add{type="label", name="dot", caption="●"}
+  dot.style.font = "default-large-bold"
+  dot.style.font_color = {1, 0.25, 0.2}
 end
 root.caption = data.title
 if root.held then root.held.caption = data.held end
@@ -321,6 +333,15 @@ r.next.caption = nxt
 r.next.visible = #nxt > 1
 
 local c = remote.call("claude", "character")
+p.show_on_map = false
+local on = data.surface and game.surfaces[data.surface] or c and c.surface
+root.map.visible = c ~= nil and not on.platform
+if c then
+  root.map.zoom = data.map_zoom
+  root.map.surface_index = on.index
+  if data.look then root.map.entity = nil root.map.position = data.look else root.map.entity = c end
+  root.map.mid.dot.visible = data.look == nil
+end
 for _, k in ipairs{"guns", "ammo", "armor"} do
   local slots = root.equip[k]
   slots.clear()
@@ -358,10 +379,10 @@ end
 HUB_LUA = ('local out={} local s=game.surfaces[1] local hub=s and s.find_entities_filtered{type="space-platform-hub",limit=1}[1] '
            'if hub then for _,it in pairs(hub.get_inventory(defines.inventory.hub_main).get_contents()) do out[#out+1]={name=it.name,count=it.count} end end '
            'rcon.print(#out>0 and helpers.table_to_json(out) or "[]")')
-# 画面に入り切るように、数の多い 60 種類だけ
+# 下の地図が字幕に重ならないように、数の多い 40 種類だけ
 DEPOT_LUA = ('local net=game.surfaces[1].find_closest_logistic_network_by_position({%s,%s},"player") local out={} '
              'for _,it in pairs(net and net.get_contents() or {}) do if it.count>0 then out[#out+1]={name=it.name,count=it.count} end end '
-             'table.sort(out,function(a,b) return a.count>b.count end) for i=#out,61,-1 do out[i]=nil end '
+             'table.sort(out,function(a,b) return a.count>b.count end) for i=#out,41,-1 do out[i]=nil end '
              'rcon.print(#out>0 and helpers.table_to_json(out) or "[]")')
 
 DOING = {"ghost": "建てる印を置いている", "tile": "足場の印を置いている", "build_wait": "建つのを見ている", "clear": "撤去の印を付けている", "stow": "荷物を箱に預けている", "board": "ロケットで宇宙へ向かっている", "fly": "宇宙を飛んでいる", "land": "星へ降りている", "walk": "移動中", "mine": "採掘中", "craft": "クラフト中", "place": "設置中",
@@ -413,6 +434,7 @@ end
 root.map.mid.dot.visible = data.look == nil
 """
 TOUR_MAP_ZOOM = 2
+PLAY_MAP_ZOOM = 1.5
 
 
 def update_hud(r, st, look=None):
@@ -422,15 +444,18 @@ def update_hud(r, st, look=None):
         r.lua(TOUR_LUA % lua_str(json.dumps({k: v for k, v in data.items() if v is not None}, ensure_ascii=False)))
         return
     doing = DOING.get(st.get("current"), "考え中") if st.get("current") else "考え中"
-    data = {"goal": current_goal(), "doing": doing, "inv": st.get("inventory", []), "title": NAME, "held": "持ち物"}
+    data = {"goal": current_goal(), "doing": doing, "inv": st.get("inventory", [])[:40], "title": NAME, "held": "持ち物", "map_zoom": PLAY_MAP_ZOOM}
+    if look or ON:
+        data["look"] = look or LOOK
     if ON:
-        data |= {"title": f"つむぎ → {ON}" + ("の離れた所" if SAME_PLANET else ""), "held": f"{ON}の倉庫" if ON in PLANETS else f"{ON}の荷物", "away": True}
+        data |= {"title": f"つむぎ → {ON}" + ("の離れた所" if SAME_PLANET else ""), "held": f"{ON}の倉庫" if ON in PLANETS else f"{ON}の荷物", "away": True,
+                 "surface": r.lua("rcon.print(game.surfaces[1].name)").strip()}
         data["inv"] = json.loads(r.lua(DEPOT_LUA % (LOOK["x"], LOOK["y"]) if ON in PLANETS else HUB_LUA).strip() or "[]") or []
     r.lua(HUD_LUA % lua_str(json.dumps(data, ensure_ascii=False)))
 
 
 SHOT_EVERY_TICKS = 4 if TOUR else 8  # 4 倍速（ツアーは 2 倍速）で動画の 1 秒に 30 コマ
-ZOOM = 0.8 if TOUR else 0.95
+ZOOM = 0.8
 
 
 def start_recording(r, st, zoom=ZOOM, first=True):
@@ -777,8 +802,8 @@ def hidden_by(x, y, text):
     lines = -(-len(text) // 21)
     if x < 20 or x > 1260 or y < 20 or y > 700:
         return "画面の外"
-    if x < 350 and y < 400:
-        return "左上の持ち物の欄"
+    if x < 365 and y < 440:
+        return "左上の持ち物と地図の欄"
     if x < (780 if lines > 1 else 40 + 37 * len(text)) and 655 - 45 * lines < y < 690:
         return "左下の字幕"
     if (x > 1010 and y > 300) or (x > 880 and y > 560):
@@ -949,6 +974,20 @@ def nudge_train_block(r):
     """信号で止まった列車は、普通の待ちとにらみ合いの見分けがつきにくい（ユーザーから）"""
     if out := train_block(r, True):
         print(out + "\n（にらみ合いは、1 本を手動にして下げてから、すれ違う所と信号を直す）" if "にらみ合い" in out else out)
+
+
+def alerts(r, always):
+    """カメラ役の画面に出ている警告。物がないという警告には、何がいくつ足りないかも付ける"""
+    out = r.lua(Path(__file__).with_name("alerts.lua").read_text().replace("ALWAYS", "true" if always else "false")).strip()
+    if "倉庫にない" in out and (short := r.lua(Path(__file__).with_name("short.lua").read_text()).strip()):
+        out += "\n足りない物: " + short
+    return out
+
+
+def nudge_alerts(r):
+    """掘削機に入れるモジュールが足りない警告が出続けていたのに、見ていなかった（工場ツアー #2 の後でユーザーから）"""
+    if out := alerts(r, False):
+        print("画面に出ている警告:\n" + out)
 
 
 def nudge_no_power(r):
@@ -1342,6 +1381,7 @@ if __name__ == "__main__":
             nudge_train_fuel(r)
             nudge_train_block(r)
             nudge_no_power(r)
+            nudge_alerts(r)
             nudge_research(r)
             nudge_labs(r)
         if ON and ON not in PLANETS:
@@ -1374,6 +1414,8 @@ if __name__ == "__main__":
         print(r.lua(POWER_LUA.replace("ALWAYS", "true").replace("game.surfaces.nauvis", "game.surfaces[1]")).strip() or "蒸気や燃料の発電機はない")
         if out := r.lua(SOLAR_LUA).strip():
             print(out)
+    elif cmd == "alerts":
+        print(alerts(r, True) or "画面に警告は出ていない")
     elif cmd == "platform":
         print(platform_state(r, sys.argv[2] if len(sys.argv) > 2 else ""))
     elif cmd == "resume":
