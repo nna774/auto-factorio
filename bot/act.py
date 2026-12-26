@@ -35,7 +35,7 @@
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
   act.py check '<json tasks>'   do に渡す予定の place・walk を先に確かめる（置けない物とふさいでいる物、足りない材料、立てない行き先）
   act.py fluid X,Y [上限]       液体の建物の口ごとに何用か・中身・口の位置と、管をたどった行き先（管を指せばその流れ）
-  act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物
+  act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物、ロボットの届かない箱と印
   act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）
   act.py belt_down X,Y          そのベルトを下流へ終わりまでたどり、曲がり角・分配器・枝と、車線の中身を出す
   act.py platform [名前]        宇宙プラットフォームの様子（状態・足場の広さ・荷物・設備・まだ建っていない印と足りない荷物）
@@ -921,7 +921,7 @@ LEFT_GHOSTS_LUA = (
     'for _,e in pairs(s.find_entities_filtered{to_be_deconstructed=true}) do '
     'if #s.find_logistic_networks_by_construction_area(e.position,f)==0 then add("撤去の印 "..e.name,e.position) end end '
     'for _,e in pairs(s.find_entities_filtered{type="logistic-container",force=f}) do '
-    'if not s.find_logistic_network_by_position(e.position,f) then add("荷物の届かない箱 "..e.name,e.position) end end '
+    'if not s.find_logistic_network_by_position(e.position,f) then local i=e.get_inventory(1).get_contents()[1] add("荷物の届かない箱 "..e.name..(i and "（"..i.name.." 入り。ロボットは使えない）" or ""),e.position) end end '
     'for k,b in pairs(by) do o[#o+1]=string.format("%s %d（例 (%g, %g)%s）",k,b.n,b.p.x,b.p.y,c.surface==s and string.format("、近い物で %.0f マス先",b.d) or "") end table.sort(o) '
     'rcon.print(table.concat(o,"、"))')
 
@@ -1416,6 +1416,8 @@ if __name__ == "__main__":
             print(out)
     elif cmd == "alerts":
         print(alerts(r, True) or "画面に警告は出ていない")
+        if out := r.lua(LEFT_GHOSTS_LUA).strip():
+            print(f"ロボットの届く範囲の外: {out}")
     elif cmd == "platform":
         print(platform_state(r, sys.argv[2] if len(sys.argv) > 2 else ""))
     elif cmd == "resume":

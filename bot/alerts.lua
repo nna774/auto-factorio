@@ -1,5 +1,5 @@
 local p = game.players[1]
-if not (p and p.connected) then return end
+if not (p and p.connected) then if ALWAYS then rcon.print("カメラがつながっていないので、画面の警告は読めない") end return end
 local AGAIN = 36000
 local told = storage.told_alerts or {}
 storage.told_alerts = told
