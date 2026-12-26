@@ -444,7 +444,7 @@ def update_hud(r, st, look=None):
         r.lua(TOUR_LUA % lua_str(json.dumps({k: v for k, v in data.items() if v is not None}, ensure_ascii=False)))
         return
     doing = DOING.get(st.get("current"), "考え中") if st.get("current") else "考え中"
-    data = {"goal": current_goal(), "doing": doing, "inv": st.get("inventory", [])[:40], "title": NAME, "held": "持ち物", "map_zoom": PLAY_MAP_ZOOM}
+    data = {"goal": current_goal(), "doing": doing, "inv": (st.get("inventory") or [])[:40], "title": NAME, "held": "持ち物", "map_zoom": PLAY_MAP_ZOOM}
     if look or ON:
         data["look"] = look or LOOK
     if ON:
