@@ -35,7 +35,7 @@
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
   act.py check '<json tasks>'   do に渡す予定の place・walk を先に確かめる（置けない物とふさいでいる物、足りない材料、立てない行き先）
   act.py fluid X,Y [上限]       液体の建物の口ごとに何用か・中身・口の位置と、管をたどった行き先（管を指せばその流れ）
-  act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物、ロボットの届かない箱と印
+  act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物、ロボットの届かない箱と印、片方の車線だけ満杯のベルト、降ろしきれない駅、端数で止まったロケット
   act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）
   act.py belt_down X,Y          そのベルトを下流へ終わりまでたどり、曲がり角・分配器・枝と、車線の中身を出す
   act.py platform [名前]        宇宙プラットフォームの様子（状態・足場の広さ・荷物・設備・まだ建っていない印と足りない荷物）
@@ -708,6 +708,9 @@ def spread(tasks):
             if t["heading"] not in OPPOSITE or not str(t.get("item") or t.get("name")).endswith("signal"):
                 sys.exit(f"heading は信号だけに、列車の進む向き（{'・'.join(OPPOSITE)}）で書く（{t}）。何も積んでいない")
             t = {**{k: v for k, v in t.items() if k != "heading"}, "direction": OPPOSITE[t["heading"]]}
+        # bot.lua は知らない向きを北とみなすので、数字で書いた向きが黙って北になる（第 59 話）
+        if isinstance(t, dict) and t.get("type") in ("place", "ghost") and t.get("direction") is not None and t["direction"] not in OPPOSITE:
+            sys.exit(f"direction は {'・'.join(OPPOSITE)} のどれかで書く（{t}）。何も積んでいない")
         if isinstance(t, dict) and "path" in t:
             pts = t["path"]
             if t.get("type") not in ("place", "ghost") or not str(t.get("item") or t.get("name")).endswith("transport-belt") or t.keys() & {"position", "line", "box", "at", "direction"}:
@@ -1418,6 +1421,8 @@ if __name__ == "__main__":
         print(alerts(r, True) or "画面に警告は出ていない")
         if out := r.lua(LEFT_GHOSTS_LUA).strip():
             print(f"ロボットの届く範囲の外: {out}")
+        if out := r.lua(Path(__file__).with_name("lanes.lua").read_text()).strip():
+            print(out)
     elif cmd == "platform":
         print(platform_state(r, sys.argv[2] if len(sys.argv) > 2 else ""))
     elif cmd == "resume":
