@@ -37,6 +37,8 @@
   act.py fluid X,Y [上限]       液体の建物の口ごとに何用か・中身・口の位置と、管をたどった行き先（管を指せばその流れ）
   act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物、ロボットの届かない箱と印、片方の車線だけ満杯のベルト、降ろしきれない駅、端数で止まったロケット
   act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）
+  act.py weak [数]              設備の外れのうち、巣のある側を守るタレットが少ない所から（既定 15 か所）。星を離れる前に見る
+  act.py raid X,Y [半径]        襲われている所の様子（虫・立っているタレット・建っていない印・建設ロボットの仕事。既定 60 マス）
   act.py belt_down X,Y          そのベルトを下流へ終わりまでたどり、曲がり角・分配器・枝と、車線の中身を出す
   act.py platform [名前]        宇宙プラットフォームの様子（状態・足場の広さ・荷物・設備・まだ建っていない印と足りない荷物）
   act.py --on <名前> [--look X,Y] <命令> ...
@@ -78,7 +80,7 @@ ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
             "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop", "hub_request": "hub_request",
             "hub_untrash": "hub_untrash", "filter": "filter", "aim": "aim"}
-PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "belt_down", "trains", "research")
+PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "weak", "raid", "belt_down", "trains", "research")
 PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "halt", "drop", "hub_request", "hub_untrash")},
                 **{k: k for k in ("insert", "set_bar", "chest_request", "pad_request", "station", "train")}}
 
@@ -1882,6 +1884,15 @@ if __name__ == "__main__":
         x, y = (float(v) for v in sys.argv[2].split(",")) if len(sys.argv) > 2 else (me["x"], me["y"])
         radius = float(sys.argv[3]) if len(sys.argv) > 3 else 150
         print(r.lua(Path(__file__).with_name("nests.lua").read_text().replace("XYR", f"{x}, {y}, {radius}", 1)).strip())
+    elif cmd == "weak":
+        n = int(sys.argv[2]) if len(sys.argv) > 2 else 15
+        print(r.lua(Path(__file__).with_name("weak.lua").read_text().replace("MAX", str(n), 1)).strip())
+    elif cmd == "raid":
+        if len(sys.argv) < 3:
+            sys.exit("使い方: act.py raid X,Y [半径]")
+        x, y = (float(v) for v in sys.argv[2].split(","))
+        radius = float(sys.argv[3]) if len(sys.argv) > 3 else 60
+        print(r.lua(Path(__file__).with_name("raid.lua").read_text().replace("XYR", f"{x}, {y}, {radius}", 1)).strip())
     elif cmd == "ghosts":
         # ghosts: ロボットに頼んだ印の残りと、建たない理由（範囲の外・材料・ロボット・電気）
         print(r.lua(Path(__file__).with_name("ghosts.lua").read_text()).strip())
@@ -1912,8 +1923,8 @@ if __name__ == "__main__":
                 'o[#o+1]=string.format("walk (%g,%g): 半径 %g に立てる所がない（no path になる）。%s",x,y,rad,q and string.format("近くで立てる所は (%.1f,%.1f)",q.x,q.y) or "近くにも立てる所がない") end end '
                 'o[#o+1]=#o==0 and "walk の行き先は立てる（道があるかまでは見ていない）" or nil '
                 'rcon.print(table.concat(o,"\n"))'))
-        if walks and not places:
-            sys.exit()
+        if not places:
+            sys.exit(None if walks else "place も walk もない。check が確かめるのはこの 2 つだけ")
         show_beacons(r, tasks, planned=True)
         code = (
             f'local ts=helpers.json_to_table({lua_str(json.dumps(places))}) local s=game.surfaces[1] '

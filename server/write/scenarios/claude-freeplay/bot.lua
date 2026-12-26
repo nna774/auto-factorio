@@ -817,6 +817,38 @@ handlers.mine = function(c, task)
 end
 
 -- repair: {type="repair", position={x,y}, name?}  手持ちの修理パックで設備を直す
+-- gather: {type="gather", position, radius?, item?}  地面に落ちた物を、手の届く範囲でまとめて拾う
+handlers.gather = function(c, task)
+  local p = pos_of(task.position)
+  local near, bd
+  local lying = {}
+  for _, e in pairs(c.surface.find_entities_filtered { type = "item-entity", position = p, radius = task.radius or 8 }) do
+    if not task.item or e.stack.name == task.item then
+      lying[#lying + 1] = e
+      local d = dist(e.position, p)
+      if not bd or d < bd then near, bd = e, d end
+    end
+  end
+  if not near then return finish(task, false, "nothing on the ground near " .. serpent.line(p)) end
+  if not reach_or_walk(c, task, near) then return end
+  local got, left, at, full = {}, 0, nil, false
+  for _, e in pairs(lying) do
+    local name = e.stack.name
+    local n = not full and c.can_reach_entity(e) and c.insert(e.stack) or 0
+    if n > 0 then
+      got[name] = (got[name] or 0) + n
+      if n < e.stack.count then e.stack.count = e.stack.count - n left, full, at = left + 1, true, at or e.position else e.destroy() end
+    else
+      left, at = left + 1, at or e.position
+      full = full or c.can_reach_entity(e)
+    end
+  end
+  local o = {}
+  for name, n in pairs(got) do o[#o + 1] = n .. " " .. name end
+  finish(task, #o > 0, "picked up " .. (#o > 0 and table.concat(o, ", ") or "nothing")
+    .. (left > 0 and string.format("; %d still on the ground, one at (%.0f, %.0f)", left, at.x, at.y) or "") .. (full and " (inventory full)" or ""))
+end
+
 handlers.repair = function(c, task)
   local e = find_target_entity(c, task)
   if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
@@ -1696,7 +1728,7 @@ handlers.land = function(c, task)
   task.landing, task.left = true, 7200
 end
 
--- drop: {type="drop", platform, items={["steel-plate"]=400, ...}}  本体の荷物を、いま上にいる星へ落とす。1 種類なら item, count でもよい。
+-- drop: {type="drop", platform, items={["steel-plate"]=400, ...}, overflow?}  本体の荷物を、いま上にいる星へ落とす。1 種類なら item, count でもよい。
 -- 着陸パッドがあればそこへ、なければ (0, 0) のあたりに箱で残る。降りてくる間は、カメラを星の地面へ向ける
 local FILM_NEAR, FILM_AFTER = 24, 90
 
@@ -1746,6 +1778,21 @@ handlers.drop = function(c, task)
     end
     if #what == 0 then return finish(task, false, "drop needs items and counts") end
     if #bad > 0 then return finish(task, false, table.concat(bad, ", ") .. " on " .. pf.name) end
+    local pad = planet.surface and planet.surface.find_entities_filtered { type = "cargo-landing-pad", force = c.force, limit = 1 }[1]
+    if pad and not task.overflow then
+      local box, need = pad.get_inventory(defines.inventory.cargo_landing_pad_main), 0
+      for name, n in pairs(left) do
+        local size, room = prototypes.item[name].stack_size, 0
+        for i = 1, #box do
+          if box[i].valid_for_read and box[i].name == name then room = room + size - box[i].count end
+        end
+        need = need + math.ceil(math.max(0, n - room) / size)
+      end
+      local free = box.count_empty_stacks()
+      if need > free then
+        return finish(task, false, string.format("the landing pad has %d free slots but this needs %d; the rest would spill on the ground. Empty the pad, drop less, or add \"overflow\": true", free, need))
+      end
+    end
     task.ground, task.sent, task.out, task.left, task.what = planet.surface or planet.create_surface(), 0, {}, left, table.concat(what, ", ")
   end
   local pod = pf.hub.create_cargo_pod()
@@ -2192,6 +2239,13 @@ handlers.recipe = function(c, task)
   local e = surface_of(c, task).find_entities_filtered { position = pos_of(task.position), radius = 0.8, type = "assembling-machine", limit = 1 }[1]
   if not e then return finish(task, false, "no assembling machine at " .. serpent.line(task.position)) end
   if not task.on and not reach_or_walk(c, task, e) then return end
+  local r = prototypes.recipe[task.recipe or ""]
+  if not r then return finish(task, false, "no recipe " .. tostring(task.recipe)) end
+  if not c.force.recipes[task.recipe].enabled then return finish(task, false, "recipe " .. task.recipe .. " is not researched") end
+  -- 作れないレシピを渡しても、set_recipe は黙って何もしない
+  local can = false
+  for _, k in pairs(r.categories) do can = can or e.prototype.crafting_categories[k] end
+  if not can then return finish(task, false, e.name .. " cannot make " .. task.recipe) end
   e.set_recipe(task.recipe)
   finish(task, true, "recipe " .. task.recipe)
 end
