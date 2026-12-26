@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""公開した話の撮影素材（frames/<話>）と書き出し（video/out/<話>）を外のディスクへ移す。
-tar にまとめて写し、中身を全部突き合わせ、一致した時だけ手元を消す。
+"""公開した話を片付ける。完成品（final.mp4・サムネイル・概要欄）だけを外のディスクの video/out/<話>/ に残し、
+撮影素材（frames/<話>）と書き出しの途中の物は、手元からも外のディスクからも消す（ユーザーが決めた）。
+消した話は、もう書き出し直せない。完成品の写しが元と一致するまで、何も消さない。
   tools/archive-frames ep24
-  tools/archive-frames ep24 --keep-final   まだ上げていないが、もう書き出し直さない話（ユーザーが決めた時だけ）。
-                                           上げるのに要る final.mp4・サムネイル・概要欄は手元に残す。公開後に普通に打つと、残りも消える
-戻す時は、手元の frames/ か video/out/ で tar -xf <外のディスク>/ep24.tar
+  tools/archive-frames ep24 --keep-final   まだ公開していないが、もう書き出し直さない話（ユーザーが決めた時だけ）。
+                                           素材と書き出しを tar で外へ移し、完成品は手元に残す。公開後に普通に打つと、tar も消える
 """
 import hashlib
 import json
@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PLACES = [Path("camera/write/script-output/frames"), Path("video/out")]
 DEST = Path("/Volumes/文書/auto-factorio")
-TO_UPLOAD = {"final.mp4", "thumbnail.png", "description.md"}
+FINISHED = {"final.mp4", "thumbnail.png", "description.md"}
 
 
 def digest(f):
@@ -52,19 +52,54 @@ def clear(src, keep):
         src.rmdir()
 
 
+def copy_checked(read, size, to):
+    """read() が開く元の中身を to へ写し、読み直して大きさとハッシュが同じかを確かめる"""
+    part = to.with_name(to.name + ".part")
+    for _ in range(3):
+        with read() as a, part.open("wb") as b:
+            shutil.copyfileobj(a, b, 1 << 20)
+            b.flush()
+            os.fsync(b.fileno())
+        with read() as a, part.open("rb") as b:
+            if part.stat().st_size == size > 0 and digest(a) == digest(b):
+                part.rename(to)
+                return
+    sys.exit(f"{to} の写しが元と違う。何も消していない")
+
+
+def finish(ep):
+    here, frames = ROOT / PLACES[1] / ep, ROOT / PLACES[0] / ep
+    kept = DEST / PLACES[1] / ep
+    tars = [DEST / p / f"{ep}.tar" for p in PLACES]
+    if not kept.parent.is_dir():
+        sys.exit(f"外のディスクがつながっていない: {kept.parent}")
+    kept.mkdir(exist_ok=True)
+    if (here / "final.mp4").is_file():
+        for n in FINISHED:
+            copy_checked(lambda f=here / n: f.open("rb"), (here / n).stat().st_size, kept / n)
+    elif tars[1].is_file():
+        with tarfile.open(tars[1]) as t:
+            for n in FINISHED:
+                m = t.getmember(f"{ep}/{n}")
+                copy_checked(lambda m=m: t.extractfile(m), m.size, kept / n)
+    if lack := [n for n in FINISHED if not (kept / n).is_file()]:
+        sys.exit(f"{kept} に {'・'.join(lack)} がない。何も消していない")
+    for d in (here, frames):
+        if d.is_dir():
+            shutil.rmtree(d)
+    for t in tars:
+        t.unlink(missing_ok=True)
+    clear(kept, FINISHED)
+    print(f"{ep}: 完成品だけを {kept} に残した", flush=True)
+
+
 def move(place, ep, keep):
     src, dest = ROOT / place / ep, DEST / place
     tar, part = dest / f"{ep}.tar", dest / f"{ep}.tar.part"
     if not dest.is_dir():
         sys.exit(f"外のディスクがつながっていない: {dest}")
     if tar.exists():
-        # --keep-final で写した後の残り。手元にある物が全部、同じ中身で tar にあれば消してよい
-        here = {str(p.relative_to(src.parent)) for p in src.rglob("*") if p.is_file()}
-        if keep or here & set(differences(src, tar)):
-            sys.exit(f"{tar} が既にあり、手元と中身が違う。確かめてから手で片付ける")
-        clear(src, keep)
-        print(f"{place / ep} は写し済みだったので、手元の残りを消した", flush=True)
-        return
+        sys.exit(f"{tar} が既にある。確かめてから手で片付ける")
     # ネットワーク越しの書き込みは、途中が抜けてゼロのまま残ることがある（第 26 話で 2 枚）
     for _ in range(3):
         with part.open("wb") as f:
@@ -90,9 +125,12 @@ if len(args) != 1 or not re.fullmatch(r"(ep|tour|oss|qwen)\d+", args[0]):
 ep = args[0]
 upload = ROOT / "logs" / "uploads" / f"{ep}.json"
 if not keep_final and (not upload.exists() or json.loads(upload.read_text()).get("privacy") != "public"):
-    sys.exit(f"{ep} はまだ公開していない。書き出し直すかもしれないので移さない")
+    sys.exit(f"{ep} はまだ公開していない。書き出し直すかもしれないので片付けない")
+if not keep_final:
+    finish(ep)
+    sys.exit()
 places = [p for p in PLACES if (ROOT / p / ep).is_dir()]
 if not places:
     sys.exit(f"手元に {ep} の素材も書き出しもない")
 for p in places:
-    move(p, ep, TO_UPLOAD if keep_final and p == PLACES[1] else set())
+    move(p, ep, FINISHED if keep_final and p == PLACES[1] else set())
