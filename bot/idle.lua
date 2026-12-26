@@ -1,9 +1,24 @@
 local f = game.forces.player
 local st = defines.entity_status
+local MARKS = {
+  [st.no_ammo] = "弾がない", [st.no_fuel] = "燃料がない", [st.no_power] = "電気が来ない", [st.low_power] = "電気が足りない",
+  [st.not_plugged_in_electric_network] = "電柱につながっていない", [st.frozen] = "凍っている"
+}
 local o = {}
 for name, planet in pairs(game.planets) do
   local s = planet.surface
   local pre = name == "nauvis" and "" or name .. " の "
+  local marks = {}
+  for _, e in pairs(s and s.find_entities_filtered{force = f} or {}) do
+    local what = e.type ~= "entity-ghost" and MARKS[e.status]
+    if what then
+      local m = marks[what .. e.name] or {n = 0, what = what, name = e.name, at = {}}
+      marks[what .. e.name] = m
+      m.n = m.n + 1
+      if m.n <= 5 then m.at[m.n] = string.format("(%g, %g)", e.position.x, e.position.y) end
+    end
+  end
+  for _, m in pairs(marks) do o[#o + 1] = string.format("%s%s: %s %d 台 %s%s", pre, m.what, m.name, m.n, table.concat(m.at, "、"), m.n > 5 and " など" or "") end
   local dry = {}
   for _, e in pairs(s and s.find_entities_filtered{type = "mining-drill", force = f} or {}) do
     if e.status == st.no_minable_resources and not e.to_be_deconstructed() then dry[#dry + 1] = string.format("(%g, %g)", e.position.x, e.position.y) end
