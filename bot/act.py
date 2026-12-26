@@ -35,7 +35,7 @@
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
   act.py check '<json tasks>'   do に渡す予定の place・walk を先に確かめる（置けない物とふさいでいる物、足りない材料、立てない行き先）
   act.py fluid X,Y [上限]       液体の建物の口ごとに何用か・中身・口の位置と、管をたどった行き先（管を指せばその流れ）
-  act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物、ロボットの届かない箱と印、片方の車線だけ満杯のベルト、降ろしきれない駅、端数で止まったロケット
+  act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物、ロボットの届かない箱と印、掘る所のない掘削機、使わない品をつかんで止まった腕、片方の車線だけ満杯のベルト、降ろしきれない駅、端数で止まったロケット
   act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）
   act.py weak [数]              設備の外れのうち、巣のある側を守るタレットが少ない所から（既定 15 か所）。星を離れる前に見る
   act.py raid X,Y [半径]        襲われている所の様子（虫・立っているタレット・建っていない印・建設ロボットの仕事。既定 60 マス）
@@ -1423,8 +1423,9 @@ if __name__ == "__main__":
         print(alerts(r, True) or "画面に警告は出ていない")
         if out := r.lua(LEFT_GHOSTS_LUA).strip():
             print(f"ロボットの届く範囲の外: {out}")
-        if out := r.lua(Path(__file__).with_name("lanes.lua").read_text()).strip():
-            print(out)
+        for name in ("idle.lua", "lanes.lua"):
+            if out := r.lua(Path(__file__).with_name(name).read_text()).strip():
+                print(out)
     elif cmd == "platform":
         print(platform_state(r, sys.argv[2] if len(sys.argv) > 2 else ""))
     elif cmd == "resume":
