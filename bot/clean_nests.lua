@@ -20,13 +20,24 @@ for _, e in pairs(s.find_entities_filtered{force = "enemy", type = {"unit-spawne
   end
 end
 local own = s.find_entities_filtered{force = f, type = {"mining-drill", "furnace", "assembling-machine", "boiler", "reactor", "electric-turret", "ammo-turret"}}
-local list = {}
+local list, left = {}, {}
 for _, g in pairs(groups) do
+  if ALWAYS and g.n == 0 then
+    local d = 1e9
+    for _, e in pairs(own) do d = math.min(d, math.sqrt((e.position.x - g.x) ^ 2 + (e.position.y - g.y) ^ 2)) end
+    if d < 200 then left[#left + 1] = {d = d, text = string.format("(%.0f, %.0f) %d 匹・設備まで %d マス", g.x, g.y, g.w, d)} end
+  end
   if g.n > 0 and g.dirt >= 1 then
     g.x, g.y, g.d = g.sx / g.n, g.sy / g.n, 1e9
     for _, e in pairs(own) do g.d = math.min(g.d, math.sqrt((e.position.x - g.x) ^ 2 + (e.position.y - g.y) ^ 2)) end
     if g.d < 200 then list[#list + 1] = g end
   end
+end
+if #left > 0 then
+  table.sort(left, function(a, b) return a.d < b.d end)
+  local t = {}
+  for i = 1, math.min(6, #left) do t[i] = left[i].text end
+  rcon.print("巣がなく、ワームだけ残っている所 " .. #left .. " か所: " .. table.concat(t, "、"))
 end
 if #list == 0 then return end
 if not ALWAYS then storage.told_clean = game.tick end
