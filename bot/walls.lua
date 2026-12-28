@@ -51,7 +51,17 @@ local function look(site)
     walls = walls + 1
     stop(e.position.x, e.position.y, 0)
   end
-  for _, e in pairs(s.find_entities_filtered{type = "cliff", area = box}) do stop(e.position.x, e.position.y, 1) end
+  local tried = {}
+  for _, e in pairs(s.find_entities_filtered{type = "cliff", area = {{x0 - 4, y0 - 4}, {x1 + 4, y1 + 4}}}) do
+    local cx, cy = math.floor(e.position.x), math.floor(e.position.y)
+    for y = math.max(y0, cy - 4), math.min(y1 - 1, cy + 4) do for x = math.max(x0, cx - 4), math.min(x1 - 1, cx + 4) do
+      local k = (y - y0) * w + x - x0
+      if not tried[k] then
+        tried[k] = true
+        if s.count_entities_filtered{type = "cliff", area = {{x, y}, {x + 1, y + 1}}, limit = 1} > 0 then stop(x + 0.5, y + 0.5, 0) end
+      end
+    end end
+  end
   for _, t in pairs(s.find_tiles_filtered{collision_mask = "water_tile", area = box}) do stop(t.position.x, t.position.y, 0) end
   local filled = {}
   for k in pairs(shut) do filled[k] = true end
