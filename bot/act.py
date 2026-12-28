@@ -1178,6 +1178,12 @@ def nudge_clean_nests(r):
         print(out + "。手が空いたら、頼まれなくても 1 か所ずつ掃除する（PLAY.md「巣の掃除」）")
 
 
+def nudge_carried(r):
+    """電子回路の 3 割をロボットが 100 マス以上運んでいたのに、聞かれるまで方針の先頭に出なかった（第 65 話の後でユーザーから）"""
+    if out := r.lua(Path(__file__).with_name("carried_nudge.lua").read_text()).strip():
+        print("ロボットがたくさん運び続けている:\n  " + out + "\n  使い道は carried <品名> で見る。ずっと使う分はベルトに替える候補。箱がたまれば止まる分はそのままでよい")
+
+
 def nudge_broken(r):
     """遠くや宇宙で壊された物は、画面を見ていないと気づかない（第 40 話の西の壁のタレット）"""
     if out := r.lua(Path(__file__).with_name("guarded.lua").read_text() + BROKEN_LUA).strip():
@@ -1455,6 +1461,7 @@ if __name__ == "__main__":
             nudge_no_power(r)
             nudge_alerts(r)
             nudge_clean_nests(r)
+            nudge_carried(r)
             nudge_research(r)
             nudge_labs(r)
         if ON and ON not in PLANETS:
