@@ -89,8 +89,17 @@ local function finish(task, ok, msg)
   log_line((ok and "ok " or "FAIL ") .. task.type .. (msg and (": " .. msg) or ""))
 end
 
+local function car_of(c)
+  local v = c.vehicle
+  return v and v.type == "car" and v or nil
+end
+
 local function stop_char(c)
   c.walking_state = { walking = false, direction = defines.direction.north }
+  if car_of(c) then
+    c.riding_state = { acceleration = defines.riding.acceleration.braking, direction = defines.riding.direction.straight }
+    c.shooting_state = { state = defines.shooting.not_shooting }
+  end
   c.mining_state = { mining = false }
 end
 
@@ -471,6 +480,13 @@ end
 -- walk: {type="walk", position={x,y}, radius?}
 handlers.walk = function(c, task)
   if c.hub then return finish(task, false, "aboard a space platform; land first (use --on to build here)") end
+  local car = car_of(c)
+  if car then
+    c.shooting_state = { state = defines.shooting.not_shooting }
+    car.speed = 0
+    c.driving = false
+    if c.vehicle then return finish(task, false, "no room to get out of the " .. car.name .. "; drive to an open spot first") end
+  end
   local goal = pos_of(task.position)
   local radius = task.radius or 1
   if dist(c.position, goal) <= radius then
@@ -849,18 +865,22 @@ handlers.gather = function(c, task)
     .. (left > 0 and string.format("; %d still on the ground, one at (%.0f, %.0f)", left, at.x, at.y) or "") .. (full and " (inventory full)" or ""))
 end
 
+-- 修理パックの speed は 1 tick に直す体力。耐久も同じだけ減る
+local function mend(c, e)
+  local pack = c.get_main_inventory().find_item_stack("repair-pack")
+  if not pack then return false end
+  local heal = math.min(pack.prototype.speed, e.max_health - e.health, pack.durability)
+  e.health = e.health + heal
+  pack.drain_durability(heal)
+  return true
+end
+
 handlers.repair = function(c, task)
   local e = find_target_entity(c, task)
   if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
   if not reach_or_walk(c, task, e) then return end
   if not e.max_health or e.health >= e.max_health then return finish(task, true, "repaired to " .. math.floor(e.health or 0)) end
-  local inv = c.get_main_inventory()
-  local pack = inv.find_item_stack("repair-pack")
-  if not pack then return finish(task, false, "no repair-pack (" .. math.floor(e.health) .. "/" .. e.max_health .. ")") end
-  -- 修理パックの speed は 1 tick に直す体力。耐久も同じだけ減る
-  local heal = math.min(pack.prototype.speed, e.max_health - e.health, pack.durability)
-  e.health = e.health + heal
-  pack.drain_durability(heal)
+  if not mend(c, e) then return finish(task, false, "no repair-pack (" .. math.floor(e.health) .. "/" .. e.max_health .. ")") end
 end
 
 -- craft: {type="craft", recipe=..., count=n, wait?=true}
@@ -2451,6 +2471,336 @@ handlers.shoot = function(c, task)
   if ammo.is_empty() then return done(false, "out of ammo, enemies remain at " .. serpent.line(target.position)) end
   if task.left <= 0 then return done(false, "time up, enemies remain at " .. serpent.line(target.position)) end
   c.shooting_state = { state = defines.shooting.shooting_enemies, position = target.position }
+end
+
+-- 車と戦車 -----------------------------------------------------------
+
+local CAR_HALF = 1.15
+local CAR_SPEED = 0.25
+local CAR_WEAK = 0.4
+local STRUCTURES = { "unit-spawner", "turret" }
+
+local function car_near(c)
+  local best, bd
+  for _, e in pairs(c.surface.find_entities_filtered { type = "car", force = c.force, position = c.position, radius = 20 }) do
+    local d = dist(e.position, c.position)
+    if not e.get_driver() and (not bd or d < bd) then best, bd = e, d end
+  end
+  return best, bd
+end
+
+-- 乗っている車を返す。まだなら、近くの車まで歩いて乗る
+local function in_car(c, task)
+  local v = car_of(c)
+  if v then task.boarded = true return v end
+  if task.boarded then
+    finish(task, false, "the vehicle was destroyed; you are on foot at " .. serpent.line(c.position))
+    return
+  end
+  local e, d = car_near(c)
+  if not e then
+    finish(task, false, "no car or tank within 20 tiles; place one, then insert fuel and ammo")
+    return
+  end
+  if d > 5 then
+    if task.approached then finish(task, false, "could not reach the " .. e.name) return end
+    task.approached = true
+    table.insert(storage.queue, 1, { type = "walk", position = { x = e.position.x, y = e.position.y }, radius = 4 })
+    return
+  end
+  e.set_driver(c)
+end
+
+local function ask_car_path(c, car, task, goal, radius)
+  local s, from = c.surface, car.position
+  local steps, missing = math.ceil(dist(from, goal) / 32), false
+  for i = 0, steps do
+    local p = { x = from.x + (goal.x - from.x) * i / math.max(steps, 1), y = from.y + (goal.y - from.y) * i / math.max(steps, 1) }
+    if not s.is_chunk_generated { math.floor(p.x / 32), math.floor(p.y / 32) } then
+      s.request_to_generate_chunks(p, 1)
+      missing = true
+    end
+  end
+  if missing then s.force_generate_chunk_requests() end
+  task.path, task.wp, task.path_failed = nil, nil, nil
+  task.asked = game.tick
+  task.path_id = s.request_path {
+    bounding_box = { { -CAR_HALF, -CAR_HALF }, { CAR_HALF, CAR_HALF } },
+    collision_mask = car.prototype.collision_mask,
+    start = from, goal = goal, force = c.force, radius = radius, entity_to_ignore = car,
+    can_open_gates = true,
+    pathfind_flags = { cache = false, prefer_straight_paths = true },
+  }
+  -- 車はベルトに乗って速くならない
+  task.fine = true
+  storage.path_waiting = storage.path_waiting or {}
+  storage.path_waiting[task.path_id] = task
+end
+
+local RIDE = defines.riding
+
+local function halt_car(c, car)
+  c.riding_state = { acceleration = math.abs(car.speed) > 0.005 and RIDE.acceleration.braking or RIDE.acceleration.nothing, direction = RIDE.direction.straight }
+  return math.abs(car.speed) <= 0.005
+end
+
+local function steer_car(c, car, to, limit)
+  local dx, dy = to.x - car.position.x, to.y - car.position.y
+  local want = (math.atan2(dy, dx) / (2 * math.pi) + 0.25) % 1
+  local off = (want - car.orientation + 0.5) % 1 - 0.5
+  local turn = math.abs(off) < 0.01 and RIDE.direction.straight or off > 0 and RIDE.direction.right or RIDE.direction.left
+  local cap = math.abs(off) > 0.1 and 0 or math.abs(off) > 0.04 and math.min(limit, 0.1) or limit
+  local go = car.speed < cap and RIDE.acceleration.accelerating or car.speed > cap + 0.03 and RIDE.acceleration.braking or RIDE.acceleration.nothing
+  -- 曲がる時に車体の角が木や建物に当たると、位置も向きも変わらなくなる。前後に揺すって抜ける
+  local w = storage.car_watch
+  if not w or w.id ~= car.unit_number or dist(w, car.position) > 0.3 or math.abs(w.o - car.orientation) > 0.01 or game.tick - w.seen > 5 then
+    w = { id = car.unit_number, x = car.position.x, y = car.position.y, o = car.orientation, since = game.tick, push = w and w.push }
+    storage.car_watch = w
+  end
+  w.seen = game.tick
+  if (limit > 0 or turn ~= RIDE.direction.straight) and game.tick - w.since > 40 then
+    if (game.tick - w.since) % 40 == 1 then w.push = not w.push end
+    go, turn = w.push and RIDE.acceleration.reversing or RIDE.acceleration.accelerating, RIDE.direction.straight
+  end
+  c.riding_state = { acceleration = go, direction = turn }
+end
+
+-- goal まで走る。着いたら "there"、行けないと訳を返す
+local function drive_to(c, car, task, goal, radius)
+  if dist(car.position, goal) <= radius then
+    if halt_car(c, car) then return "there" end
+    return
+  end
+  if not task.asked then ask_car_path(c, car, task, goal, radius) return end
+  if task.path_failed then
+    halt_car(c, car)
+    task.wider = (task.wider or radius) * 2
+    if task.wider > 48 or task.wider >= dist(car.position, goal) then
+      -- 車体が建物や木に触れていると、道探しは始めの一歩から失敗する
+      task.nudged = (task.nudged or 0) + 1
+      if task.nudged > 3 then return "no way through for the vehicle" end
+      task.stuck, task.wider, task.path_failed, task.path = task.nudged, nil, nil, {}
+      task.backing = game.tick + 40
+      return
+    end
+    ask_car_path(c, car, task, goal, task.wider)
+    return
+  end
+  if not task.path then halt_car(c, car) return end
+  if task.backing then
+    c.riding_state = { acceleration = RIDE.acceleration.reversing, direction = (task.stuck or 0) % 2 == 0 and RIDE.direction.left or RIDE.direction.right }
+    if game.tick >= task.backing then
+      task.backing = nil
+      ask_car_path(c, car, task, goal, task.wider or radius)
+    end
+    return
+  end
+  task.wp = task.wp or 1
+  while task.path[task.wp] and dist(car.position, task.path[task.wp].position) < 2.5 do task.wp = task.wp + 1 end
+  local wp = task.path[task.wp]
+  if not wp then
+    if not halt_car(c, car) then return end
+    return dist(car.position, goal) <= radius + 3 and "there" or string.format("blocked %.0f tiles short", dist(car.position, goal))
+  end
+  steer_car(c, car, wp.position, math.min(task.speed or CAR_SPEED, 0.05 + dist(car.position, task.path[#task.path].position) * 0.02))
+  if game.tick % 90 == 0 then
+    local p = car.position
+    if task.last_pos and dist(task.last_pos, p) < 0.5 and math.abs((task.last_turn or 0) - car.orientation) < 0.02 then
+      task.stuck = (task.stuck or 0) + 1
+      if task.stuck > 6 then return "stuck at " .. serpent.line(p) end
+      task.backing, task.last_pos = game.tick + 50, nil
+      return
+    end
+    task.last_pos, task.last_turn = { x = p.x, y = p.y }, car.orientation
+  end
+end
+
+-- 来た道を戻る。道を探し直すと、木に触れた所からは見つからない。酸の付いた戦車は、後ろ向きには進めない
+local function follow_back(c, car, trail, limit)
+  while #trail > 1 and dist(car.position, trail[#trail]) < 2.5 do trail[#trail] = nil end
+  local to = trail[#trail]
+  if #trail == 1 and dist(car.position, to) < 5 then return halt_car(c, car) and "there" or nil end
+  steer_car(c, car, to, limit or CAR_SPEED)
+end
+
+-- 銃の番号・射程・弾があるか
+local function car_guns(car)
+  local ammo, out = car.get_inventory(defines.inventory.car_ammo), {}
+  for i, g in pairs(car.prototype.indexed_guns or {}) do
+    if ammo and ammo[i] and ammo[i].valid_for_read then out[g.name] = { index = i, range = g.attack_parameters.range, ammo = ammo[i].name } end
+  end
+  return out
+end
+
+local function fire_at(c, car, gun, target)
+  if not gun or not target then
+    c.shooting_state = { state = defines.shooting.not_shooting }
+    return
+  end
+  if car.selected_gun_index ~= gun.index then car.selected_gun_index = gun.index end
+  c.shooting_state = { state = defines.shooting.shooting_enemies, position = target.position }
+end
+
+local function closest(list, p)
+  local best, bd
+  for _, e in pairs(list) do
+    local d = dist(e.position, p)
+    if not bd or d < bd then best, bd = e, d end
+  end
+  return best, bd
+end
+
+-- 走りながら、近くの虫を機関銃で撃つ
+local function fend_off(c, car)
+  local guns = car_guns(car)
+  local mg = guns["tank-machine-gun"] or guns["vehicle-machine-gun"]
+  local u = mg and car.surface.find_nearest_enemy { position = car.position, max_distance = mg.range, force = c.force }
+  fire_at(c, car, mg, u)
+  return u
+end
+
+local function car_health(car)
+  return string.format("%s health %d/%d", car.name, car.health, car.max_health)
+end
+
+local function car_load(car)
+  local n = {}
+  for _, i in pairs(car.get_inventory(defines.inventory.car_ammo).get_contents()) do n[#n + 1] = i.name .. " " .. car.get_item_count(i.name) end
+  local fuel = car.get_fuel_inventory()
+  for _, i in pairs(fuel and fuel.get_contents() or {}) do n[#n + 1] = i.name .. " " .. car.get_item_count(i.name) end
+  return table.concat(n, ", ")
+end
+
+local function no_fuel(car)
+  local fuel = car.get_fuel_inventory()
+  return fuel and fuel.is_empty() and (not car.burner or car.burner.remaining_burning_fuel <= 0)
+end
+
+-- drive: {type="drive", position, radius=4}  近くの車か戦車に乗って走る。着いても乗ったまま。walk すると降りる
+handlers.drive = function(c, task)
+  local car = in_car(c, task)
+  if not car then return end
+  if no_fuel(car) then return finish(task, false, "the " .. car.name .. " has no fuel; insert some") end
+  if game.tick % 10 == 0 then fend_off(c, car) end
+  if car.health < car.max_health * CAR_WEAK and not task.unsafe then
+    stop_char(c)
+    return finish(task, false, car_health(car) .. " is low; repair it, or drive away with \"unsafe\":true")
+  end
+  local got = drive_to(c, car, task, pos_of(task.position), task.radius or 4)
+  if got then
+    stop_char(c)
+    finish(task, got == "there", (got == "there" and "" or got .. "; ") .. string.format("now at (%.0f, %.0f), ", car.position.x, car.position.y) .. car_health(car) .. ", " .. car_load(car))
+  end
+end
+
+-- assault: {type="assault", position, radius=40}  戦車で、その範囲の巣とワームを大砲で落とす。
+-- 大砲の届く端で、車体を帰り道へ向けて撃つ。寄ってくる虫は機関銃で撃つ。
+-- 群れが寄るか傷んだら、始めた所まで引き込み、repair-pack を持っていれば直してまた攻める。
+-- 始める所に、通り道を空けてタレットを 8 台ほど並べておく
+handlers.assault = function(c, task)
+  local car = in_car(c, task)
+  if not car then return end
+  local s, center, radius = car.surface, pos_of(task.position), task.radius or 40
+  local function count()
+    return s.count_entities_filtered { type = STRUCTURES, force = "enemy", position = center, radius = radius }
+  end
+  if not task.home then
+    local guns = car_guns(car)
+    if not guns["tank-cannon"] then return finish(task, false, "assault needs a tank with cannon shells loaded") end
+    if no_fuel(car) then return finish(task, false, "the tank has no fuel") end
+    if not s.is_chunk_generated { math.floor(center.x / 32), math.floor(center.y / 32) } then return finish(task, false, "nobody has seen that place yet") end
+    task.home, task.first, task.began = { x = car.position.x, y = car.position.y }, count(), game.tick
+  end
+  local function result(ok, why)
+    stop_char(c)
+    finish(task, ok, string.format("%s; nests and worms %d -> %d in %.0f s; at (%.0f, %.0f), %s, %s", why .. (task.repaired and string.format(" (went back to repair %d times)", task.repaired) or ""), task.first, count(), (game.tick - task.began) / 60, car.position.x, car.position.y, car_health(car), car_load(car)))
+  end
+  task.trail = task.trail or { task.home }
+  if not task.away and dist(car.position, task.trail[#task.trail]) > 3 then
+    -- 戻った分は、道に重ねない
+    if #task.trail > 1 and dist(car.position, task.trail[#task.trail - 1]) < 3 then task.trail[#task.trail] = nil
+    else task.trail[#task.trail + 1] = { x = car.position.x, y = car.position.y } end
+  end
+  if task.away then
+    if game.tick % 10 == 0 then fend_off(c, car) end
+    local got = follow_back(c, car, task.trail)
+    if not got then return end
+    if not task.weak or c.get_item_count("repair-pack") == 0 then
+      return result(false, task.away .. ", fell back to the start" .. (task.weak and "; repair the tank and go again" or ""))
+    end
+    if car.health < car.max_health * 0.95 then
+      mend(c, car)
+      return
+    end
+    -- 追ってきた群れは、起点のタレットと一緒に倒してから出る
+    if s.count_entities_filtered { type = "unit", force = "enemy", position = car.position, radius = 25, limit = 1 } > 0 then return end
+    task.repaired = (task.repaired or 0) + 1
+    local left = count()
+    task.stale = task.last_left and task.last_left - left < 2 and (task.stale or 0) + 1 or 0
+    task.last_left = left
+    if task.stale >= 3 then return result(false, "no progress, new enemies come faster than the tank kills them; this nest needs a front line of laser turrets") end
+    task.nudged = nil
+    task.away, task.weak, task.asked, task.path, task.wider, task.goal = nil, nil, nil, nil, nil, nil
+    return
+  end
+  local guns = car_guns(car)
+  local cannon = guns["tank-cannon"]
+  local function fall_back(why)
+    task.away, task.asked, task.path, task.wider, task.stuck, task.backing, task.last_pos = why, nil, nil, nil, nil, nil, nil
+  end
+  if car.health < car.max_health * ((task.crowd or 0) >= 5 and 0.92 or (task.crowd or 0) >= 3 and 0.8 or 0.65) then
+    task.weak = true
+    return fall_back("the tank was damaged")
+  end
+  if not cannon then return fall_back("out of cannon shells") end
+  if game.tick - task.began > (task.ticks or 36000) then return fall_back("time up") end
+  if game.tick % 10 == 0 or not task.looked then
+    task.looked = true
+    local all = s.find_entities_filtered { type = STRUCTURES, force = "enemy", position = center, radius = radius }
+    -- 大砲の届く中では、いちばん遠くまで撃ってくるワームから落とす
+    local worms, reach = {}, 0
+    for _, e in pairs(all) do
+      if e.type == "turret" and dist(e.position, car.position) < cannon.range - 1 then
+        local far = e.prototype.attack_parameters.range
+        if far > reach then worms, reach = {}, far end
+        if far == reach then worms[#worms + 1] = e end
+      end
+    end
+    task.aim = closest(#worms > 0 and worms or all, car.position)
+    local units = s.find_entities_filtered { type = "unit", force = "enemy", position = car.position, radius = 25 }
+    if not task.aim and #units == 0 then return result(true, "cleared") end
+    task.crowd = #units
+    local mg = guns["tank-machine-gun"]
+    local near, nd = closest(units, car.position)
+    -- 群れには範囲に効く榴弾。近すぎると自分も傷む
+    if #units >= 5 and nd > 7 and cannon.ammo:find("explosive", 1, true) then
+      fire_at(c, car, cannon, near)
+    elseif near and mg and nd < mg.range - 1 then
+      fire_at(c, car, mg, near)
+    elseif near and nd < cannon.range - 1 and nd > 6 and not mg then
+      fire_at(c, car, cannon, near)
+    elseif task.aim and dist(task.aim.position, car.position) < cannon.range - 1 then
+      fire_at(c, car, cannon, task.aim)
+    else
+      fire_at(c)
+    end
+  end
+  local aim = task.aim
+  if not aim or not aim.valid then halt_car(c, car) return end
+  local edge = closest(s.find_entities_filtered { type = STRUCTURES, force = "enemy", position = car.position, radius = cannon.range + 4 }, car.position)
+  local d = edge and dist(edge.position, car.position) or math.huge
+  if d > cannon.range - 1.5 then
+    if task.goal ~= aim.unit_number then
+      task.goal, task.asked, task.path, task.wider = aim.unit_number, nil, nil, nil
+    end
+    task.speed = d < cannon.range + 4 and 0.05 or 0.2
+    local got = drive_to(c, car, task, { x = aim.position.x, y = aim.position.y }, 8)
+    if got and got ~= "there" then return fall_back(got) end
+    return
+  end
+  task.goal = nil
+  -- 車体を帰り道へ向けて撃ち、近すぎれば少し出る。砲塔は車体と別に回る
+  follow_back(c, car, task.trail, d < cannon.range - 2.5 and 0.05 or 0)
 end
 
 -- tick ---------------------------------------------------------------

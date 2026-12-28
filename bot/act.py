@@ -1143,6 +1143,16 @@ def nudge_new_nests(r):
         print("新しい巣ができた: " + "、".join(x.strip() for x in out.splitlines()) + "。近い所の守りと弾を見る")
 
 
+def clean_nests(r, always):
+    return r.lua(Path(__file__).with_name("clean_nests.lua").read_text().replace("ALWAYS", "true" if always else "false")).strip()
+
+
+def nudge_clean_nests(r):
+    """守りを足すだけで巣を残していると、襲撃が続く（第 62 話の後でユーザーから、時々思い出して掃除するように）"""
+    if out := clean_nests(r, False):
+        print(out + "。手が空いたら、頼まれなくても 1 か所ずつ掃除する（PLAY.md「巣の掃除」）")
+
+
 def nudge_broken(r):
     """遠くや宇宙で壊された物は、画面を見ていないと気づかない（第 40 話の西の壁のタレット）"""
     if out := r.lua(Path(__file__).with_name("guarded.lua").read_text() + BROKEN_LUA).strip():
@@ -1419,6 +1429,7 @@ if __name__ == "__main__":
             nudge_train_block(r)
             nudge_no_power(r)
             nudge_alerts(r)
+            nudge_clean_nests(r)
             nudge_research(r)
             nudge_labs(r)
         if ON and ON not in PLANETS:
@@ -1460,6 +1471,8 @@ if __name__ == "__main__":
                 print(out)
         import factory_map
         if out := r.lua(factory_map.walls_lua()).strip():
+            print(out)
+        if out := clean_nests(r, True):
             print(out)
     elif cmd == "platform":
         print(platform_state(r, sys.argv[2] if len(sys.argv) > 2 else ""))
