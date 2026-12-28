@@ -106,4 +106,11 @@ for _, e in pairs(enemies) do
     if k == "w" and d <= (RANGE[e.name] or 38) then hurt = hurt + 1 end
   end
 end
-rcon.print(helpers.table_to_json{tasks = tasks, poles = poles, lasers = count, gaps = gaps, hit = hit, out = out, hurt = hurt, start = start})
+local bugs = 0
+local bx, by = X - start.x, Y - start.y
+local bl = math.max(0.1, bx * bx + by * by)
+for _, e in pairs(s.find_entities_filtered{force = "enemy", type = "unit", position = {(X + start.x) / 2, (Y + start.y) / 2}, radius = math.sqrt(bl) / 2 + 40}) do
+  local t = math.max(0, math.min(1, ((e.position.x - start.x) * bx + (e.position.y - start.y) * by) / bl))
+  if dist(e.position.x, e.position.y, start.x + bx * t, start.y + by * t) <= 40 and f.is_chunk_visible(s, {math.floor(e.position.x / 32), math.floor(e.position.y / 32)}) then bugs = bugs + 1 end
+end
+rcon.print(helpers.table_to_json{bugs = bugs, tasks = tasks, poles = poles, lasers = count, gaps = gaps, hit = hit, out = out, hurt = hurt, start = start})

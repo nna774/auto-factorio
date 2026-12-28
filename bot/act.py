@@ -14,6 +14,7 @@
   act.py nests X,Y [半径]       地図に表示済みの巣とワームを近い順に
   act.py front X,Y 台数 ファイル  レーザーの前線を X,Y に並べる task を作る（電柱を 2 本の線で引き、巣の側へ詰めて並べ、すぐ引く）。
                                 届く巣とワームの数も出す
+  act.py ring X,Y ファイル      電柱 1 本のまわりにレーザー 8 台を置く task を作る（虫の群れがいる所を、1 本ずつ進む時に）
   act.py rest_boilers % ファイル  蓄電池の残りが % を下回った時だけボイラーに燃料を入れる task を作る（原子炉があるうちは火力が休む）
   act.py grid X1,Y1 X2,Y2       その範囲の資源・建物・ベルトを文字の絵で表示（置き場所を探す時に）
   act.py area X1,Y1 X2,Y2 [種類 ...] [--enemy] [--max 数]
@@ -39,7 +40,7 @@
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
   act.py check '<json tasks>'   do に渡す予定の place・walk を先に確かめる（置けない物とふさいでいる物、足りない材料、立てない行き先）
   act.py fluid X,Y [上限]       液体の建物の口ごとに何用か・中身・口の位置と、管をたどった行き先（管を指せばその流れ）
-  act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物、ロボットの届かない箱と印、建物の上で点滅する印（弾・燃料・電気がない）、掘る所のない掘削機、使わない品をつかんで止まった腕、壊されて印も残っていない所、片方の車線だけ満杯のベルト、降ろしきれない駅、端数で止まったロケット
+  act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物、ロボットの届かない箱と印、建物の上で点滅する印（弾・燃料・電気がない）、掘る所のない掘削機、使わない品をつかんで止まった腕、壊されて印も残っていない所、片方の車線だけ満杯のベルト、降ろしきれない駅、出口が詰まって止まった精製所、端数で止まったロケット
   act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）
   act.py weak [数]              設備の外れのうち、巣のある側を守るタレットが少ない所から（既定 15 か所）。星を離れる前に見る
   act.py weak X,Y 半径 [数]     その範囲の中だけ
@@ -1178,6 +1179,17 @@ def nudge_clean_nests(r):
         print(out + "。手が空いたら、頼まれなくても 1 か所ずつ掃除する（PLAY.md「巣の掃除」）")
 
 
+def refineries(r, always):
+    """出口が詰まった精製所。ほかの星は、使う側が満杯で休むのがふつうなので、always の時だけ出す"""
+    return r.lua(Path(__file__).with_name("refinery.lua").read_text().replace("ALWAYS", "true" if always else "false")).strip()
+
+
+def nudge_refineries(r):
+    """火力を休ませて固形燃料が余り、精製所が 20 分以上止まっていた（第 66 話）"""
+    if out := refineries(r, False):
+        print(out + "\n  その液体の使い道（クラッキングなど）をふやすか、使っていた機械を起こす")
+
+
 def nudge_carried(r):
     """電子回路の 3 割をロボットが 100 マス以上運んでいたのに、聞かれるまで方針の先頭に出なかった（第 65 話の後でユーザーから）"""
     if out := r.lua(Path(__file__).with_name("carried_nudge.lua").read_text()).strip():
@@ -1461,6 +1473,7 @@ if __name__ == "__main__":
             nudge_no_power(r)
             nudge_alerts(r)
             nudge_clean_nests(r)
+            nudge_refineries(r)
             nudge_carried(r)
             nudge_research(r)
             nudge_labs(r)
@@ -1501,6 +1514,8 @@ if __name__ == "__main__":
         for name in ("idle.lua", "ruins.lua", "lanes.lua"):
             if out := r.lua(Path(__file__).with_name(name).read_text()).strip():
                 print(out)
+        if out := refineries(r, True):
+            print(out)
         import factory_map
         if out := r.lua(factory_map.walls_lua()).strip():
             print(out)
@@ -1988,7 +2003,23 @@ if __name__ == "__main__":
               f"（うち、向こうからは届くワーム {got['hurt']}）")
         if got["gaps"]:
             print("電柱を置けなかった所（場所をずらす）: " + "、".join(got["gaps"]))
+        if got["bugs"]:
+            print(f"列と、そこまでの道から 40 マス以内に、いま見えている虫が {got['bugs']} 匹いる。先に ring で減らしてから出る")
+        st = status(r)
+        if st.get("health", 0) < st.get("max_health", 0) * 0.8:
+            print(f"体力が {st['health']:.0f}/{st['max_health']:.0f} しかない。回復してから出る")
         print(f"task を {sys.argv[4]} に書いた（電柱 → レーザー → 40 マス引く）。guard off にしてから do に渡す")
+    elif cmd == "ring":
+        if len(sys.argv) != 4 or sys.argv[2].count(",") != 1:
+            sys.exit("使い方: act.py ring X,Y 書き出すファイル")
+        x, y = (float(v) for v in sys.argv[2].split(","))
+        got = json.loads(r.lua(Path(__file__).with_name("ring.lua").read_text().replace("ARGS", lua_str(json.dumps({"x": x, "y": y})), 1)))
+        if "error" in got:
+            sys.exit(f"並べられない: {got['error']}")
+        Path(sys.argv[3]).write_text(json.dumps(got["tasks"]))
+        print(f"電柱 ({got['pole']['x']:g}, {got['pole']['y']:g}){'（立てる）' if got['new'] else ''}のまわりに、レーザー {got['lasers']} 台"
+              + (f"。いちばん近い敵まで {got['near']['d']:.0f} マス" if got.get("near") else "")
+              + f"。task を {sys.argv[3]} に書いた（最後に 300 tick 待つ）。次は、9 マス以内の先の場所でもう一度")
     elif cmd == "rest_boilers":
         if len(sys.argv) != 4 or not sys.argv[2].isdigit():
             sys.exit("使い方: act.py rest_boilers 蓄電池の残り% 書き出すファイル")
