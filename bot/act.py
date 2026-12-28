@@ -42,7 +42,9 @@ act.py belts <品名>           その品がどのベルトに何個のってい
   act.py check '<json tasks>'   do に渡す予定の place・walk を先に確かめる（置けない物とふさいでいる物、足りない材料、立てない行き先）
   act.py fluid X,Y [上限]       液体の建物の口ごとに何用か・中身・口の位置と、管をたどった行き先（管を指せばその流れ）
   act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物、ロボットの届かない箱と印、建物の上で点滅する印（弾・燃料・電気がない）、掘る所のない掘削機、使わない品をつかんで止まった腕、壊されて印も残っていない所、片方の車線だけ満杯のベルト、降ろしきれない駅、出口が詰まって止まった精製所、端数で止まったロケット
-  act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）
+  act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）。
+                                電柱 1 本が倒れると止まるレーザーも
+  act.py wait <秒>              何もせずゲームを進める（do に wait の task を渡すのと同じ）
   act.py weak [数]              設備の外れのうち、巣のある側を守るタレットが少ない所から（既定 15 か所）。星を離れる前に見る
   act.py weak X,Y 半径 [数]     その範囲の中だけ
   act.py carried [品名 ...]     物流ロボットがどの箱からどの箱へ何を運んでいるか、太い順（直近 10 分の 1 分あたり。作る数との割合も。--on で別の星も）
@@ -86,7 +88,7 @@ ON, LOOK = "", {"x": 0, "y": 0}
 LOOK_GIVEN = False
 SAME_PLANET = False  # つむぎのいる星の、離れた所へ指令を出している
 PLANETS = {"ナウヴィス": "nauvis", "ヴルカヌス": "vulcanus", "フルゴラ": "fulgora", "グレバ": "gleba", "アクィロ": "aquilo"}
-ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb", "rate", "power")
+ON_COMMANDS = ("do", "wait", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb", "rate", "power")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
             "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop", "hub_request": "hub_request",
             "hub_untrash": "hub_untrash", "filter": "filter", "aim": "aim"}
@@ -1144,6 +1146,16 @@ def nudge_still_broken(r):
         print("近くで壊れたまま、まだ直っていない: " + out + "。「直った」と話すのは、これが消えてから")
 
 
+def unmended(r, always=False):
+    return r.lua(Path(__file__).with_name("unmended.lua").read_text().replace("ALWAYS", "true" if always else "false")).strip()
+
+
+def nudge_unmended(r):
+    """遠くのベルト 2 枚が倉庫になくて直らず、石炭が 1 分 2 個に落ちるまで気づかなかった（第 68 話）"""
+    if out := unmended(r):
+        print(f"【壊れたまま直せず、流れが切れている】{out}。その品を供給チェストに入れるか、手で置きに行く。直るまで 5 分ごとに出る")
+
+
 NO_FUEL_LUA = (
     'local by,n={},0 for _,e in pairs(game.surfaces.nauvis.find_entities_filtered{type={"furnace","mining-drill","inserter"},force="player"}) do '
     'if e.status==defines.entity_status.no_fuel then n=n+1 local b=by[e.name] or {n=0,p=e.position} by[e.name]=b b.n=b.n+1 end end '
@@ -1369,6 +1381,8 @@ if __name__ == "__main__":
         print(f"{kind} {a}-{b}")
         sys.exit(0)
     aim_away(sys.argv)
+    if sys.argv[1] == "wait":
+        sys.argv[1:] = ["do", json.dumps([{"type": "wait", "ticks": round(float(sys.argv[2]) * 60)}])]
     if sys.argv[1] == "do":
         # 積む前に断った時も、結果と同じ FAIL で探せるようにする
         plain_exit = sys.exit
@@ -1456,6 +1470,7 @@ if __name__ == "__main__":
         show(st, every, brief=not every)
         nudge_broken(r)
         nudge_still_broken(r)
+        nudge_unmended(r)
         nudge_new_nests(r)
         nudge_after_place(r, tl)
         nudge_power_cuts(r)
@@ -1515,6 +1530,8 @@ if __name__ == "__main__":
             print(out)
     elif cmd == "alerts":
         print(alerts(r, True) or "画面に警告は出ていない")
+        if out := unmended(r, True):
+            print(f"壊れたまま直せず、流れが切れている: {out}")
         if out := r.lua(LEFT_GHOSTS_LUA).strip():
             print(f"ロボットの届く範囲の外: {out}")
         for name in ("idle.lua", "ruins.lua", "lanes.lua"):
@@ -1865,6 +1882,8 @@ if __name__ == "__main__":
         at = [float(v) for v in sys.argv[2].split(",")] if cmd == "belt_down" else [0, 0]
         code = Path(__file__).with_name(cmd + ".lua").read_text()
         print(r.lua(Path(__file__).with_name("guarded.lua").read_text() + code.replace("ARGS", lua_str(json.dumps({"x": at[0], "y": at[1]})), 1)).strip())
+        if cmd == "turrets" and (out := r.lua(Path(__file__).with_name("one_pole.lua").read_text()).strip()):
+            print(out)
     elif cmd == "trace":
         # trace <x>,<y> [深さ]: その建物か車線の上流（どこから何が来るか）と下流（どこへ行くか）をたどる
         import factory_map
