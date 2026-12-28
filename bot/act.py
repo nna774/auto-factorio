@@ -12,6 +12,8 @@
                                 工場の地図。既定は研究・困りごと・敵だけ表示（out.md には全部書く）
   act.py stock [品名 ...]       ロボットの空き台数と、その品が入っている箱
   act.py nests X,Y [半径]       地図に表示済みの巣とワームを近い順に
+  act.py front X,Y 台数 ファイル  レーザーの前線を X,Y に並べる task を作る（電柱を 2 本の線で引き、巣の側へ詰めて並べ、すぐ引く）。
+                                届く巣とワームの数も出す
   act.py grid X1,Y1 X2,Y2       その範囲の資源・建物・ベルトを文字の絵で表示（置き場所を探す時に）
   act.py area X1,Y1 X2,Y2 [種類 ...] [--enemy] [--max 数]
                                 範囲の建物を 1 行ずつ（状態・レシピ・中身・向き・インサーターの from/to・ベルトの車線など）
@@ -1947,6 +1949,22 @@ if __name__ == "__main__":
         x, y = (float(v) for v in sys.argv[2].split(",")) if len(sys.argv) > 2 else (me["x"], me["y"])
         radius = float(sys.argv[3]) if len(sys.argv) > 3 else 150
         print(r.lua(Path(__file__).with_name("nests.lua").read_text().replace("XYR", f"{x}, {y}, {radius}", 1)).strip())
+    elif cmd == "front":
+        if len(sys.argv) != 5 or sys.argv[2].count(",") != 1:
+            sys.exit("使い方: act.py front X,Y 台数 書き出すファイル")
+        x, y = (float(v) for v in sys.argv[2].split(","))
+        got = json.loads(r.lua(Path(__file__).with_name("front.lua").read_text().replace(
+            "ARGS", lua_str(json.dumps({"x": x, "y": y, "n": int(sys.argv[3])})), 1)))
+        if "error" in got:
+            sys.exit(f"並べられない: {got['error']}")
+        Path(sys.argv[4]).write_text(json.dumps(got["tasks"]))
+        s = got["start"]
+        print(f"レーザー {got['lasers']} 台・中型電柱 {got['poles']} 本（電気は ({s['x']:g}, {s['y']:g}) の電柱から）")
+        print(f"レーザーの届く所: 巣 {got['hit']['n']}・ワーム {got['hit']['w']}。届かない所: 巣 {got['out']['n']}・ワーム {got['out']['w']}"
+              f"（うち、向こうからは届くワーム {got['hurt']}）")
+        if got["gaps"]:
+            print("電柱を置けなかった所（場所をずらす）: " + "、".join(got["gaps"]))
+        print(f"task を {sys.argv[4]} に書いた（電柱 → レーザー → 40 マス引く）。guard off にしてから do に渡す")
     elif cmd == "carried":
         print(r.lua(Path(__file__).with_name("carried.lua").read_text().replace("NAMES", lua_str(json.dumps(sys.argv[2:])) if sys.argv[2:] else '"{}"', 1)).strip())
     elif cmd == "walls":

@@ -37,6 +37,6 @@ for i = 1, math.min(6, #list) do
   local g, w = list[i], {}
   for _, k in ipairs(SIZE) do if g.worms[k[1]] then w[#w + 1] = k[2] .. g.worms[k[1]] end end
   o[#o + 1] = string.format("(%.0f, %.0f) 巣 %d・ワーム %s・汚染 %d・設備まで %d マス・%s", g.x, g.y, g.n, #w > 0 and table.concat(w, "") or "0", g.dirt, g.d,
-    g.n <= 3 and "戦車で落とせる" or "レーザーの前線が要る")
+    g.n <= 3 and (g.worms.medium or 0) + (g.worms.big or 0) + (g.worms.behemoth or 0) <= 2 and "戦車で落とせる" or "レーザーの前線が要る")
 end
 rcon.print("汚染が届いて群れを出し続けている巣 " .. #list .. " か所（汚染の濃い順）: " .. table.concat(o, "、"))
