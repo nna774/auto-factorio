@@ -35,7 +35,8 @@
   act.py bottleneck [品名] [--want N]
                                 その品（省くと研究所）から材料をさかのぼり、詰まっている所と理由を出す。--want で 1 分 N 個に要る台数も
   act.py rate [--1m] [品名か液体 ...] その品の 1 分あたりの生産・消費（直近 10 分）。省くと板・中間品・研究パックなど
-  act.py belts <品名>           その品がどのベルトに何個のっているか、多い所から（手で拾う場所や、たまっている所を探す時に）
+  act.py mines [鉱石]           鉱山ごとに、掘削機の台数と状態・1 分に掘れる数・残り・近くの箱の数と、掘る量と運び出しのどちらが上限か
+act.py belts <品名>           その品がどのベルトに何個のっているか、多い所から（手で拾う場所や、たまっている所を探す時に）
   act.py peek <x> <y> | peek X,Y [X,Y ...]
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
   act.py check '<json tasks>'   do に渡す予定の place・walk を先に確かめる（置けない物とふさいでいる物、足りない材料、立てない行き先）
@@ -89,7 +90,7 @@ ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
             "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop", "hub_request": "hub_request",
             "hub_untrash": "hub_untrash", "filter": "filter", "aim": "aim"}
-PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "weak", "raid", "belt_down", "trains", "research", "carried")
+PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "weak", "raid", "belt_down", "trains", "research", "carried", "mines")
 PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "halt", "drop", "hub_request", "hub_untrash")},
                 **{k: k for k in ("insert", "set_bar", "chest_request", "pad_request", "station", "train")}}
 
@@ -1931,6 +1932,8 @@ if __name__ == "__main__":
         known = r.lua(f'rcon.print(prototypes.item[ {lua_str(sys.argv[2])} ] and 1 or 0)').strip() == "1"
         print(r.lua(Path(__file__).with_name("belts.lua").read_text().replace("ITEM", lua_str(sys.argv[2]), 1)).strip()
               if known else f"{sys.argv[2]} という品はない")
+    elif cmd == "mines":
+        print(r.lua(Path(__file__).with_name("mines.lua").read_text().replace("ITEM", lua_str(sys.argv[2] if len(sys.argv) > 2 else ""), 1)).strip())
     elif cmd == "states":
         # states [名前か型 ...]: 建物の種類ごとに、状態別の台数（かまどの列の working / no_ingredients など）
         kinds = sys.argv[2:] or ["furnace", "assembling-machine", "mining-drill", "lab"]

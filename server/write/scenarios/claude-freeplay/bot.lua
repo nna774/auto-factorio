@@ -2087,7 +2087,7 @@ end
 
 -- train: {type="train", position, schedule={{station="油田", wait={{type="full"},{type="time",ticks=5400,compare="or"}}}, ...}, manual=false}
 -- 機関車のそばの列車の時刻表を決め、自動運転にする（manual=true で手動に戻す）。wait の type は full・empty・time・inactivity、
--- 液体や品の量で待つなら {type="fluid_count", fluid="crude-oil", count=10000}（item_count なら item=...、comparator 既定は ≥）
+-- 液体や品の量で待つなら {type="fluid_count", fluid="crude-oil", count=10000}（item_count なら item=...、comparator 既定は ≥、count が 0 なら =）
 handlers.train = function(c, task)
   local loco = surface_of(c, task).find_entities_filtered { position = pos_of(task.position), radius = 4, type = { "locomotive", "cargo-wagon", "fluid-wagon" }, force = c.force, limit = 1 }[1]
   if not loco then return finish(task, false, "no train near " .. serpent.line(task.position)) end
@@ -2100,7 +2100,7 @@ handlers.train = function(c, task)
         local wc = { type = cond.type, compare_type = cond.compare or "and", ticks = cond.ticks }
         if cond.fluid or cond.item then
           wc.condition = { first_signal = { type = cond.fluid and "fluid" or "item", name = cond.fluid or cond.item },
-            comparator = cond.comparator or "≥", constant = cond.count or 0 }
+            comparator = cond.comparator or ((cond.count or 0) == 0 and "=" or "≥"), constant = cond.count or 0 }
         end
         w[#w + 1] = wc
       end
