@@ -22,6 +22,12 @@ for _, t in pairs(s.find_entities_filtered{force = f, type = {"ammo-turret", "el
   if why then bad[why] = (bad[why] or 0) + 1 end
 end
 rcon.print("立っているタレット: " .. line(live) .. (next(bad) and "（" .. line(bad) .. "）" or ""))
+local flames = {}
+for _, t in pairs(s.find_entities_filtered{force = f, type = "fluid-turret", position = {x, y}, radius = r}) do
+  local oil = t.get_fluid(1)
+  flames[#flames + 1] = string.format("(%g, %g) 倒した数 %d・%s", t.position.x, t.position.y, t.kills, oil and string.format("%s %.0f", oil.name, oil.amount) or "油なし")
+end
+if #flames > 0 then rcon.print("火炎放射タレット: " .. table.concat(flames, "、")) end
 local marks = {}
 for _, g in pairs(s.find_entities_filtered{type = "entity-ghost", force = f, position = {x, y}, radius = r}) do marks[g.ghost_name] = (marks[g.ghost_name] or 0) + 1 end
 rcon.print("まだ建っていない印: " .. line(marks))

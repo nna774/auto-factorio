@@ -91,9 +91,10 @@ def main():
     print(f"{ep}: 今の見込み {mmss(talk + action)}（セリフ {mmss(talk)}＋セリフに重ならない操作 {mmss(action)}）")
     still = sum(s for s, _ in stopped)
     print(f"  絵が止まっている時間 {mmss(still)}（{still / max(talk + action, 1):.0%}。{STILL_MAX:.0%} 以下が目安）")
-    long = [(s, i) for s, i in sorted(stopped, reverse=True) if s >= STILL_LONG]
+    over = still / max(talk + action, 1) > STILL_MAX
+    long = [(s, i) for s, i in sorted(stopped, reverse=True) if over or s >= STILL_LONG]
     if long:
-        print(f"  {STILL_LONG} 秒以上止まるセリフ {len(long)} 本。長い順:")
+        print("  絵が止まる長さの上位（ここから縮める）:" if over else f"  {STILL_LONG} 秒以上止まるセリフ {len(long)} 本。長い順:")
         for s, i in long[:15]:
             print(f"    {s:.0f} 秒 [{says[i]['tick']}] {says[i]['text'][:30]}…")
     quiet = [(s, i) for s, i in sorted(silent, reverse=True) if s >= SILENT_LONG]

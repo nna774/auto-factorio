@@ -42,6 +42,9 @@ class Plant:
         for x in self.machines.values():
             x["makes"] = {p["name"]: p["amount"] * x.get("speed", 0) for p in
                           aslist(x.get("products") or self.recipes.get(x.get("recipe"), {}).get("products"))}
+            # ドラム缶から出すだけで、液体の元ではない
+            if (x.get("recipe") or "").startswith("empty-"):
+                x["makes"] = {}
             x["share"] = self.shares(x)
         self.preds = defaultdict(list)
         for a, outs in edges.items():

@@ -38,7 +38,8 @@
   act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物、ロボットの届かない箱と印、建物の上で点滅する印（弾・燃料・電気がない）、掘る所のない掘削機、使わない品をつかんで止まった腕、壊されて印も残っていない所、片方の車線だけ満杯のベルト、降ろしきれない駅、端数で止まったロケット
   act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）
   act.py weak [数]              設備の外れのうち、巣のある側を守るタレットが少ない所から（既定 15 か所）。星を離れる前に見る
-  act.py raid X,Y [半径]        襲われている所の様子（虫・立っているタレット・建っていない印・建設ロボットの仕事。既定 60 マス）
+  act.py weak X,Y 半径 [数]     その範囲の中だけ
+  act.py raid X,Y [半径]        襲われている所の様子（虫・立っているタレット・火炎放射の倒した数と油・建っていない印・建設ロボットの仕事。既定 60 マス）
   act.py belt_down X,Y          そのベルトを下流へ終わりまでたどり、曲がり角・分配器・枝と、車線の中身を出す
   act.py platform [名前]        宇宙プラットフォームの様子（状態・足場の広さ・荷物・設備・まだ建っていない印と足りない荷物）
   act.py --on <名前> [--look X,Y] <命令> ...
@@ -454,6 +455,10 @@ def update_hud(r, st, look=None):
                  "surface": r.lua("rcon.print(game.surfaces[1].name)").strip()}
         data["inv"] = json.loads(r.lua(DEPOT_LUA % (LOOK["x"], LOOK["y"]) if ON in PLANETS else HUB_LUA).strip() or "[]") or []
     r.lua(HUD_LUA % lua_str(json.dumps(data, ensure_ascii=False)))
+    # 止まっている間は bot.lua が窓を動かさず、見出しだけ先に変わる（ユーザーが第 61 話の窓を見て気づいた）
+    if not look:
+        go = f'p.centered_on=nil p.teleport({{{LOOK["x"]},{LOOK["y"]}}}, game.surfaces[1])' if ON else 'p.centered_on=remote.call("claude","character")'
+        r.lua('local p=game.players[1] if game.tick_paused and p and p.connected and p.controller_type==defines.controllers.spectator then ' + go + ' end')
 
 
 SHOT_EVERY_TICKS = 4 if TOUR else 8  # 4 倍速（ツアーは 2 倍速）で動画の 1 秒に 30 コマ
@@ -883,6 +888,16 @@ def belt_touch(r, tasks, refuse=False):
         print(why)
     if out["flow"]:
         print(f"今あるベルトの終わりが、新しい線の途中へ流れ込む: {out['flow']}。つなぐ気がないなら、1 マス外すか離して通す")
+
+
+def pipe_touch(r, tasks):
+    """新しい管が、前の工事で残った別の液体の管とくっつく所（第 61 話で、溶けた鉄と銅がつながりかけた）"""
+    pipes = [t["position"] for t in tasks if t.get("type") in ("place", "ghost") and t.get("name") == "pipe" and isinstance(t.get("position"), list)]
+    if not pipes:
+        return
+    gone = [t["position"] for t in tasks if t.get("type") in ("mine", "unbuild") and isinstance(t.get("position"), list)]
+    if out := r.lua(Path(__file__).with_name("pipe_touch.lua").read_text().replace("ARGS", lua_str(json.dumps({"pipes": pipes, "gone": gone})), 1)).strip():
+        print(out)
 
 
 def refuse_unknown_keys(tasks):
@@ -1328,6 +1343,7 @@ if __name__ == "__main__":
         nudge_bar(named(tasks))
         nudge_side_loads(named(tasks))
         belt_touch(r, named(tasks), refuse=True)
+        pipe_touch(r, named(tasks))
         nudge_out_of_net(r, named(tasks))
         free = disk_free_gb()
         if free < DISK_STOP_GB:
@@ -1886,8 +1902,15 @@ if __name__ == "__main__":
         radius = float(sys.argv[3]) if len(sys.argv) > 3 else 150
         print(r.lua(Path(__file__).with_name("nests.lua").read_text().replace("XYR", f"{x}, {y}, {radius}", 1)).strip())
     elif cmd == "weak":
-        n = int(sys.argv[2]) if len(sys.argv) > 2 else 15
-        print(r.lua(Path(__file__).with_name("weak.lua").read_text().replace("MAX", str(n), 1)).strip())
+        args = sys.argv[2:]
+        near = next((a for a in args if "," in a), None)
+        rest = [int(a) for a in args if a != near]
+        if near and not rest:
+            sys.exit("使い方: act.py weak [数] か act.py weak X,Y 半径 [数]")
+        x, y = (float(v) for v in near.split(",")) if near else (0, 0)
+        n = rest[near is not None] if len(rest) > (near is not None) else 15
+        code = Path(__file__).with_name("weak.lua").read_text().replace("NEAR", f"{{{x}, {y}, {rest[0]}}}" if near else "nil", 1)
+        print(r.lua(code.replace("MAX", str(n), 1)).strip())
     elif cmd == "raid":
         if len(sys.argv) < 3:
             sys.exit("使い方: act.py raid X,Y [半径]")
@@ -1913,6 +1936,7 @@ if __name__ == "__main__":
         nudge_bar(tasks)
         nudge_side_loads(tasks)
         belt_touch(r, tasks)
+        pipe_touch(r, tasks)
         nudge_out_of_net(r, tasks)
         places = [t for t in tasks if t.get("type") == "place"]
         walks = [t for t in tasks if t.get("type") == "walk"]

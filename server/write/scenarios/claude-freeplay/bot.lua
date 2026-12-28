@@ -1278,7 +1278,7 @@ end
 handlers.unbuild = function(c, task)
   local s = surface_of(c, task)
   for _, e in pairs(s.find_entities_filtered { position = pos_of(task.position), radius = 0.8, force = c.force }) do
-    if e.type ~= "space-platform-hub" and (not task.name or e.name == task.name or (e.type == "entity-ghost" and e.ghost_name == task.name)) then
+    if e.type ~= "space-platform-hub" and e.type ~= "fire" and e.type ~= "stream" and e.type ~= "corpse" and (not task.name or e.name == task.name or (e.type == "entity-ghost" and e.ghost_name == task.name)) then
       local what = (e.type == "entity-ghost" or e.type == "tile-ghost") and "mark removed: " .. e.ghost_name or "marked for removal: " .. e.name
       local ok = true
       if e.type == "entity-ghost" or e.type == "tile-ghost" then e.destroy() else ok = e.order_deconstruction(c.force) end

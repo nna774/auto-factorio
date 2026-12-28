@@ -21,7 +21,9 @@ for _, e in pairs(s.find_entities_filtered{force = "enemy", type = "unit-spawner
 end
 local DIR = {[0] = "東", "南東", "南", "南西", "西", "北西", "北", "北東"}
 local out = {}
+local only = NEAR
 for _, c in pairs(list) do
+  if not only or (c.x - only[1]) ^ 2 + (c.y - only[2]) ^ 2 <= only[3] ^ 2 then
   local worst
   for d = 0, 7 do
     local ux, uy = math.cos(d * math.pi / 4), math.sin(d * math.pi / 4)
@@ -51,6 +53,7 @@ for _, c in pairs(list) do
     end
   end
   if worst then worst.c = c out[#out + 1] = worst end
+  end
 end
 table.sort(out, function(a, b) if a.force ~= b.force then return a.force < b.force end return a.c.n > b.c.n end)
 rcon.print("設備の外れのうち、巣のある側を守るタレットが少ない所から（25 マス以内の数。地図に出ている巣だけ。群れがここへ来るとは限らない）")
