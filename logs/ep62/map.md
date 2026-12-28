@@ -1,0 +1,119 @@
+# 工場の地図（tick 5332128）
+
+- キャラクター: (47.5, 412.5)
+- 手持ち: carbon×507、transport-belt×94、electronic-circuit×86、stone-wall×81、copper-ore×26、steel-plate×24、stone×20、iron-plate×20、oxide-asteroid-chunk×18、fast-inserter×15、pipe×13、metallic-asteroid-chunk×12、low-density-structure×11、electric-mining-drill×10、advanced-circuit×10、medium-electric-pole×9、stone-brick×9、electric-engine-unit×9、long-handed-inserter×8、engine-unit×8、gun-turret×8、inserter×7、repair-pack×7、processing-unit×6、assembling-machine-2×4、space-platform-foundation×3、underground-belt×2、coal×2、iron-ore×2、asteroid-collector×2、wooden-chest×1、iron-chest×1、big-electric-pole×1、solar-panel×1、assembling-machine-1×1、laser-turret×1
+- 研究中: inserter-capacity-bonus-6（6%）
+- 研究所: 28 台（動いている 14 台）。全部動けば 1 分に automation-science-pack 162、logistic-science-pack 162、chemical-science-pack 162、production-science-pack 162 個使う（パックの生産がこれより少なければパックが律速、多ければ研究所が律速）
+- 研究済み: advanced-circuit、advanced-combinators、advanced-material-processing、advanced-material-processing-2、advanced-oil-processing、automated-rail-transportation、automation、automation-2、automation-3、automation-science-pack、automobilism、battery、battery-equipment、belt-immunity-equipment、big-mining-drill、braking-force-1、braking-force-2、braking-force-3、bulk-inserter、calcite-processing、chemical-science-pack、circuit-network、concrete、construction-robotics、defender、discharge-defense-equipment、distractor、effect-transmission、efficiency-module、electric-energy-accumulators、electric-energy-distribution-1、electric-energy-distribution-2、electric-engine、electric-mining-drill、electronics、elevated-rail、energy-shield-equipment、engine、exoskeleton-equipment、explosive-rocketry、explosives、fast-inserter、flamethrower、flammables、fluid-handling、fluid-wagon、follower-robot-count-1、follower-robot-count-2、follower-robot-count-3、foundry、gate、gun-turret、heavy-armor、inserter-capacity-bonus-1、inserter-capacity-bonus-2、inserter-capacity-bonus-3、inserter-capacity-bonus-4、inserter-capacity-bonus-5、lamp、land-mine、landfill、laser、laser-shooting-speed-1、laser-shooting-speed-2、laser-shooting-speed-3、laser-shooting-speed-4、laser-shooting-speed-5、laser-turret、laser-weapons-damage-1、laser-weapons-damage-2、laser-weapons-damage-3、laser-weapons-damage-4、laser-weapons-damage-5、logistic-robotics、logistic-science-pack、logistic-system、logistics、logistics-2、logistics-3、low-density-structure、lubricant、military、military-2、military-3、military-4、military-science-pack、mining-productivity-1、mining-productivity-2、modular-armor、modules、night-vision-equipment、nuclear-fuel-reprocessing、nuclear-power、oil-gathering、oil-processing、personal-laser-defense-equipment、personal-roboport-equipment、physical-projectile-damage-1、physical-projectile-damage-2、physical-projectile-damage-3、physical-projectile-damage-4、physical-projectile-damage-5、planet-discovery-vulcanus、plastics、power-armor、processing-unit、production-science-pack、productivity-module、quality-module、radar、railway、refined-flammables-1、refined-flammables-2、refined-flammables-3、repair-pack、research-speed-1、research-speed-2、research-speed-3、research-speed-4、research-speed-5、robotics、rocket-fuel、rocket-silo、rocketry、solar-energy、solar-panel-equipment、space-platform、space-platform-thruster、space-science-pack、speed-module、steam-power、steel-axe、steel-processing、stone-wall、stronger-explosives-1、stronger-explosives-2、stronger-explosives-3、sulfur-processing、tank、toolbelt、tungsten-carbide、uranium-mining、uranium-processing、utility-science-pack、weapon-shooting-speed-1、weapon-shooting-speed-2、weapon-shooting-speed-3、weapon-shooting-speed-4、weapon-shooting-speed-5、worker-robots-speed-1、worker-robots-speed-2、worker-robots-storage-1、worker-robots-storage-2
+- 電柱: 1067 本
+- 発電 (-395.5, -455.5) のあたりの電力網: 使用 98.0MW / 出せる量 137.0MW（72%）、発電機 116 台（うち 8 台は蒸気が来ていない。出せる量に数えていない）、太陽光 7 枚
+- 発電 (281.5, 528.5) のあたりの電力網: 使用 0.0MW / 出せる量 0.0MW、発電機 1 台（うち 1 台は蒸気が来ていない。出せる量に数えていない）
+- 石炭（直近 10 分の 1 分あたり）: 作る 922 / 使う 1003（【足りない。このままだと停電する】）
+- 発電の注意: 燃料切れのボイラー 5 / 全 59 台、電気が足りない設備 1 台（「出せる量」は、ボイラーに燃料がある時の数）
+- 箱の在庫（近ければ手で作るよりここから `take` する）: copper-ore 計 25011（1600 個 (255.5, 217.5)、1600 個 (254.5, 217.5)、1600 個 (256.5, 217.5)、…） / uranium-ore 計 18808（2400 個 (-524.5, -438.5)、2400 個 (-523.5, -438.5)、2400 個 (-55.5, -80.5)、…） / iron-ore 計 13529（1538 個 (89.5, 31.5)、1480 個 (89.5, 29.5)、1268 個 (45.5, 59.5)、…） / coal 計 5456（1600 個 (-67.5, -98.5)、1600 個 (-67.5, -84.5)、1100 個 (35.5, 0.5)、…） / concrete 計 1700（1600 個 (-53.5, -49.5)、100 個 (80.5, -24.5)） / landfill 計 939（528 個 (45.5, 60.5)、411 個 (-35.5, -64.5)） / electric-engine-unit 計 802（800 個 (20.5, 0.5)、2 個 (18.5, 5.5)） / firearm-magazine 計 397（367 個 (80.5, -26.5)、30 個 (80.5, -24.5)） / wood 計 370（370 個 (45.5, 60.5)） / stone 計 336（237 個 (45.5, 60.5)、99 個 (80.5, -26.5)） / sulfur 計 333（204 個 (44.5, -3.5)、79 個 (80.5, -26.5)、50 個 (-70.5, -79.5)） / fast-transport-belt 計 300（300 個 (68.5, 23.5)） / iron-plate 計 217（200 個 (67.5, 36.5)、17 個 (80.5, -24.5)） / piercing-rounds-magazine 計 203（203 個 (80.5, -24.5)） / depleted-uranium-fuel-cell 計 156（156 個 (-11.5, 65.5)） / carbon 計 139（139 個 (-531.5, -430.5)） / barrel 計 60（60 個 (-511.5, -408.5)） / carbonic-asteroid-chunk 計 59（30 個 (45.5, 61.5)、29 個 (45.5, 58.5)） / underground-belt 計 51（50 個 (61.5, 32.5)、1 個 (80.5, -26.5)） / flying-robot-frame 計 50（50 個 (-72.5, -70.5)） / efficiency-module 計 50（50 個 (19.5, -8.5)） / engine-unit 計 50（50 個 (30.5, -7.5)） / iron-gear-wheel 計 49（49 個 (16.5, 18.5)） / stone-furnace 計 34（34 個 (45.5, 60.5)） / metallic-asteroid-chunk 計 32（32 個 (45.5, 57.5)） / burner-inserter 計 21（21 個 (45.5, 60.5)） / steel-plate 計 19（11 個 (67.5, 0.5)、8 個 (80.5, -24.5)） / assembling-machine-1 計 17（17 個 (61.5, 35.5)） / plastic-bar 計 17（17 個 (80.5, -26.5)） / transport-belt 計 11（11 個 (80.5, -26.5)） / pipe 計 11（11 個 (80.5, -26.5)） / wooden-chest 計 8（8 個 (80.5, -26.5)） / electronic-circuit 計 5（4 個 (15.5, -15.5)、1 個 (11.5, 19.5)） / chemical-science-pack 計 4（4 個 (80.5, -26.5)） / small-electric-pole 計 3（3 個 (80.5, -26.5)） / logistic-science-pack 計 2（2 個 (80.5, -26.5)） / advanced-circuit 計 2（2 個 (80.5, -24.5)） / heavy-armor 計 1（1 個 (-531.5, -430.5)） / storage-tank 計 1（1 個 (80.5, -26.5)）
+
+## 止まっている・詰まっている設備
+
+- 石炭切れのボイラー 5 台: (-62.5, 36)、(-62.5, 41)、(-58.5, 36)、(-58.5, 41)、(281.5, 532)（石炭のベルトと分配器の優先を見る）
+- 掘り尽くした掘削機 2 台（もう何も掘れない。近くを通る時に `mine` で外し、新しい鉱山で使う）: (-146.5, -114.5)、(47.5, 475.5)
+- assembling-machine-2: full_output 43 台 (-225.5, 60.5)、(-223.5, 85.5)、(-84.5, -76.5)、(-75.5, -70.5)、…
+- assembling-machine-1: full_output 21 台 (-225.5, 66.5)、(-46.5, -47.5)、(-48.5, -24.5)、(6.5, 29.5)、…
+- electric-mining-drill (-209.5, 76.5): waiting_for_space_in_destination（落とし先のベルト: 左 stone×3 / 右 stone×4）
+- electric-mining-drill (-52.5, -64.5): waiting_for_space_in_destination（落とし先のベルト: 左 空 / 右 stone×4）
+- electric-mining-drill (-47.5, -62.5): waiting_for_space_in_destination（落とし先のベルト: 左 stone×4 / 右 空）
+- electric-mining-drill (47.5, 458.5): waiting_for_space_in_destination（落とし先のベルト: 左 iron-ore×4 / 右 iron-ore×4）
+- electric-mining-drill (51.5, 461.5): waiting_for_space_in_destination（落とし先のベルト: 左 iron-ore×4 / 右 iron-ore×4）
+- electric-mining-drill (283.5, 222.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (286.5, 222.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (283.5, 225.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (283.5, 229.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (286.5, 225.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (286.5, 229.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (286.5, 236.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (290.5, 222.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (304.5, 218.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×2 / 右 copper-ore×2）
+- electric-mining-drill (290.5, 225.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (290.5, 229.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (290.5, 236.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×3）
+- electric-mining-drill (293.5, 225.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×5 / 右 copper-ore×4）
+- electric-mining-drill (293.5, 229.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×5 / 右 copper-ore×4）
+- electric-mining-drill (293.5, 236.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (297.5, 225.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (297.5, 229.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (297.5, 236.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×3）
+- electric-mining-drill (300.5, 225.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (300.5, 229.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (304.5, 225.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (304.5, 229.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (307.5, 225.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (307.5, 229.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×4 / 右 copper-ore×4）
+- electric-mining-drill (311.5, 225.5): waiting_for_space_in_destination（落とし先のベルト: 左 copper-ore×1 / 右 copper-ore×4）
+- assembling-machine-3: full_output 10 台 (-95.5, -97.5)、(-91.5, -93.5)、(-2.5, -29.5)、(49.5, -11.5)、…
+- chemical-plant: full_output 5 台 (-95.5, -83.5)、(-86.5, -90.5)、(-70.5, -82.5)、(-67.5, -72.5)、…
+- oil-refinery (-75.5, -90.5): full_output
+- steel-furnace (-44, -56): no_fuel
+- steel-furnace (-44, -54): no_fuel
+- steel-furnace (43, 3): no_fuel
+- steel-furnace (-44, -52): full_output
+- steel-furnace (-44, -50): full_output
+- steel-furnace (-43, -48): full_output
+- stone-furnace (-43, -46): full_output
+- steam-engine: no_input_fluid 9 台 (-62.5, 27.5)、(-62.5, 32.5)、(-58.5, 27.5)、(-58.5, 32.5)、…
+- boiler: no_fuel 5 台 (-62.5, 36)、(-62.5, 41)、(-58.5, 36)、(-58.5, 41)、…
+- steel-furnace: no_ingredients 20 台 (-3, -51)、(-3, -49)、(-3, -47)、(-2, -19)、…
+- electric-furnace (58.5, -36.5): no_ingredients
+- electric-furnace: full_output 7 台 (59.5, -43.5)、(46.5, 416.5)、(46.5, 437.5)、(115.5, -15.5)、…
+- radar (277.5, 524.5): no_power
+- 燃料が残り 3 個未満: boiler 4 台（(-76.5, 36)、(-76.5, 41)、(-54.5, 36)、(-54.5, 41)）
+- 基地のそばの巣 40 か所（汚染が届いている巣は襲撃の群れを出し続ける。片付けると襲撃が減る）: (-576, -320) 巣 6・新しくできた・建物から 94 マス、(-576, -288) 巣 5・新しくできた・建物から 117 マス、(288, 320) 巣 4・汚染 4・建物から 69 マス、(128, 576) 巣 2・汚染 4・建物から 96 マス、(224, 448) 巣 5・汚染 3・建物から 65 マス、(256, 320) 巣 3・汚染 3・建物から 73 マス、(-256, 160) 巣 5・汚染 2・建物から 82 マス、(96, -288) 巣 1・汚染 1・建物から 61 マス、(288, 288) 巣 1・汚染 1・建物から 66 マス、(256, 288) 巣 1・汚染 1・建物から 72 マス
+- 上限のない供給チェストに 1000 個以上たまっている（`set_bar` で上限を付け、余りは使う所へ回す）: uranium-238 3107 (-61.5, -80.5)、uranium-238 3144 (-61.5, -76.5)、uranium-238 2364 (-44.5, -81.5)、uranium-238 3106 (-44.5, -77.5)、steel-plate 3383 (89.5, 25.5)
+- 床に落ちている物 172 個（`clear` に `"items":true` を付けると、ロボットが拾う）: coal 102（例 (-115, -109)）、copper-ore 21（例 (-3.5, -84.5)）、firearm-magazine 12（例 (-9.5, -92.5)）、iron-ore 7（例 (24.5, -12.5)）、stone 4（例 (-220.5, 59.5)）、steel-plate 4（例 (-9.5, -20.5)）、iron-plate 4（例 (17.5, 8.5)）、pipe 3（例 (-8.5, -22.5)）
+- 壁の外にある設備 5 個（基地のまわりだけ数える。タレット・電柱・ベルト・パイプ・線路は除く。壁で囲うか、中へ移す）: (80, 40) のあたり 3 個（roboport・passive-provider-chest・fast-inserter）、(0, -160) のあたり 2 個（passive-provider-chest・roboport）
+- 壁の端 55 か所（壁が途切れている所。門・水辺・建物でふさがっていなければ穴）: (-528.5, -434.5)、(-526.5, -434.5)、(-524.5, -434.5)、(-367.5, -480.5)、(-364.5, -480.5)、(-371.5, -467.5)、(-368.5, -467.5)、(-170.5, -108.5)、(-163.5, -103.5)、(-158.5, -123.5)、(-144.5, -123.5)、(-144.5, -108.5)、(-130.5, -113.5)、(-100.5, -113.5)、(-91.5, -100.5)、(-75.5, -103.5)、(-71.5, -103.5)、(-87.5, -73.5)、(-85.5, -78.5)、(-85.5, -73.5)、…
+- ベルトが途切れている疑い 32 か所（終わりの 2〜3 マス先に別のベルトがある）: (-218.5, 58.5)、(-210.5, 56.5)、(-6.5, -38.5)、(-5.5, -47.5)、(-6.5, -4.5)、(-5.5, -27.5)、(-5.5, -20.5)、(1.5, -33.5)、(5.5, -54.5)、(17.5, -26.5)、(19.5, -9.5)、(19.5, -7.5)、(7.5, 16.5)、(6.5, 26.5)、(30.5, 21.5)
+- 速いのに意味のないベルト 15 か所（入る量が、1 つ遅いベルトでも足りる。先に入る側を増やすか、外して別の所で使う。急がない）: fast-transport-belt 11 個 (95.5, -25.5)〜(95.5, -15.5)（入る量は最大でも 1 分 403 個）、fast-transport-belt 10 個 (-151.5, -121.5)〜(-151.5, -112.5)（入る量は最大でも 1 分 691 個）、fast-underground-belt 8 個 (-14.5, -2.5)〜(-14.5, -22.5)（入る量は最大でも 1 分 403 個）、fast-transport-belt 8 個 (-158.5, -108.5)〜(-147.5, -108.5)（入る量は最大でも 1 分 345 個）、fast-transport-belt 5 個 (31.5, 11.5)〜(26.5, 7.5)（入る量は最大でも 1 分 900 個）、fast-transport-belt 4 個 (65.5, 446.5)〜(66.5, 444.5)（入る量は最大でも 1 分 900 個）
+- 2 種類以上が来る車線 3 か所（混ざり始める所。今は乗っていなくても、つながりから来うる物。1 車線 1 種類に組み替える。T 字・十字で合流させる）:
+  - (82.5, 421.5) 東向きの車線 2: iron-ore（掘削機 (74.5, 452.5)・掘削機 (74.5, 459.5)・掘削機 (74.5, 466.5)）、steel-plate（インサーター (58.5, 427.5)・インサーター (58.5, 434.5)・インサーター (58.5, 437.5)）
+  - (82.5, 421.5) 東向きの車線 1: iron-ore（掘削機 (70.5, 452.5)・掘削機 (70.5, 459.5)・掘削機 (70.5, 466.5)）、steel-plate（インサーター (58.5, 419.5)）
+  - (39.5, 29.5) 東向きの左の車線: chemical-science-pack（インサーター (30.5, -15.5)）、production-science-pack（インサーター (68.5, -45.5)・インサーター (74.5, -47.5)・インサーター (81.5, -46.5)）
+- タレットの射程（18 マス）が届いていない壁 1324 枚。あたり: (48, 480) 52 枚、(-16, 48) 47 枚、(48, 464) 39 枚、(80, 480) 36 枚、(96, 448) 33 枚、(-208, 96) 32 枚、(0, 480) 32 枚、(48, 448) 31 枚、(112, -16) 31 枚、(80, 448) 30 枚、(64, 480) 29 枚、(96, 464) 29 枚、(-112, -112) 27 枚、(112, -32) 25 枚、(-112, 0) 24 枚（壁の内側 2〜3 マスにタレットを足す）
+- 地面に落とす・地面から取る掘削機とインサーター 49 台（置き場所か向きの間違い。直すか外す）: inserter (-223.5, 59.5)、inserter (-223.5, 61.5)、fast-inserter (-219.5, 59.5)、fast-inserter (-219.5, 62.5)、inserter (-223.5, 65.5)、inserter (-223.5, 67.5)、fast-inserter (-219.5, 65.5)、fast-inserter (-219.5, 68.5)、inserter (-145.5, -124.5)、fast-inserter (-109.5, -90.5)、fast-inserter (-106.5, -90.5)、fast-inserter (-93.5, -97.5)、fast-inserter (-91.5, -95.5)、fast-inserter (-77.5, -77.5)、fast-inserter (-79.5, 46.5)
+- 空で、インサーターもつながっていない箱 5 個（使っていないなら拾う）: wooden-chest (-14.5, 61.5)、iron-chest (14.5, -21.5)、iron-chest (7.5, 19.5)、iron-chest (22.5, 13.5)、wooden-chest (27.5, 23.5)
+- インサーターで弾が届いていない（手で入れる）タレット 119 台。あたり: (160, -256) 16 台、(256, 512) 6 台、(-544, -416) 5 台、(-352, -480) 5 台、(-512, -416) 4 台、(-32, -32) 4 台、(-32, 0) 4 台、(96, 64) 4 台、(96, 96) 4 台、(-512, -448) 3 台（弾のベルトを引いてインサーターで入れる）
+- 弾倉が 5 個より少ないタレット 1 台（遠出の前に足す）: (90, 423) 3 個
+- インサーターはあるのに、つながりの先に弾の元がないタレット 37 台（弾のベルトの途切れ・別の物の車線から取っている）: (-228, 77)、(-223, 55)、(-213, 55)、(-201, 58)、(-201, 69)、(-167, -105)、(-166, -103)、(-167, -100)、(-164, -118)、(-164, -113)、(-165, -107)、(-164, -98)、(-161, -103)、(-158, -103)、(-157, -98)（`act.py trace x,y` でたどる）
+- 壊されたまま置き直していない建物 133 個: electric-mining-drill (70.5, 448.5)（east）、gun-turret (20, -163)（east）、gun-turret (19, -159)（east）、gun-turret (15, -167)（east）、gun-turret (11, -163)（east）、gun-turret (4, -197)（east）、gun-turret (4, -194)（east）、gun-turret (-86, -108)（north）、gun-turret (-83, -108)（north）、gun-turret (-109, -106)（east）、gun-turret (-125, -106)（east）、gun-turret (31, 474)（north）、gun-turret (31, 476)（west）、gun-turret (31, 478)（west）、gun-turret (31, 487)（west）、gun-turret (31, 485)（west）、gun-turret (31, 481)（west）、gun-turret (31, 483)（west）、gun-turret (31, 472)（west）、construction-robot (34, 474)（north）、laser-turret (23, 480)（west）、laser-turret (23, 476)（west）、laser-turret (23, 478)（west）、laser-turret (79, -216)（east）、laser-turret (81, -216)（north）、laser-turret (83, -216)（north）、laser-turret (88, -226)（north）、laser-turret (86, -226)（north）、gun-turret (272, 529)（south）、gun-turret (275, 528)（south）、construction-robot (-141.5, -124.5)（north）、construction-robot (-142.5, -124.5)（north）、construction-robot (-141.5, -125)（north）、construction-robot (-141.5, -125)（north）、construction-robot (91.5, 437.5)（north）、construction-robot (91.5, 437.5)（north）、construction-robot (90, 438.5)（north）、construction-robot (91.5, 438.5)（north）、construction-robot (91.5, 439.5)（north）、construction-robot (91.5, 438.5)（north）、…
+- 鋼を焼いているかまど: (-2, -4)、(-2, -2)、(25, -4)、(25, -2)、(25, 0)、(25, 2)、(43, -6)、(43, -1)、(43, 1)、(43, 3)、(42.5, 419.5)、(42.5, 422.5)、(42.5, 427.5)、(42.5, 430.5)、(42.5, 434.5)、(56.5, 419.5)、(56.5, 422.5)、(56.5, 427.5)、(56.5, 430.5)、(56.5, 434.5)、(56.5, 437.5)、(93, -39)、(95, -39)、(74, 1)、(74, 6)、(76, 1)、(76, 6)、(78, 1)、(78, 6)、(80, 1)、(80, 6)、(82, 1)、(82, 6)、(84, 1)、(84, 6)、(86, 1)、(86, 6)、(88, 1)、(88, 6)、(90, 6)、(97, -39)、(99, -39)、(101, -39)、(98.5, -25.5)、(98.5, -22.5)、(98.5, -19.5)、(98.5, -16.5)、(98.5, -13.5)、(98.5, -10.5)、(98.5, -7.5)、(98.5, -4.5)、(98.5, -1.5)、(98.5, 1.5)、(98.5, 4.5)、(98.5, 7.5)（鋼の作業場でないなら、燃料のインサーターが鉄板を入れている）
+
+## 敵（キャラクターから 200 マス以内の表示済みの範囲と、今レーダーに映っている範囲）
+
+- 群れ (-109.5, 367.5): 82 匹（big-spitter×32、medium-spitter×31、big-biter×12、medium-biter×7）
+- 群れ (271.5, 305.5): 58 匹（big-spitter×20、medium-spitter×18、big-biter×11、medium-biter×9）
+- 群れ (204.5, 469): 32 匹（medium-biter×9、big-spitter×9、big-biter×8、medium-spitter×6）
+- 群れ (-22.5, 208.5): 25 匹（medium-spitter×10、big-spitter×8、big-biter×4、medium-biter×3）
+- 群れ (231, 452): 16 匹（medium-spitter×5、big-biter×4、big-spitter×4、medium-biter×3）
+- 群れ (-237, 146): 15 匹（big-biter×9、medium-spitter×3、medium-biter×2、big-spitter×1）
+- 群れ (-88.5, 343): 14 匹（medium-spitter×5、medium-biter×4、big-biter×3、big-spitter×2）
+- 群れ (116, 569): 14 匹（big-biter×4、medium-spitter×4、medium-biter×3、big-spitter×3）
+- 群れ (-580.5, -324.5): 11 匹（medium-spitter×5、big-biter×4、big-spitter×2）
+- 群れ (-109.5, 333): 9 匹（big-biter×4、medium-biter×3、big-spitter×2）
+- 群れ (106, -296): 7 匹（medium-biter×5、big-biter×2）
+- 群れ (214, 446): 7 匹（medium-spitter×5、big-spitter×2）
+- 群れ (255, 307): 7 匹（big-spitter×4、medium-spitter×3）
+- 群れ (231, 443): 7 匹（medium-biter×4、big-biter×3）
+- 群れ (291, 302): 7 匹（big-spitter×4、medium-spitter×3）
+- 群れ (-82, 352): 6 匹（big-spitter×3、medium-spitter×3）
+- 群れ (60, -351): 3 匹（big-biter×2、big-spitter×1）
+- 群れ (-576, -324): 2 匹（medium-biter×2）
+- 群れ (161.5, 532): 1 匹（medium-spitter×1）
+- 群れ (201, 480): 1 匹（big-spitter×1）
+- 巣 (-96, 320) あたり: biter-spawner×1、big-worm-turret×1
+- 巣 (-96, 352) あたり: medium-worm-turret×4、small-worm-turret×2、spitter-spawner×2、big-worm-turret×1、biter-spawner×1
+- 巣 (-64, 352) あたり: spitter-spawner×1、medium-worm-turret×1
+- 巣 (96, 576) あたり: medium-worm-turret×3、small-worm-turret×2
+- 巣 (128, 544) あたり: medium-worm-turret×1
+- 巣 (128, 576) あたり: medium-worm-turret×4、small-worm-turret×1、biter-spawner×1、spitter-spawner×1、big-worm-turret×1
+- 巣 (224, 448) あたり: medium-worm-turret×4、biter-spawner×3、spitter-spawner×2
+- 巣 (256, 448) あたり: spitter-spawner×1
+
+（ほかの節: 止まっている・詰まっている設備・敵・採掘機・かまど・組立機・研究所・箱・発電・インサーター・ベルト・その他・見つけている資源。--section 名前 で見る。--full で全部）
