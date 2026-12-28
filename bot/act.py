@@ -907,7 +907,7 @@ def nudge_side_loads(tasks):
 
 def belt_touch(r, tasks, refuse=False):
     """今あるベルトとのぶつかり。隣の線の終わりから石炭や鉄が混ざり、地下の口をふつうのベルトで消した（第 57 話）"""
-    belts = [{k: t[k] for k in ("position", "direction", "underground") if k in t} for t in tasks
+    belts = [{k: t[k] for k in ("name", "position", "direction", "underground") if k in t} for t in tasks
              if t.get("type") in ("place", "ghost") and re.search(r"(transport|underground)-belt$", str(t.get("name")))
              and isinstance(t.get("position"), list) and t.get("direction", "north") in ("north", "east", "south", "west")]
     if not belts:
@@ -918,6 +918,11 @@ def belt_touch(r, tasks, refuse=False):
     out = json.loads(r.lua(Path(__file__).with_name("belt_touch.lua").read_text().replace("ARGS", lua_str(json.dumps({"belts": belts, "gone": gone})), 1)))
     if out["cut"]:
         why = f"地下ベルトの口 {out['cut']} を、ふつうのベルトで置き換えようとしている。地下の道が切れる。同じ速さの地下ベルトに替えるか、わざとなら先に mine・unbuild する"
+        if refuse:
+            sys.exit(why + "。何も積んでいない")
+        print(why)
+    if out["slow"]:
+        why = f"速いベルトの途中を遅い地下ベルトでくぐろうとしている: {out['slow']}。そこで流れが細る。前後のベルトと同じ速さの地下ベルト（赤なら fast-underground-belt）を使う。手持ちになければ先に作る"
         if refuse:
             sys.exit(why + "。何も積んでいない")
         print(why)

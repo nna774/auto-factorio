@@ -39,4 +39,29 @@ for _, t in pairs(a.belts) do
     end
   end
 end
-rcon.print(helpers.table_to_json{cut = table.concat(cut, "、"), flow = table.concat(flow, "、", 1, math.min(6, #flow))})
+local by = {}
+for _, t in pairs(a.belts) do by[key(t.position[1], t.position[2])] = t end
+local function speed(x, y)
+  local t = by[key(x, y)]
+  if t then return prototypes.entity[t.name] and prototypes.entity[t.name].belt_speed or 0 end
+  if gone[key(x, y)] then return 0 end
+  local b = belts_at(x, y)[1]
+  return b and (b.type == "entity-ghost" and b.ghost_prototype or b.prototype).belt_speed or 0
+end
+local slow = {}
+for _, t in pairs(a.belts) do
+  local p = prototypes.entity[t.name]
+  if t.underground == "input" and p and p.type == "underground-belt" then
+    local x, y, v = t.position[1], t.position[2], V[t.direction]
+    for k = 1, p.max_underground_distance do
+      local o = by[key(x + v[1] * k, y + v[2] * k)]
+      if o and o.name == t.name and o.underground == "output" and o.direction == t.direction then
+        if speed(x - v[1], y - v[2]) > p.belt_speed and speed(x + v[1] * (k + 1), y + v[2] * (k + 1)) > p.belt_speed then
+          slow[#slow + 1] = string.format("%s (%g, %g)", t.name, x, y)
+        end
+        break
+      end
+    end
+  end
+end
+rcon.print(helpers.table_to_json{slow = table.concat(slow, "、"), cut = table.concat(cut, "、"), flow = table.concat(flow, "、", 1, math.min(6, #flow))})

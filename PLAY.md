@@ -26,6 +26,7 @@
 
 - 操作は `python3 bot/act.py do '<JSON タスク列>'`。話してから動く時は `python3 bot/act.py do --say '<セリフ>' '<JSON タスク列>'` で 1 回にまとめる（`say` と `do` を別々に打つと呼び出しが倍になり、トークンを食う）。種類は walk / mine / craft / place / insert / take / recipe / repair / wait。
   - 地下ベルトは `place` に `"underground": "input"` / `"output"` を付けて入口・出口を決める。
+    - **地下ベルトの速さは、前後のベルトにそろえる**（ユーザーから）。赤いベルトなら `fast-underground-belt`。`underground-belt` は黄色で、1 組はさむだけで線全体が 1 分 900 個に細る（第 67 話は 3 回混ぜた）。赤いベルトを作る時に、赤い地下もいっしょに作っておく。速いベルトの間に遅い地下をはさむ `do` は断られる。
   - 液体を使う組立機の口の向きは、`place` に `recipe` と `direction` を一緒に書いて決める。置いた後に向きだけ変える時も、同じ所へ `place` を打ち直す。
   - ロケットの打ち上げは `{"type":"launch","position":[x,y],"platform":"<名前>"}`。先に発射台へ `space-platform-starter-pack` を `insert` しておく（ロケットの箱に入る）。発射台が飛ぶまで約 5 秒、上がりきって研究 `space-platform` が済むまで約 30 秒かかる。発射台の部品の数とロケットの状態（`rocket_ready` なら打てる）は `peek` で見る。`lua` で書かない。
   - もうあるプラットフォームへ荷物を送る時も `launch` で、`platform` にその名前（つむぎ号）を書く。荷物は先に `{"type":"insert","position":[発射台],"item":"...","count":N}` で積む（完成したロケットだけ。1 機に 1 トンまでで、結果に重さが出る。鋼なら 400 枚）。青い回路・軽量化素材・ロケット燃料は部品の材料として入るので、荷物にする時は `"cargo":true` を付ける。

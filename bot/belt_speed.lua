@@ -86,7 +86,9 @@ for _, n in pairs(N) do
   local out, slow = 0, nil
   for _, o in pairs(n.outs) do out = out + o.v if o.v < n.v - 0.01 then slow = o end end
   if slow and n.cap > out + 0.01 then
-    for _, o in pairs(slow.outs) do if o.v > slow.v + 0.01 then narrow[slow] = n.cap end end
+    local last, steps = slow, 1
+    while #last.outs == 1 and last.outs[1].v < slow.v + 0.01 and steps < 12 do last = last.outs[1] steps = steps + 1 end
+    for _, o in pairs(last.outs) do if o.v > slow.v + 0.01 then narrow[slow] = n.cap end end
   end
 end
 local function at(n) return string.format("(%g, %g)", n.e.position.x, n.e.position.y) end
