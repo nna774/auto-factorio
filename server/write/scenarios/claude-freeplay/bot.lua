@@ -3235,6 +3235,66 @@ local function on_path(event)
   if event.path then task.path = c and not task.fine and ride_belts(c, event.path) or event.path else task.path_failed = true end
 end
 
+-- ロボットの荷物 -------------------------------------------------------
+
+local CARRY_EVERY, CARRY_MINUTES = 30, 10
+
+local function place_name(e)
+  if e.type == "character" then return "つむぎ" end
+  return string.format("%s (%g, %g)", e.name, e.position.x, e.position.y)
+end
+
+-- 荷を持った時を 1 回と数える。空で飛んでいた時の行き先が、荷の出どころ
+local function count_carried()
+  local book = storage.carried or { seen = {}, minutes = {} }
+  storage.carried = book
+  local minute = math.floor(game.tick / 3600)
+  if not book.minutes[minute] then
+    book.minutes[minute] = {}
+    for m in pairs(book.minutes) do
+      if m <= minute - CARRY_MINUTES then book.minutes[m] = nil end
+    end
+  end
+  local now, seen = book.minutes[minute], {}
+  for surface, nets in pairs(game.forces.player.logistic_networks) do
+    for _, net in pairs(nets) do
+      for _, bot_e in pairs(net.logistic_robots) do
+        local order = bot_e.robot_order_queue[1]
+        local target = order and order.target
+        if target and target.valid then
+          local id, old = bot_e.unit_number, book.seen[bot_e.unit_number]
+          local stack = bot_e.get_inventory(defines.inventory.robot_cargo)[1]
+          if not stack.valid_for_read then
+            seen[id] = { from = place_name(target) }
+          else
+            local to = place_name(target)
+            if old and (old.item ~= stack.name or old.to ~= to) then
+              local key = table.concat({ surface, stack.name, old.from or "?", to }, "|")
+              now[key] = (now[key] or 0) + stack.count
+            end
+            seen[id] = { item = stack.name, to = to, from = old and old.from }
+          end
+        end
+      end
+    end
+  end
+  book.seen = seen
+end
+
+local function carried(surface)
+  local sum, first = {}, math.huge
+  for m, flows in pairs(storage.carried and storage.carried.minutes or {}) do
+    first = math.min(first, m)
+    for key, n in pairs(flows) do sum[key] = (sum[key] or 0) + n end
+  end
+  local out = {}
+  for key, n in pairs(sum) do
+    local on, item, from, to = key:match("^(.-)|(.-)|(.-)|(.+)$")
+    if on == surface then out[#out + 1] = { item = item, from = from, to = to, n = n } end
+  end
+  return helpers.table_to_json({ minutes = first < math.huge and game.tick / 3600 - first or 0, flows = out })
+end
+
 -- remote -------------------------------------------------------------
 
 local function status()
@@ -3296,7 +3356,10 @@ bot.on_init = function()
 end
 
 bot.events = {
-  [defines.events.on_tick] = on_tick,
+  [defines.events.on_tick] = function(event)
+    if event.tick % CARRY_EVERY == 0 then count_carried() end
+    on_tick(event)
+  end,
   [defines.events.on_script_path_request_finished] = on_path,
   [defines.events.on_entity_died] = on_died,
   [defines.events.on_biter_base_built] = on_base_built,
@@ -3306,6 +3369,7 @@ bot.events = {
 
 bot.add_remote_interface = function()
   remote.add_interface("claude", {
+    carried = carried,
     enqueue = function(json)
       local tasks = helpers.json_to_table(json)
       if tasks.type then tasks = { tasks } end

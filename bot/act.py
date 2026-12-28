@@ -39,6 +39,7 @@
   act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）
   act.py weak [数]              設備の外れのうち、巣のある側を守るタレットが少ない所から（既定 15 か所）。星を離れる前に見る
   act.py weak X,Y 半径 [数]     その範囲の中だけ
+  act.py carried [品名 ...]     物流ロボットがどの箱からどの箱へ何を運んでいるか、太い順（直近 10 分の 1 分あたり。作る数との割合も。--on で別の星も）
   act.py walls [X,Y 半径]       拠点ごとに、壁で囲めているか、壁の外にある設備、歩いて入れる切れ目と幅
   act.py raid X,Y [半径]        襲われている所の様子（虫・立っているタレット・火炎放射の倒した数と油・建っていない印・建設ロボットの仕事。既定 60 マス）
   act.py belt_down X,Y          そのベルトを下流へ終わりまでたどり、曲がり角・分配器・枝と、車線の中身を出す
@@ -61,6 +62,7 @@
   act.py research [name ...] [--first] [--available]
                                 研究を予約の列に積み、列を表示する（名前なしなら表示だけ）。--available で今積める研究の一覧
 """
+import atexit
 import collections
 import contextlib
 import functools
@@ -82,7 +84,7 @@ ON_COMMANDS = ("do", "say", "check", "spot", "area", "grid", "peek", "states", "
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
             "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop", "hub_request": "hub_request",
             "hub_untrash": "hub_untrash", "filter": "filter", "aim": "aim"}
-PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "weak", "raid", "belt_down", "trains", "research")
+PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "weak", "raid", "belt_down", "trains", "research", "carried")
 PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "halt", "drop", "hub_request", "hub_untrash")},
                 **{k: k for k in ("insert", "set_bar", "chest_request", "pad_request", "station", "train")}}
 
@@ -98,9 +100,21 @@ TOUR_TASKS = {"walk", "ride", "wait"}
 SHOT_ROOT = Path(__file__).resolve().parent.parent / "camera" / "write" / "script-output"
 
 
+UNSAID = False
+
+
+@atexit.register
+def tell_unsaid():
+    if UNSAID:
+        print("この do のセリフは動画に入っていない。直して打ち直す時に、もう一度 --say を付ける")
+
+
 def record(event, **fields):
     """動画の画面表示（プレイ時間・目標・トークン数）用に、実時刻とゲーム tick の対応を残す。"""
     TIMELINE.parent.mkdir(parents=True, exist_ok=True)
+    global UNSAID
+    if event == "say":
+        UNSAID = False
     fields.update(event=event, at=datetime.now(timezone.utc).isoformat())
     with TIMELINE.open("a") as f:
         f.write(json.dumps(fields, ensure_ascii=False) + "\n")
@@ -1351,7 +1365,8 @@ if __name__ == "__main__":
             del args[i:i + 2]
         say_text = None
         if args[0] == "--say":
-            say_text, tasks = args[1], json.loads(args[2])
+            say_text, UNSAID = args[1], True
+            tasks = json.loads(args[2])
         else:
             tasks = json.loads(args[0])
         tasks = spread(tasks)
@@ -1382,8 +1397,7 @@ if __name__ == "__main__":
         tl = named(tasks)
         if susp and not drop and any(t.get("type") != "wait" for t in tl):
             sys.exit(f"割り込みで棚上げした作業が {len(susp)} 個ある（{', '.join(susp)}）。"
-                     "続けるなら先に act.py resume。捨てて新しく積むなら do に --drop を付ける"
-                     + ("。--say のセリフも記録していないので、打ち直す時にもう一度付ける" if say_text is not None else ""))
+                     "続けるなら先に act.py resume。捨てて新しく積むなら do に --drop を付ける")
         shown = last_shot()
         if say_text is None and shown and (shown.get("on") or "") != ON:
             sys.exit(f"直前の場面は{shown.get('on') or '地上'}の絵。映す場所を移る最初の do は、--say を付けて話しながら始める"
@@ -1933,6 +1947,8 @@ if __name__ == "__main__":
         x, y = (float(v) for v in sys.argv[2].split(",")) if len(sys.argv) > 2 else (me["x"], me["y"])
         radius = float(sys.argv[3]) if len(sys.argv) > 3 else 150
         print(r.lua(Path(__file__).with_name("nests.lua").read_text().replace("XYR", f"{x}, {y}, {radius}", 1)).strip())
+    elif cmd == "carried":
+        print(r.lua(Path(__file__).with_name("carried.lua").read_text().replace("NAMES", lua_str(json.dumps(sys.argv[2:])) if sys.argv[2:] else '"{}"', 1)).strip())
     elif cmd == "walls":
         import factory_map
         if len(sys.argv) not in (2, 4):
