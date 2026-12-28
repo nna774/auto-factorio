@@ -39,6 +39,7 @@
   act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）
   act.py weak [数]              設備の外れのうち、巣のある側を守るタレットが少ない所から（既定 15 か所）。星を離れる前に見る
   act.py weak X,Y 半径 [数]     その範囲の中だけ
+  act.py walls [X,Y 半径]       拠点ごとに、壁で囲めているか、壁の外にある設備、歩いて入れる切れ目と幅
   act.py raid X,Y [半径]        襲われている所の様子（虫・立っているタレット・火炎放射の倒した数と油・建っていない印・建設ロボットの仕事。既定 60 マス）
   act.py belt_down X,Y          そのベルトを下流へ終わりまでたどり、曲がり角・分配器・枝と、車線の中身を出す
   act.py platform [名前]        宇宙プラットフォームの様子（状態・足場の広さ・荷物・設備・まだ建っていない印と足りない荷物）
@@ -1228,7 +1229,7 @@ def nudge_outside(r, tasks):
     at = {tuple(t["position"]) for t in tasks if t.get("type") == "place" and isinstance(t.get("position"), list)}
     if at and (out := [e for e in factory_map.outside_walls(r) if any(abs(e[1] - x) <= 1 and abs(e[2] - y) <= 1 for x, y in at)]):
         print("壁の外に置いた: " + "、".join(f"{n} ({x:g}, {y:g})" for n, x, y in out[:6]) + (f" ほか {len(out) - 6} 個" if len(out) > 6 else "")
-              + "。壁の中へ移すか、壁を引き直して中に入れる")
+              + "。同じ話のうちに、まわりごと壁で囲む（中へ移してもよい）。囲めたかは act.py walls で確かめる")
 
 
 def nudge_belt_speed(r, tasks):
@@ -1457,6 +1458,9 @@ if __name__ == "__main__":
         for name in ("idle.lua", "ruins.lua", "lanes.lua"):
             if out := r.lua(Path(__file__).with_name(name).read_text()).strip():
                 print(out)
+        import factory_map
+        if out := r.lua(factory_map.walls_lua()).strip():
+            print(out)
     elif cmd == "platform":
         print(platform_state(r, sys.argv[2] if len(sys.argv) > 2 else ""))
     elif cmd == "resume":
@@ -1916,6 +1920,12 @@ if __name__ == "__main__":
         x, y = (float(v) for v in sys.argv[2].split(",")) if len(sys.argv) > 2 else (me["x"], me["y"])
         radius = float(sys.argv[3]) if len(sys.argv) > 3 else 150
         print(r.lua(Path(__file__).with_name("nests.lua").read_text().replace("XYR", f"{x}, {y}, {radius}", 1)).strip())
+    elif cmd == "walls":
+        import factory_map
+        if len(sys.argv) not in (2, 4):
+            sys.exit("使い方: act.py walls か act.py walls X,Y 半径")
+        near = f"{{{sys.argv[2]}, {float(sys.argv[3])}}}" if len(sys.argv) == 4 else "nil"
+        print(r.lua(factory_map.walls_lua(near, every=True)).strip() or "その範囲に、設備が 3 台以上ある拠点はない")
     elif cmd == "weak":
         args = sys.argv[2:]
         near = next((a for a in args if "," in a), None)

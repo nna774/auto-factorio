@@ -432,8 +432,15 @@ def train_fuel(r):
 
 
 def outside_walls(r):
-    """基地のまわりで、壁の外にある設備の [名前, x, y]。1〜2 マスのすき間は閉じている物として数える"""
-    return list(json.loads(r.lua(LUA.with_name("outside.lua").read_text())))
+    """どの拠点も含め、壁の外にある設備の [名前, x, y]"""
+    return list(json.loads(r.lua(walls_lua(json_out=True))))
+
+
+def walls_lua(near="nil", every=False, json_out=False):
+    code = LUA.with_name("walls.lua").read_text()
+    for word, value in (("NEAR", near), ("ALL", str(every).lower()), ("JSON", str(json_out).lower())):
+        code = code.replace(word, value)
+    return code
 
 
 def wasted_text(w):
