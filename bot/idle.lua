@@ -4,6 +4,13 @@ local MARKS = {
   [st.no_ammo] = "弾がない", [st.no_fuel] = "燃料がない", [st.no_power] = "電気が来ない", [st.low_power] = "電気が足りない",
   [st.not_plugged_in_electric_network] = "電柱につながっていない", [st.frozen] = "凍っている"
 }
+local function resting(b)
+  if b.type ~= "boiler" then return false end
+  for _, i in pairs(b.surface.find_entities_filtered{type = "inserter", position = b.position, radius = 4}) do
+    if i.drop_target == b and i.status == st.disabled_by_control_behavior then return true end
+  end
+  return false
+end
 local o = {}
 for name, planet in pairs(game.planets) do
   local s = planet.surface
@@ -11,7 +18,7 @@ for name, planet in pairs(game.planets) do
   local marks = {}
   for _, e in pairs(s and s.find_entities_filtered{force = f} or {}) do
     local what = e.type ~= "entity-ghost" and MARKS[e.status]
-    if what then
+    if what and not (e.status == st.no_fuel and resting(e)) then
       local m = marks[what .. e.name] or {n = 0, what = what, name = e.name, at = {}}
       marks[what .. e.name] = m
       m.n = m.n + 1

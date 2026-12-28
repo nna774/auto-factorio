@@ -1927,6 +1927,62 @@ handlers.filter = function(c, task)
   finish(task, true, string.format("%s at %s: %s", e.name, serpent.line(e.position), #want > 0 and "only " .. table.concat(want, ", ") or "no filter"))
 end
 
+-- 発電所の中は設備が詰まっていて、来た側から 8 マス手前の点には立てないことが多い。手の届く円の中の、道の通じる所へ歩く
+local function reach_any_side(c, task, e)
+  if c.can_reach_entity(e) then return true end
+  if task.approached then
+    finish(task, false, "out of reach: " .. e.name)
+    return false
+  end
+  task.approached = true
+  table.insert(storage.queue, 1, { type = "walk", position = { e.position.x, e.position.y }, radius = c.reach_distance - 2, unsafe = task.unsafe,
+    fallback = { position = { e.position.x, e.position.y }, radius = 4 }, optional = task.optional })
+  return false
+end
+
+-- wire: {type="wire", position, to={x,y}, name?, to_name?, color?="red", off?}  回路の線を 1 本つなぐ。off=true なら外す
+handlers.wire = function(c, task)
+  local a = find_target_entity(c, task)
+  local b = find_target_entity(c, { position = task.to, name = task.to_name, on = task.on })
+  if not a or not b then return finish(task, false, "no entity at " .. serpent.line(a and task.to or task.position)) end
+  -- 設備に囲まれた電柱には近づけないことがあるので、どちらかの端に手が届けばよい
+  if not c.can_reach_entity(b) and not reach_any_side(c, task, a) then return end
+  local id = defines.wire_connector_id[task.color == "green" and "circuit_green" or "circuit_red"]
+  local ca, cb = a.get_wire_connector(id, true), b.get_wire_connector(id, true)
+  if not ca or not cb then return finish(task, false, "no circuit connector on " .. (ca and b or a).name) end
+  if task.off then
+    ca.disconnect_from(cb)
+    return finish(task, true, "wire removed")
+  end
+  if not ca.can_wire_reach(cb) then return finish(task, false, string.format("wire too long: %s to %s", serpent.line(a.position), serpent.line(b.position))) end
+  if not ca.is_connected_to(cb) then ca.connect_to(cb, false) end
+  finish(task, true, string.format("wired %s to %s", a.name, b.name))
+end
+
+-- condition: {type="condition", position, name?, signal="A", comparator?="<", constant}  回路の信号がこの条件の間だけ動かす。signal を省くと外す
+--   蓄電池は {type="condition", position, output="A"}  残り（%）をその信号で流す
+handlers.condition = function(c, task)
+  local e = find_target_entity(c, task)
+  if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
+  if not reach_any_side(c, task, e) then return end
+  local function virtual(k) return { type = "virtual", name = "signal-" .. k } end
+  local cb = e.get_or_create_control_behavior()
+  if e.type == "accumulator" then
+    cb.read_charge = task.output ~= nil
+    if task.output then cb.output_signal = virtual(task.output) end
+    return finish(task, true, "accumulator outputs its charge as " .. tostring(task.output))
+  end
+  local ok = cb and pcall(function()
+    cb.circuit_enable_disable = task.signal ~= nil
+    if task.signal then
+      cb.circuit_condition = { first_signal = virtual(task.signal), comparator = task.comparator or "<", constant = task.constant or 0 }
+    end
+  end)
+  if not ok then return finish(task, false, e.name .. " cannot take a circuit condition") end
+  finish(task, true, string.format("%s at %s: %s", e.name, serpent.line(e.position),
+    task.signal and string.format("runs while %s %s %d", task.signal, task.comparator or "<", task.constant or 0) or "no condition"))
+end
+
 -- aim: {type="aim", position, targets, only?}  タレットが先に狙う敵・小惑星。only=true なら、ほかは撃たない。targets を [] にすると元に戻す
 handlers.aim = function(c, task)
   local e = find_target_entity(c, task)
