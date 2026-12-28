@@ -30,7 +30,7 @@ def load_dict():
 
 # 読みの指定: 「入《はい》れた」のように、漢字の直後に《読み》を書くと、その漢字をその読みで読ませる。
 # 同じ表記で読みが文脈で変わる物（入れる: いれる／はいれる）は置き換えの辞書で直せないので、書く側が決める。
-RUBY = re.compile(r"[\u3005\u4e00-\u9fff]+《([^》]+)》")
+RUBY = re.compile(r"([\u3005\u4e00-\u9fff]+)《([^》]+)》")
 
 
 # 操作の絵を流し始める所の印。1 本に 1 つ、字幕にも読み上げにも出さない（pace.py）。
@@ -42,11 +42,18 @@ def display(text):
     return re.sub(rf"[ 　]*{MARK.pattern}[ 　]*", "", re.sub(r"《[^》]*》", "", text))
 
 
+def ruby(mt):
+    kanji, yomi = mt.groups()
+    # 「三枚入《い》れて」を全部の漢字にかけると「三枚」が声から消えるので、「入」はその 1 字だけの読みにする
+    head = kanji[:-1] if kanji.endswith("入") and yomi in ("い", "はい") else ""
+    # ひらがなのまま渡すと前の助詞とつながって区切りを誤る（「中に・はいれる」が「中には・いれる」）ので、カタカナにする
+    return head + "".join(chr(ord(ch) + 0x60) if "ぁ" <= ch <= "ゖ" else ch for ch in yomi)
+
+
 def apply(text, d=None):
     """読み上げ用の文にする。読みの指定を先に当て、残りを長い表記から順に置き換える。"""
     text = MARK.sub("", text)
-    # ひらがなのまま渡すと前の助詞とつながって区切りを誤る（「中に・はいれる」が「中には・いれる」）ので、カタカナにする
-    text = RUBY.sub(lambda mt: "".join(chr(ord(ch) + 0x60) if "ぁ" <= ch <= "ゖ" else ch for ch in mt.group(1)), text)
+    text = RUBY.sub(ruby, text)
     # 数の後の「話」は「わ」。「22話かけて」を「ニジュウニ・ハナシカケテ」と読んだ（第 22 話）
     text = re.sub(r"([0-9０-９〇一二三四五六七八九十百])[ 　]*話", r"\1ワ", text)
     d = load_dict() if d is None else d
