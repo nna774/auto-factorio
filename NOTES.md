@@ -215,6 +215,7 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 - ep63: 6877 ピコピコチップチューン日和 / 今川彰人オーケストラ（11 巡目）
 - ep64: 22597 のんびりな時間 / のる（11 巡目）
 - ep65: 23764 Paper Cup Coffee / MFP【Marron Fields Production】（11 巡目）
+- ep66: 21564 無機質な工場マップで流れていそうなBGM / Masuo（11 巡目）
 
 ## 司令塔の手順
 
