@@ -841,6 +841,20 @@ def refuse_hidden(at, stand, text, zoom, tasks=()):
                  f"({at[0] - 120 / px:.0f}, {at[1] + 100 / px:.0f}) のあたりへ walk してから話す。何も積んでいない")
 
 
+def refuse_far_this(stand, text, tasks):
+    """「この腕」と話す間、まだ遠くの別の所が映っているなら、話す前に止める（第 61 話でユーザーが気づいた）"""
+    m = re.search(r"この(?!調子|後|あと|間|まま|前|次|先|話|回|星|とおり|通り|ため|[一二三四五六七八九十0-9]+(?:分|秒|話))[^、。！？｜]{1,6}|ここ(?!まで|から)", text)
+    walk = next((t for t in tasks if t.get("type") == "walk"), None)
+    if ON or not m or not walk:
+        return
+    p = walk["position"]
+    to = {"x": p[0], "y": p[1]} if isinstance(p, list) else p
+    far = ((to["x"] - stand["x"]) ** 2 + (to["y"] - stand["y"]) ** 2) ** 0.5
+    if far > 25:
+        sys.exit(f"「{m[0]}」と話すが、この do は {far:.0f} マス先へ歩くので、話す間は今いる所が映る。"
+                 "先に歩いて、着いてから話す。向かう途中で話すなら「替えに行くね」「北の鉱山は」のように、物を指さない言い方にする。何も積んでいない")
+
+
 def nudge_pointing(text):
     """場所を指すセリフで、指した物が字幕（左下）に隠れていないかを思い出させる"""
     if m := re.search(r"ここ(?!まで)|こっち|あそこ|見て", text):
@@ -1368,6 +1382,7 @@ if __name__ == "__main__":
             text = say_text
             if point:
                 refuse_hidden(point, LOOK if ON else st["position"], text, zoom, tl)
+            refuse_far_this(st["position"], text, tl)
             update_hud(r, st)
             shot = say_frame(r, st, zoom)
             record("say", tick=st["tick"], text=text, **shot)
