@@ -1045,6 +1045,30 @@ def nudge_train_block(r):
         print(out + "\n（にらみ合いは、1 本を手動にして下げてから、すれ違う所と信号を直す）" if "にらみ合い" in out else out)
 
 
+def rail_faults(r, always=False):
+    """信号のない交差でぶつかる列車と、どの駅でも燃料の入らない機関車（どちらも第 70 話）"""
+    run = lambda name: r.lua(Path(__file__).with_name(name).read_text().replace("ALWAYS", "true" if always else "false")).strip()
+    if out := run("rail_cross.lua"):
+        print(f"信号のない所で線路が交わり、同時に通るとぶつかる: {out}。どちらの線も、手前に連動式信号、抜けた先に普通の信号を置く")
+    if out := run("loco_fed.lua"):
+        print(f"どの駅にも燃料を入れる腕がない: {out}。切れると止まるので、止まる位置の横に燃料の箱と腕を置く")
+
+
+ON_RAIL_LUA = ('local c=remote.call("claude","character") if c and c.valid and not c.vehicle then local p=c.position '
+    'if c.surface.count_entities_filtered{type={"straight-rail","curved-rail-a","curved-rail-b","half-diagonal-rail"},area={{p.x-0.9,p.y-0.9},{p.x+0.9,p.y+0.9}}}>0 then rcon.print(string.format("(%.1f, %.1f)",p.x,p.y)) end end')
+
+
+def refuse_and_waits(tasks):
+    """full と time を並べただけだと「両方」になり、満杯まで出発しない（第 70 話）"""
+    for t in tasks:
+        for st in (t.get("schedule") or []) if t.get("type") == "train" else []:
+            w = st.get("wait") or []
+            for a, b in zip(w, w[1:]):
+                if {a.get("type"), b.get("type")} & {"time", "inactivity"} and "compare" not in b:
+                    sys.exit(f"{st.get('station')} の {a.get('type')} と {b.get('type')} は、このままだと両方そろうまで出発しない。"
+                             'どちらかでよければ後ろに "compare":"or"、両方なら "compare":"and" を書く。積んでいない')
+
+
 def alerts(r, always):
     """カメラ役の画面に出ている警告。物がないという警告には、何がいくつ足りないかも付ける"""
     out = r.lua(Path(__file__).with_name("alerts.lua").read_text().replace("ALWAYS", "true" if always else "false")).strip()
@@ -1445,6 +1469,9 @@ if __name__ == "__main__":
         refuse_unknown_keys(tasks if isinstance(tasks, list) else [tasks])
         nudge_bar(named(tasks))
         nudge_side_loads(named(tasks))
+        refuse_and_waits(named(tasks))
+        if ON and say_text and (at := r.lua(ON_RAIL_LUA).strip()):
+            sys.exit(f"つむぎが線路の上 {at} に立っている。よそを映している間に列車にひかれる。先に 3 マスほど離れる。積んでいない")
         belt_touch(r, named(tasks), refuse=True)
         pipe_touch(r, named(tasks))
         nudge_out_of_net(r, named(tasks))
@@ -1504,6 +1531,9 @@ if __name__ == "__main__":
             nudge_requests(r)
             nudge_no_fuel(r)
             nudge_dead_ends(r)
+            rail_faults(r)
+            if at := r.lua(ON_RAIL_LUA).strip():
+                print(f"つむぎが線路の上 {at} に立っている。列車が来るとひかれるので、すぐ離れる")
             nudge_train_fuel(r)
             nudge_train_block(r)
             nudge_no_power(r)
@@ -1549,6 +1579,11 @@ if __name__ == "__main__":
             print(f"壊れたまま直せず、流れが切れている: {out}")
         if out := dead_ends(r, True):
             print(f"機械の出口が要求チェストで、ほかへ出ていけずに満杯: {out}")
+        rail_faults(r, True)
+        import factory_map
+        if narrow := factory_map.belt_speed(r)[1]:
+            print("速い線の途中に、遅いベルトや分配器が残って細っている: "
+                  + "、".join(f"{w['at']} の {w['name']}（1 分に {w['carry']}、来る量は {w['come']}）" for w in narrow[:8]))
         if out := r.lua(LEFT_GHOSTS_LUA).strip():
             print(f"ロボットの届く範囲の外: {out}")
         for name in ("idle.lua", "ruins.lua", "lanes.lua"):

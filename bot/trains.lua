@@ -71,10 +71,10 @@ for _, t in pairs(game.train_manager.get_trains { surface = s }) do
     local st = {}
     for i, r in ipairs(sc.records) do
       local w = {}
-      for _, wc in ipairs(r.wait_conditions or {}) do
+      for k, wc in ipairs(r.wait_conditions or {}) do
         local cd = wc.condition
         local cs = (cd and cd.first_signal) and (" " .. cd.first_signal.name .. (cd.comparator or "") .. tostring(cd.constant or "")) or ""
-        w[#w + 1] = wc.type .. cs .. (wc.ticks and (" " .. math.floor(wc.ticks / 60) .. "s") or "")
+        w[#w + 1] = (k > 1 and (wc.compare_type == "or" and "または " or "かつ ") or "") .. wc.type .. cs .. (wc.ticks and (" " .. math.floor(wc.ticks / 60) .. "s") or "")
       end
       st[#st + 1] = (i == sc.current and ">" or "") .. (r.station or "?") .. "[" .. table.concat(w, " ") .. "]"
     end
