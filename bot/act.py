@@ -1117,7 +1117,11 @@ BROKEN_LUA = (
     # 5 分より間が空いたら別の襲撃として数える
     'local raids,last=0,-math.huge for _,p in pairs(storage.lost) do if p.surface==l.surface and p.tick and (p.position.x-l.position.x)^2+(p.position.y-l.position.y)^2<900 then '
     'if p.tick-last>18000 then raids=raids+1 end last=p.tick end end '
-    'if raids>1 and not bare then o=o.."、【このあたりで壊されたのは "..raids.." 回目。直すだけにせず、タレットか壁を増やす】" end end '
+    'if raids>1 and not bare then o=o.."、【このあたりで壊されたのは "..raids.." 回目。直すだけにせず、タレットか壁を増やす】" '
+    'local g={} for _,n in pairs(s.find_entities_filtered{type="unit-spawner",force="enemy",position=l.position,radius=250}) do if f.is_chunk_charted(s,{math.floor(n.position.x/32),math.floor(n.position.y/32)}) then '
+    'local k=math.floor(n.position.x/64).."/"..math.floor(n.position.y/64) local d=((n.position.x-l.position.x)^2+(n.position.y-l.position.y)^2)^0.5 local q=g[k] or {n=0,d=d,p=n.position} g[k]=q q.n=q.n+1 if d<q.d then q.d,q.p=d,n.position end end end '
+    'local near={} for _,q in pairs(g) do near[#near+1]=q end table.sort(near,function(a,b) return a.d<b.d end) '
+    'for i=1,math.min(2,#near) do o=o..(i==1 and "【近い巣: " or "、")..string.format("(%.0f, %.0f) に %d、%.0f マス",near[i].p.x,near[i].p.y,near[i].n,near[i].d) end if #near>0 then o=o.."】" end end end '
     'rcon.print(o.."）") end')
 
 
@@ -1154,6 +1158,16 @@ def nudge_unmended(r):
     """遠くのベルト 2 枚が倉庫になくて直らず、石炭が 1 分 2 個に落ちるまで気づかなかった（第 68 話）"""
     if out := unmended(r):
         print(f"【壊れたまま直せず、流れが切れている】{out}。その品を供給チェストに入れるか、手で置きに行く。直るまで 5 分ごとに出る")
+
+
+def dead_ends(r, always=False):
+    return r.lua(Path(__file__).with_name("dead_end.lua").read_text().replace("ALWAYS", "true" if always else "false")).strip()
+
+
+def nudge_dead_ends(r):
+    """生産力モジュールの出口が要求チェストで、満杯のまま、よその機械がモジュール待ちで止まった（第 69 話）"""
+    if out := dead_ends(r):
+        print(f"機械の出口が要求チェストで、ほかへ出ていけずに満杯: {out}。供給チェストに替えると、ロボットが配れる")
 
 
 NO_FUEL_LUA = (
@@ -1489,6 +1503,7 @@ if __name__ == "__main__":
             nudge_portable(r)
             nudge_requests(r)
             nudge_no_fuel(r)
+            nudge_dead_ends(r)
             nudge_train_fuel(r)
             nudge_train_block(r)
             nudge_no_power(r)
@@ -1532,6 +1547,8 @@ if __name__ == "__main__":
         print(alerts(r, True) or "画面に警告は出ていない")
         if out := unmended(r, True):
             print(f"壊れたまま直せず、流れが切れている: {out}")
+        if out := dead_ends(r, True):
+            print(f"機械の出口が要求チェストで、ほかへ出ていけずに満杯: {out}")
         if out := r.lua(LEFT_GHOSTS_LUA).strip():
             print(f"ロボットの届く範囲の外: {out}")
         for name in ("idle.lua", "ruins.lua", "lanes.lua"):
