@@ -15,6 +15,9 @@
   act.py front X,Y 台数 ファイル  レーザーの前線を X,Y に並べる task を作る（電柱を 2 本の線で引き、巣の側へ詰めて並べ、すぐ引く）。
                                 届く巣とワームの数も出す
   act.py ring X,Y ファイル      電柱 1 本のまわりにレーザー 8 台を置く task を作る（虫の群れがいる所を、1 本ずつ進む時に）
+  act.py pick X1,Y1 X2,Y2 ファイル [名前 ...]
+                                範囲のレーザーと中型電柱（か、名前の物）を全部拾う task を作る（前線の片付けに）
+  act.py signals X,Y [半径]     レールの、信号を置ける場所と向き、どちらへ走る列車に効くか（既定 10 マス）
   act.py rest_boilers % ファイル  蓄電池の残りが % を下回った時だけボイラーに燃料を入れる task を作る（原子炉があるうちは火力が休む）
   act.py grid X1,Y1 X2,Y2       その範囲の資源・建物・ベルトを文字の絵で表示（置き場所を探す時に）
   act.py area X1,Y1 X2,Y2 [種類 ...] [--enemy] [--max 数]
@@ -36,7 +39,7 @@
                                 その品（省くと研究所）から材料をさかのぼり、詰まっている所と理由を出す。--want で 1 分 N 個に要る台数も
   act.py rate [--1m] [品名か液体 ...] その品の 1 分あたりの生産・消費（直近 10 分）。省くと板・中間品・研究パックなど
   act.py mines [鉱石]           鉱山ごとに、掘削機の台数と状態・1 分に掘れる数・残り・近くの箱の数と、掘る量と運び出しのどちらが上限か
-act.py belts <品名>           その品がどのベルトに何個のっているか、多い所から（手で拾う場所や、たまっている所を探す時に）
+  act.py belts <品名>           その品がどのベルトに何個のっているか、多い所から（手で拾う場所や、たまっている所を探す時に）
   act.py peek <x> <y> | peek X,Y [X,Y ...]
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
   act.py check '<json tasks>'   do に渡す予定の place・walk を先に確かめる（置けない物とふさいでいる物、足りない材料、立てない行き先）
@@ -988,6 +991,13 @@ LEFT_GHOSTS_LUA = (
     'rcon.print(table.concat(o,"、"))')
 
 
+DROPPED_LUA = (
+    'local by,o={},{} for _,t in pairs(storage.suspended or {}) do local k=t.type..(t.type~="walk" and (t.name or t.item or t.recipe) and " "..(t.name or t.item or t.recipe) or "") '
+    'if not by[k] then by[k]={} o[#o+1]=k end local p=t.position if p then by[k][#by[k]+1]=string.format("(%g, %g)",p.x or p[1],p.y or p[2]) else by[k][#by[k]+1]="" end end '
+    'for i,k in ipairs(o) do local at={} for _,p in ipairs(by[k]) do if p~="" and #at<6 then at[#at+1]=p end end '
+    'o[i]=k.." × "..#by[k]..(#at>0 and "（"..table.concat(at," ")..(#by[k]>#at and " ほか" or "").."）" or "") end rcon.print(table.concat(o,"、"))')
+
+
 # 建設ロボットは、携帯ロボットポートの電気が容量の 2 割（7MJ）貯まるまで飛ばない
 PORTABLE_LUA = (
     'local c=remote.call("claude","character") if not c or c.surface.platform or not c.grid then return end '
@@ -1003,13 +1013,13 @@ RESTING_LUA = (
 
 POWER_LUA = (
     RESTING_LUA +
-    'local now,cap,dry,rest,cold,by=0,0,0,0,{},{} for _,e in pairs(game.surfaces.nauvis.find_entities_filtered{type="generator",force="player"}) do '
-    # 蒸気の来ていない発電機は出せる量に数えない
-    'now=now+e.energy_generated_last_tick by[e.name]=(by[e.name] or 0)+e.energy_generated_last_tick if e.get_fluid_count()>=1 then cap=cap+e.prototype.get_max_energy_production() end end '
+    'local now,cap,dry,rest,off,cold,by=0,0,0,0,0,{},{} for _,e in pairs(game.surfaces.nauvis.find_entities_filtered{type="generator",force="player"}) do '
+    # 蒸気の来ていない発電機と、電柱につながっていない発電機は、出せる量に数えない
+    'now=now+e.energy_generated_last_tick by[e.name]=(by[e.name] or 0)+e.energy_generated_last_tick if not e.is_connected_to_electric_network() then off=off+1 elseif e.get_fluid_count()>=1 then cap=cap+e.prototype.get_max_energy_production() end end '
     'for _,e in pairs(game.surfaces.nauvis.find_entities_filtered{type="reactor",force="player"}) do if e.status==defines.entity_status.no_fuel then cold[#cold+1]=string.format("(%.0f, %.0f)",e.position.x,e.position.y) end end '
     'for _,b in pairs(game.surfaces.nauvis.find_entities_filtered{type="boiler",force="player"}) do if b.status==defines.entity_status.no_fuel then if resting(b) then rest=rest+1 else dry=dry+1 end end end '
     'local parts={} for n,v in pairs(by) do parts[#parts+1]=string.format("%s %.0f MW",n=="steam-turbine" and "タービン" or n=="steam-engine" and "蒸気機関" or n,v*60/1e6) end table.sort(parts) '
-    'if cap>0 and (ALWAYS or now/cap>0.95 or dry>2) then rcon.print(string.format("発電 %.0f / %.0f MW（%.0f%%。内訳 %s）、燃料切れのボイラー %d 台%s%s",now*60/1e6,cap*60/1e6,100*now/cap,table.concat(parts,"・"),dry,rest>0 and "、条件で休ませているボイラー "..rest.." 台" or "",#cold>0 and "、燃料切れの原子炉 "..table.concat(cold," ") or "")) end')
+    'if cap>0 and (ALWAYS or now/cap>0.95 or dry>2) then rcon.print(string.format("発電 %.0f / %.0f MW（%.0f%%。内訳 %s）、燃料切れのボイラー %d 台%s%s%s",now*60/1e6,cap*60/1e6,100*now/cap,table.concat(parts,"・"),dry,rest>0 and "、条件で休ませているボイラー "..rest.." 台" or "",#cold>0 and "、燃料切れの原子炉 "..table.concat(cold," ") or "",off>0 and "、電柱につながっていない発電機 "..off.." 台（上限に入れていない）" or "")) end')
 
 
 SOLAR_LUA = (
@@ -1488,6 +1498,7 @@ if __name__ == "__main__":
         if susp and not drop and any(t.get("type") != "wait" for t in tl):
             sys.exit(f"割り込みで棚上げした作業が {len(susp)} 個ある（{', '.join(susp)}）。"
                      "続けるなら先に act.py resume。捨てて新しく積むなら do に --drop を付ける")
+        dropped = r.lua(DROPPED_LUA).strip() if susp and drop else ""
         shown = last_shot()
         if say_text is None and shown and (shown.get("on") or "") != ON:
             sys.exit(f"直前の場面は{shown.get('on') or '地上'}の絵。映す場所を移る最初の do は、--say を付けて話しながら始める"
@@ -1506,6 +1517,8 @@ if __name__ == "__main__":
             nudge_length(text)
             if not ON and not point:
                 nudge_pointing(text)
+        if dropped:
+            print(f"--drop で捨てた、棚上げの作業: {dropped}。要る物は積み直す")
         t0 = st["tick"]
         st = do(r, tasks, zoom=zoom)
         show(st, every, brief=not every)
@@ -2099,6 +2112,39 @@ if __name__ == "__main__":
         print(f"電柱 ({got['pole']['x']:g}, {got['pole']['y']:g}){'（立てる）' if got['new'] else ''}のまわりに、レーザー {got['lasers']} 台"
               + (f"。いちばん近い敵まで {got['near']['d']:.0f} マス" if got.get("near") else "")
               + f"。task を {sys.argv[3]} に書いた（最後に 300 tick 待つ）。次は、9 マス以内の先の場所でもう一度")
+    elif cmd == "pick":
+        if len(sys.argv) < 5 or sys.argv[2].count(",") != 1 or sys.argv[3].count(",") != 1:
+            sys.exit("使い方: act.py pick X1,Y1 X2,Y2 書き出すファイル [名前 ...]")
+        (x1, y1), (x2, y2) = ([float(v) for v in a.split(",")] for a in sys.argv[2:4])
+        # 電柱を先に外すと、残りのレーザーが止まる
+        names = sys.argv[5:] or ["laser-turret", "medium-electric-pole"]
+        tasks = []
+        for name in names:
+            at = json.loads(r.lua(
+                'local o={} for _,e in pairs(game.surfaces[1].find_entities_filtered{'
+                f'name={lua_str(name)},force="player",area={{{{{min(x1, x2)},{min(y1, y2)}}},{{{max(x1, x2)},{max(y1, y2)}}}}}}}) do '
+                'o[#o+1]={e.position.x,e.position.y} end rcon.print(#o>0 and helpers.table_to_json(o) or "[]")'))
+            # 12 マスごとの帯を折り返して歩く
+            at.sort(key=lambda p: (p[1] // 12, p[0] if p[1] // 12 % 2 == 0 else -p[0]))
+            if at:
+                tasks.append({"type": "mine", "name": name, "at": at})
+        if not tasks:
+            sys.exit(f"その範囲に {'・'.join(names)} はない")
+        Path(sys.argv[4]).write_text(json.dumps(tasks))
+        print("、".join(f"{t['name']} {len(t['at'])}" for t in tasks) + f" を拾う task を {sys.argv[4]} に書いた。守りに残す物が混じっていないかを見てから do に渡す")
+    elif cmd == "signals":
+        if len(sys.argv) not in (3, 4) or sys.argv[2].count(",") != 1:
+            sys.exit("使い方: act.py signals X,Y [半径]")
+        x, y = (float(v) for v in sys.argv[2].split(","))
+        got = json.loads(r.lua(Path(__file__).with_name("signals.lua").read_text().replace(
+            "ARGS", lua_str(json.dumps({"x": x, "y": y, "r": float(sys.argv[3]) if len(sys.argv) > 3 else 10})), 1)))
+        names = {0: "north", 2: "northeast", 4: "east", 6: "southeast", 8: "south", 10: "southwest", 12: "west", 14: "northwest"}
+        for g in got["got"][:40] if got["got"] else []:
+            print(f"({g['x']:g}, {g['y']:g}) direction {names[g['dir']]}: {g['head']}へ走る列車に効く" + (f"。もう {g['there']} がある" if g.get("there") else ""))
+        if not got["got"]:
+            print("信号を置ける所がない。半径を広げる")
+        if got["skew"]:
+            print(f"半斜めの向きで、信号を置けない所が {got['skew']} か所ある")
     elif cmd == "rest_boilers":
         if len(sys.argv) != 4 or not sys.argv[2].isdigit():
             sys.exit("使い方: act.py rest_boilers 蓄電池の残り% 書き出すファイル")
