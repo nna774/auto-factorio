@@ -1027,6 +1027,36 @@ handlers.equip = function(c, task)
   finish(task, true, "equipped " .. n .. " " .. name .. (#back > 0 and ("; took off " .. table.concat(back, ", ")) or ""))
 end
 
+-- 品名と数だけで渡すと、傷ついた建物が新品に戻る。傷（health は 0〜1 の割合）を付けて枠ごとに移し、移した数を返す
+local function hand_over(from, to, name, count, quality)
+  local moved = 0
+  for i = 1, #from do
+    local st = from[i]
+    if moved < count and st.valid_for_read and st.name == name and (not quality or st.quality.name == quality) then
+      local want = math.min(st.count, count - moved)
+      local n = to.insert { name = name, count = want, quality = st.quality.name, health = st.health }
+      if n > 0 then st.count = st.count - n end
+      moved = moved + n
+      if n < want then break end
+    end
+  end
+  return moved
+end
+
+-- 置いた物の分を手持ちから減らし、その品の傷を建物へ写す
+local function spend_on(c, e, item, need)
+  local main = c.get_main_inventory()
+  for i = 1, #main do
+    local st = main[i]
+    if st.valid_for_read and st.name == item and st.count >= need then
+      if e.valid and e.health then e.health = e.max_health * st.health end
+      st.count = st.count - need
+      return
+    end
+  end
+  c.remove_item { name = item, count = need }
+end
+
 -- place と ghost の name を、建物の名前・要る品・要る数にする
 local function resolve_place(task)
   -- 品名と建物名が違う物がある（レールは品 rail を置くと straight-rail になる）。どちらで渡されても置けるようにする
@@ -1162,7 +1192,7 @@ handlers.place = function(c, task)
     raise_built = true, type = task.underground, fast_replace = old ~= nil, character = old and c or nil }
   if not e then return finish(task, false, "create failed") end
   apply_settings(e, task)
-  c.remove_item { name = item, count = need }
+  spend_on(c, e, item, need)
   research_trigger("build-entity", name, 1)
   finish(task, true, "placed " .. name .. " at " .. serpent.line(e.position) .. (old and (" (replaced " .. old .. ")") or ""))
 end
@@ -1199,7 +1229,7 @@ handlers.fort = function(c, task)
   if not best then return done("; no more room near you") end
   local e = s.create_entity { name = proto.name, position = best, force = c.force, raise_built = true }
   if not e then return done("; create failed") end
-  c.remove_item { name = item, count = 1 }
+  spend_on(c, e, item, 1)
   task.placed, task.next = task.placed + 1, game.tick + FORT_EVERY
   if proto.type ~= "ammo-turret" then return end
   for _, name in ipairs(FORT_AMMO) do
@@ -2356,8 +2386,14 @@ handlers.insert = function(c, task)
   local n = math.min(have, task.count or have)
   if n <= 0 then return finish(task, false, "no " .. task.item) end
   if e.type == "rocket-silo" and (task.cargo or not PART_ITEMS[task.item]) then return load_rocket(c, e, task, n) end
-  local inserted = e.insert { name = task.item, count = n }
-  if inserted > 0 then c.remove_item { name = task.item, count = inserted } end
+  local place = prototypes.item[task.item].place_result
+  local inserted
+  if place then
+    inserted = hand_over(c.get_main_inventory(), e, task.item, n)
+  else
+    inserted = e.insert { name = task.item, count = n }
+    if inserted > 0 then c.remove_item { name = task.item, count = inserted } end
+  end
   finish(task, inserted > 0, "inserted " .. inserted .. " " .. task.item .. " into " .. e.name
     .. (task.count and inserted < task.count and " (asked " .. task.count .. ")" or ""))
 end
@@ -2409,10 +2445,15 @@ handlers.take = function(c, task)
   for _, st in pairs(inv.get_contents()) do
     if left <= 0 then break end
     if not task.item or st.name == task.item then
-      local n = c.insert { name = st.name, count = math.min(st.count, left), quality = st.quality }
+      local want, n = math.min(st.count, left), nil
+      if prototypes.item[st.name].place_result then
+        n = hand_over(inv, c, st.name, want, st.quality)
+      else
+        n = c.insert { name = st.name, count = want, quality = st.quality }
+        if n > 0 then inv.remove { name = st.name, count = n, quality = st.quality } end
+      end
       left = left - n
       if n > 0 then
-        inv.remove { name = st.name, count = n, quality = st.quality }
         moved[#moved + 1] = n .. " " .. st.name
       end
     end
