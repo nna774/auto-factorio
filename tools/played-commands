@@ -20,7 +20,8 @@ for line in open(sys.argv[1]):
         if b.get("type") == "tool_use" and b.get("name") == "Bash":
             commands.append(b["input"].get("command", ""))
 
-used = collections.Counter(m for c in commands for m in re.findall(r"act\.py (?:--on \S+ (?:--look \S+ )?)?([a-z_]+)", c))
+# 短い名前の包み（$S/a）を作って打つことがある（第 72 話）
+used = collections.Counter(m for c in commands for m in re.findall(r"(?:act\.py|\$\w+/a) (?:--on \S+ (?:--look \S+ )?)?([a-z_]+)", c))
 print(f"コマンド {len(commands)} 回。act.py: " + "、".join(f"{k} {n}" for k, n in used.most_common()))
 print("\n## 自分で書いた Lua")
 for c in commands:

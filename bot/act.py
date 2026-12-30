@@ -28,6 +28,7 @@
   act.py belt_path X,Y X,Y [--from-dir 向き] [--to-dir 向き] [--name fast-transport-belt] [--margin N] [--out ファイル]
                                 ベルトの道筋を探し（ふさがっている所は地下でくぐる）、do に渡せる task を出す
   act.py trains                 列車の状態・時刻表・出発までの見積もり・駅まで歩く時間
+  act.py stations [駅名の一部]  駅ごとに、列車へ積む箱・降ろした箱の中身と、前に見た時からの増え方、腕の種類
   act.py guard on|off           敵が来た時の割り込みを入れる・切る
   act.py spot turret X Y [数] [safe|attack]
                                 ワームの射程を見て、タレットを置ける所を出す
@@ -64,7 +65,7 @@
   act.py thumb X,Y epNN [zoom] サムネイル用に GUI なし・昼のスクショを thumb/epNN.png に撮る
   act.py power                  今の発電と出せる量、燃料切れのボイラーと原子炉
   act.py save <name>            サーバーで <name>.zip にセーブし、書き終えるまで待つ
-  act.py stop                   作業用の写しにセーブしてからサーバーを止める（/quit を直に打たない）
+  act.py stop [--force]         作業用の写しにセーブしてからサーバーを止める（/quit を直に打たない）。流れの切れた所が残っていると止めない
   act.py cut <from> <to>        その tick の区間を動画では 1 秒の早送りにする（消えない）
   act.py cut <from> <to> --hide その tick の区間のコマを、動画に一切出さない（消した締めの跡など）
   act.py cut <from> end         その tick から後ろを動画に入れない（まとめの後の修理など）
@@ -95,7 +96,7 @@ ON_COMMANDS = ("do", "wait", "say", "check", "spot", "area", "grid", "peek", "st
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
             "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop", "hub_request": "hub_request",
             "hub_untrash": "hub_untrash", "filter": "filter", "aim": "aim"}
-PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "weak", "raid", "belt_down", "trains", "research", "carried", "mines")
+PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "weak", "raid", "belt_down", "trains", "research", "carried", "mines", "stations")
 PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "halt", "drop", "hub_request", "hub_untrash")},
                 **{k: k for k in ("insert", "set_bar", "chest_request", "pad_request", "station", "train")}}
 
@@ -2132,6 +2133,8 @@ if __name__ == "__main__":
             sys.exit(f"その範囲に {'・'.join(names)} はない")
         Path(sys.argv[4]).write_text(json.dumps(tasks))
         print("、".join(f"{t['name']} {len(t['at'])}" for t in tasks) + f" を拾う task を {sys.argv[4]} に書いた。守りに残す物が混じっていないかを見てから do に渡す")
+    elif cmd == "stations":
+        print(r.lua(Path(__file__).with_name("stations.lua").read_text().replace("NAME", lua_str(" ".join(sys.argv[2:])), 1)).strip())
     elif cmd == "signals":
         if len(sys.argv) not in (3, 4) or sys.argv[2].count(",") != 1:
             sys.exit("使い方: act.py signals X,Y [半径]")
@@ -2307,6 +2310,9 @@ if __name__ == "__main__":
     elif cmd == "save":
         save(r, sys.argv[2])
     elif cmd == "stop":
+        # 締めの間に折れた電柱に気づかず、止めてしまった（第 72 話）
+        if "--force" not in sys.argv and (out := unmended(r, True)):
+            sys.exit(f"壊れたまま直せず、流れが切れている: {out}。直してから止める（直せないなら stop --force）。止めていない")
         # 止める前に必ず作業用の写しへセーブする。/quit だけではセーブが残らないことがあった。
         save(r, "_work")
         r.cmd("/quit")

@@ -903,6 +903,14 @@ handlers.craft = function(c, task)
     for _, it in ipairs(before) do c.begin_crafting { recipe = it.recipe, count = it.count, silent = true } end
     if n == 0 then return finish(task, false, "cannot craft " .. task.recipe) end
     task.queued = n
+    if n < (task.count or 1) then
+      local lack = {}
+      for _, ing in pairs(prototypes.recipe[task.recipe].ingredients) do
+        local want = ing.amount * ((task.count or 1) - n)
+        if ing.type == "item" and c.get_item_count(ing.name) < want then lack[#lack + 1] = string.format("%s %d/%d", ing.name, c.get_item_count(ing.name), want) end
+      end
+      task.short = string.format("; only %d of %d, not enough materials for the rest (%s)", n, task.count, table.concat(lack, ", "))
+    end
     task.goal = {}
     for _, prod in pairs(prototypes.recipe[task.recipe].products) do
       if prod.type == "item" then task.goal[prod.name] = c.get_item_count(prod.name) + (prod.amount or 1) * n end
@@ -912,7 +920,7 @@ handlers.craft = function(c, task)
       for _, prod in pairs(prototypes.recipe[task.recipe].products) do
         if prod.type == "item" then research_trigger("craft-item", prod.name, (prod.amount or 1) * n) end
       end
-      return finish(task, true, "queued " .. n)
+      return finish(task, not task.short, "queued " .. n .. (task.short or ""))
     end
     return
   end
@@ -925,7 +933,7 @@ handlers.craft = function(c, task)
     for _, prod in pairs(prototypes.recipe[task.recipe].products) do
       if prod.type == "item" then research_trigger("craft-item", prod.name, (prod.amount or 1) * task.queued) end
     end
-    finish(task, true, "crafted " .. task.queued .. "x " .. task.recipe)
+    finish(task, not task.short, "crafted " .. task.queued .. "x " .. task.recipe .. (task.short or ""))
   end
 end
 
