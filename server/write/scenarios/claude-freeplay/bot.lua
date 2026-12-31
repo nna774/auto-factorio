@@ -1378,6 +1378,14 @@ handlers.clear = function(c, task)
   finish(task, n > 0, n + outside > 0 and msg or "nothing to clear there")
 end
 
+local function per_minute(e)
+  local rc = e.type == "assembling-machine" and e.get_recipe() or e.type == "furnace" and (e.get_recipe() or e.previous_recipe and e.previous_recipe.name)
+  if type(rc) == "string" or rc and rc.object_name == "LuaRecipePrototype" then rc = e.force.recipes[type(rc) == "string" and rc or rc.name] end
+  local p = rc and rc.products[1]
+  if not p or not p.amount then return end
+  return e.crafting_speed * 60 / rc.energy * p.amount * (1 + e.productivity_bonus), p.name
+end
+
 -- module: {type="module", position, item, count?}  機械のモジュールの枠を手持ちの item で埋める。前のモジュールは持ち物に戻す
 -- on を付けるとプラットフォームの機械に印を付け、本体が荷物から挿す
 handlers.module = function(c, task)
@@ -1413,6 +1421,7 @@ handlers.module = function(c, task)
   end
   if not reach_or_walk(c, task, e) then return end
   local want, put, back = math.min(task.count or #inv, #inv), 0, {}
+  local before = per_minute(e)
   local slots = {}
   for i = 1, #inv do
     if inv[i].valid_for_read and inv[i].name == task.item then want = want - 1 else slots[#slots + 1] = i end
@@ -1441,7 +1450,9 @@ handlers.module = function(c, task)
   end
   local o = {}
   for n, k in pairs(back) do o[#o + 1] = k .. " " .. n end
-  finish(task, put >= want, string.format("put %d %s into %s (%d/%d slots)%s%s", put, task.item, e.name, inv.get_item_count(task.item), #inv,
+  local after, made = per_minute(e)
+  local rate = before and after and string.format("; %s %.1f -> %.1f/min at full speed", made, before, after) or ""
+  finish(task, put >= want, string.format("put %d %s into %s (%d/%d slots)%s%s%s", put, task.item, e.name, inv.get_item_count(task.item), #inv, rate,
     #o > 0 and ", took back " .. table.concat(o, ", ") or "", put < want and "; stopped: none left in hand, or this machine or recipe does not accept it" or ""))
 end
 
@@ -1997,23 +2008,32 @@ handlers.wire = function(c, task)
   finish(task, true, string.format("wired %s to %s", a.name, b.name))
 end
 
--- condition: {type="condition", position, name?, signal="A", comparator?="<", constant}  回路の信号がこの条件の間だけ動かす。signal を省くと外す
+local function signal_of(k)
+  if prototypes.virtual_signal["signal-" .. k] then return { type = "virtual", name = "signal-" .. k } end
+  if prototypes.virtual_signal[k] then return { type = "virtual", name = k } end
+  if prototypes.item[k] then return { type = "item", name = k } end
+  if prototypes.fluid[k] then return { type = "fluid", name = k } end
+end
+
+-- condition: {type="condition", position, name?, signal="A"|品名|液体名, comparator?="<", constant}  回路の信号がこの条件の間だけ動かす。signal を省くと外す
 --   蓄電池は {type="condition", position, output="A"}  残り（%）をその信号で流す
 handlers.condition = function(c, task)
   local e = find_target_entity(c, task)
   if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
   if not reach_any_side(c, task, e) then return end
-  local function virtual(k) return { type = "virtual", name = "signal-" .. k } end
+  local want = task.signal or task.output
+  local sig = want and signal_of(want)
+  if want and not sig then return finish(task, false, "no signal, item or fluid named " .. tostring(want) .. "; nothing changed") end
   local cb = e.get_or_create_control_behavior()
   if e.type == "accumulator" then
     cb.read_charge = task.output ~= nil
-    if task.output then cb.output_signal = virtual(task.output) end
+    if task.output then cb.output_signal = sig end
     return finish(task, true, "accumulator outputs its charge as " .. tostring(task.output))
   end
   local ok = cb and pcall(function()
     cb.circuit_enable_disable = task.signal ~= nil
     if task.signal then
-      cb.circuit_condition = { first_signal = virtual(task.signal), comparator = task.comparator or "<", constant = task.constant or 0 }
+      cb.circuit_condition = { first_signal = sig, comparator = task.comparator or "<", constant = task.constant or 0 }
     end
   end)
   if not ok then return finish(task, false, e.name .. " cannot take a circuit condition") end

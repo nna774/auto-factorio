@@ -15,6 +15,9 @@ for _, e in pairs(s.find_entities_filtered{force = "enemy", type = "unit", posit
   end
 end
 rcon.print(string.format("見えている虫 %d 匹: %s%s", n, line(foe), n > 0 and string.format("（真ん中は (%.0f, %.0f)）", sx / n, sy / n) or ""))
+for _, c in pairs(s.find_entities_filtered{force = f, type = "character", position = {x, y}, radius = r}) do
+  rcon.print(string.format("つむぎの体力 %.0f / %.0f、いる所 (%.1f, %.1f)", c.health, c.max_health, c.position.x, c.position.y))
+end
 local live, bad = {}, {}
 for _, t in pairs(s.find_entities_filtered{force = f, type = {"ammo-turret", "electric-turret", "fluid-turret"}, position = {x, y}, radius = r}) do
   live[t.name] = (live[t.name] or 0) + 1
