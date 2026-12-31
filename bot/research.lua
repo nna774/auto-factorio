@@ -41,5 +41,6 @@ if all then
   show("終わりのある研究（今は作っておらず、ためた分も足りないパックがある。今ある数/要る数。満杯で休んでいる機械は、使い始めれば動く）", short)
   show("無限の研究（ほかに進む物がない時だけ）", forever)
 elseif f.current_research and endless(f.current_research) and #ready + #short > 0 then
-  rcon.print("列の頭が無限の研究。終わりのある研究が、今のパックで進む物 " .. #ready .. " 個、パックが足りない物 " .. #short .. " 個残っている（research --available）")
+  rcon.print(#ready > 0 and "列の頭が無限の研究。終わりのある研究のうち " .. #ready .. " 個は今のパックで進むので、先にする（research --available）"
+    or "無限の研究でつないでいる。終わりのある研究 " .. #short .. " 個がパック待ち。足りないパックは research --available")
 end
