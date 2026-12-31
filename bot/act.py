@@ -49,6 +49,7 @@
   act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）。
                                 電柱 1 本が倒れると止まるレーザーも
   act.py rocks <品名> [数]      その品の出る岩（火山岩など）を、いる所から順に割って回る do の中身を出す。縄張りの中の岩は --inside を付けた時だけ入れる
+  act.py demolisher             見えている縄張りの持ち主の場所・体力・なおる速さと、つむぎの近くのタレットの弾で倒しきれるかの見積もり
   act.py wait <秒>              何もせずゲームを進める（do に wait の task を渡すのと同じ）
   act.py weak [数]              設備の外れのうち、巣のある側を守るタレットが少ない所から（既定 15 か所）。星を離れる前に見る
   act.py weak X,Y 半径 [数]     その範囲の中だけ
@@ -1992,6 +1993,8 @@ if __name__ == "__main__":
         inside = "--inside" in sys.argv
         args = [a for a in sys.argv[2:] if a != "--inside"]
         print(r.lua(Path(__file__).with_name("rocks.lua").read_text().replace("WANT", lua_str(args[0]), 1).replace("COUNT", str(int(args[1]) if len(args) > 1 else 10), 1).replace("INSIDE", str(inside).lower(), 1)).strip())
+    elif cmd == "demolisher":
+        print(r.lua(Path(__file__).with_name("demolisher.lua").read_text()).strip())
     elif cmd == "find":
         # 地図に表示済みの所（レーダーで見えた所を含む）から、その資源の場所をチャンクごとに、近い順に出す
         name = sys.argv[2]

@@ -483,6 +483,18 @@ local function in_territory(c, p)
   return c.force.is_chunk_charted(c.surface, chunk) and c.surface.get_territory_for_chunk(chunk) ~= nil
 end
 
+-- 見えている範囲で一番近い、縄張りの持ち主の頭
+local function demolisher_near(c, radius)
+  local best, best_d
+  for _, e in pairs(c.surface.find_entities_filtered { type = "segmented-unit", position = c.position, radius = radius }) do
+    local d = dist(c.position, e.position)
+    if c.force.is_chunk_visible(c.surface, { math.floor(e.position.x / 32), math.floor(e.position.y / 32) }) and (not best_d or d < best_d) then
+      best, best_d = e, d
+    end
+  end
+  return best, best_d
+end
+
 -- walk: {type="walk", position={x,y}, radius?}
 handlers.walk = function(c, task)
   if c.hub then return finish(task, false, "aboard a space platform; land first (use --on to build here)") end
@@ -523,6 +535,10 @@ handlers.walk = function(c, task)
     if task.around then notes[#notes + 1] = "went around acid or fire on the ground" end
     if task.territory then
       notes[#notes + 1] = string.format("crossed into a demolisher territory near (%.0f, %.0f): walking does not anger it, but building there does, and being near its body hurts", task.territory.x, task.territory.y)
+    end
+    local boss, boss_d = demolisher_near(c, 120)
+    if boss then
+      notes[#notes + 1] = string.format("demolisher head %.0f tiles away at (%.0f, %.0f), health %.0f", boss_d, boss.position.x, boss.position.y, boss.health)
     end
     if task.gear_warning then notes[#notes + 1] = task.gear_warning end
     -- ベルトの上で止まると、その後の wait の間に運ばれる（第 19 話）
