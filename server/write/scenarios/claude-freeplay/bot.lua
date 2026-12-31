@@ -2411,6 +2411,13 @@ handlers.recipe = function(c, task)
   local now = e.get_recipe()
   local to = now and now.name ~= task.recipe and feeds_line(e)
   local was = now and now.name
+  -- 借りた機械を元のレシピへ戻す時は知らせない
+  storage.lent = storage.lent or {}
+  if storage.lent[e.unit_number] == task.recipe then
+    storage.lent[e.unit_number], to = nil, nil
+  elseif to then
+    storage.lent[e.unit_number] = storage.lent[e.unit_number] or was
+  end
   e.set_recipe(task.recipe)
   finish(task, true, "recipe " .. task.recipe .. (to and string.format("; WARNING: this %s was feeding a line (%s -> %s), which now starves. Better to build a separate machine for %s; if you keep this, switch it back soon", e.name, was, to, task.recipe) or ""))
 end
