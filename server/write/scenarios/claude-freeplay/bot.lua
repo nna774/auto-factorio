@@ -2383,7 +2383,18 @@ local function ask_insert(c, task, e)
 end
 
 -- insert: {type="insert", position, name?(entity), item, count}
--- recipe: {type="recipe", position={x,y}, recipe=...}  手の届く組立機のレシピを決める
+-- 作った物が箱でなく、ベルト・次の機械・管へ流れていく機械か
+local function feeds_line(e)
+  local r = e.get_recipe()
+  if not r or e.products_finished == 0 then return end
+  for _, p in pairs(r.products) do if p.type == "fluid" then return "pipe" end end
+  for _, i in pairs(e.surface.find_entities_filtered { type = "inserter", position = e.position, radius = 5, force = e.force }) do
+    local to = i.pickup_target == e and i.drop_target
+    if to and to.type ~= "container" and to.type ~= "logistic-container" then return to.name end
+  end
+end
+
+-- recipe: {type="recipe", position={x,y}, recipe=..., why?}  手の届く組立機のレシピを決める。流れている線の機械は why がないと替えない
 handlers.recipe = function(c, task)
   local e = surface_of(c, task).find_entities_filtered { position = pos_of(task.position), radius = 0.8, type = "assembling-machine", limit = 1 }[1]
   if not e then return finish(task, false, "no assembling machine at " .. serpent.line(task.position)) end
@@ -2395,6 +2406,11 @@ handlers.recipe = function(c, task)
   local can = false
   for _, k in pairs(r.categories) do can = can or e.prototype.crafting_categories[k] end
   if not can then return finish(task, false, e.name .. " cannot make " .. task.recipe) end
+  local now = e.get_recipe()
+  local to = now and now.name ~= task.recipe and feeds_line(e)
+  if to and not task.why then
+    return finish(task, false, string.format("this %s feeds a line (%s -> %s); switching it starves that line. Build a separate machine for %s, or add \"why\":\"...\"", e.name, now.name, to, task.recipe))
+  end
   e.set_recipe(task.recipe)
   finish(task, true, "recipe " .. task.recipe)
 end
