@@ -1842,7 +1842,7 @@ handlers.drop = function(c, task)
     local n, at = 0, nil
     for _, e in pairs(task.ground.find_entities_filtered { name = "cargo-pod-container" }) do n, at = n + 1, at or e.position end
     return finish(task, true, string.format("dropped %s to %s in %d pods; %s%s", task.what, task.ground.name, #task.pods,
-      at and string.format("%d pod containers on the ground, one at (%.0f, %.0f)", n, at.x, at.y) or "no container on the ground",
+      at and string.format("%d pod containers on the ground, one at (%.0f, %.0f); empty them, they keep warning until then", n, at.x, at.y) or "no container on the ground",
       task.film_from and string.format(" [landing %d-%d]", task.film_from, game.tick) or ""))
   end
   local function so_far() return task.sent and string.format("; dropped %d items so far", task.sent) or "" end
