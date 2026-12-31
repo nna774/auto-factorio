@@ -1888,14 +1888,7 @@ if __name__ == "__main__":
                         'for _,i in pairs(t.research_unit_ingredients) do if not made[i.name] then miss[#miss+1]=i.name end end '
                         f'if #miss>0 then rcon.print("  注意: {name} に要る "..table.concat(miss,"、").." を作る組立機がない（研究所が止まる）") end'))
         if "--available" in sys.argv:
-            # 前提が済んでいて、今すぐ列に積める研究（研究所で進む物だけ）。要るパックと数
-            out = r.lua('local f=game.forces.player local o={} for n,t in pairs(f.technologies) do '
-                        'if not t.researched and t.enabled and not t.prototype.research_trigger then local ok=true '
-                        'for _,q in pairs(t.prerequisites) do if not q.researched then ok=false end end '
-                        'if ok then local ing={} for _,i in pairs(t.research_unit_ingredients) do ing[#ing+1]=i.name:gsub("%-science%-pack","") end '
-                        'o[#o+1]=n.." x"..t.research_unit_count.." ("..table.concat(ing,"+")..")" end end end '
-                        'table.sort(o) rcon.print(table.concat(o,"|"))').strip()
-            print("今積める研究:\n  " + out.replace("|", "\n  "))
+            print(r.lua(Path(__file__).with_name("research.lua").read_text().replace("ALL", "true", 1)).strip())
         if first and names:
             # --first: 名前を挙げた研究を、挙げた順で列の頭へ動かす（前提が済んでいない物は前提の後になる）
             print(r.lua('local f=game.forces.player local want=helpers.json_to_table(' + lua_str(json.dumps(names)) + ') '
@@ -1905,6 +1898,8 @@ if __name__ == "__main__":
         print(r.lua('local f=game.forces.player local t={} for i,x in ipairs(f.research_queue) do '
                     't[#t+1]=i..". "..x.name..(i==1 and string.format(" (%d%%)", math.floor(f.research_progress*100)) or "") end '
                     'rcon.print(#t>0 and "研究の列: "..table.concat(t," / ") or "研究の列は空（研究所が止まっている）")'))
+        if "--available" not in sys.argv and (out := r.lua(Path(__file__).with_name("research.lua").read_text().replace("ALL", "false", 1)).strip()):
+            print(out)
         if out := packs(r):
             print("パック（1 分に作る / 全部の研究所を動かすのに要る）:\n" + out)
     elif cmd == "grid":
