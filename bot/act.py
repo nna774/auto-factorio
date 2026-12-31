@@ -48,6 +48,7 @@
   act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物、ロボットの届かない箱と印、建物の上で点滅する印（弾・燃料・電気がない）、掘る所のない掘削機、使わない品をつかんで止まった腕、壊されて印も残っていない所、片方の車線だけ満杯のベルト、降ろしきれない駅、出口が詰まって止まった精製所、端数で止まったロケット
   act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）。
                                 電柱 1 本が倒れると止まるレーザーも
+  act.py rocks <品名> [数]      その品の出る岩（火山岩など）を、いる所から順に割って回る do の中身を出す。縄張りの中の岩は入れない
   act.py wait <秒>              何もせずゲームを進める（do に wait の task を渡すのと同じ）
   act.py weak [数]              設備の外れのうち、巣のある側を守るタレットが少ない所から（既定 15 か所）。星を離れる前に見る
   act.py weak X,Y 半径 [数]     その範囲の中だけ
@@ -98,7 +99,7 @@ ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "u
             "hub_untrash": "hub_untrash", "filter": "filter", "aim": "aim"}
 PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "weak", "raid", "belt_down", "trains", "research", "carried", "mines", "stations")
 PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "halt", "drop", "hub_request", "hub_untrash")},
-                **{k: k for k in ("insert", "set_bar", "chest_request", "pad_request", "station", "train")}}
+                **{k: k for k in ("insert", "set_bar", "chest_request", "pad_request", "station", "train", "launch", "silo_auto")}}
 
 LOGS = Path(__file__).resolve().parent.parent / "logs"
 # 撮影中の話数（logs/current-episode に "ep01" 等）。無ければ試運転時の置き場所を使う。
@@ -155,6 +156,8 @@ def aim_away(argv):
         else:
             x, y = (float(v) for v in value.split(","))
             LOOK, LOOK_GIVEN = {"x": x, "y": y}, True
+    if argv[1:2] == ["alerts"]:
+        ON = ""  # いつも全部の星の分が出る
     usable = PLANET_COMMANDS if ON in PLANETS else ON_COMMANDS
     if ON and argv[1] not in usable:
         sys.exit(f"--on {ON} で使えるのは {'・'.join(usable)} だけ")
@@ -1185,8 +1188,9 @@ def nudge_still_broken(r):
         print("近くで壊れたまま、まだ直っていない: " + out + "。「直った」と話すのは、これが消えてから")
 
 
-def unmended(r, always=False):
-    return r.lua(Path(__file__).with_name("unmended.lua").read_text().replace("ALWAYS", "true" if always else "false")).strip()
+def unmended(r, always=False, mendable=False):
+    """mendable なら、つむぎが行けない星の、ロボットも届かない所を除く"""
+    return r.lua(f"local MENDABLE = {str(mendable).lower()} " + Path(__file__).with_name("unmended.lua").read_text().replace("ALWAYS", "true" if always else "false")).strip()
 
 
 def nudge_unmended(r):
@@ -1981,6 +1985,11 @@ if __name__ == "__main__":
             print("\n## ".join(keep).rstrip())
             names = [p.split("\n", 1)[0].split("（")[0] for p in parts[1:]]
             print(f"\n（ほかの節: {'・'.join(names)}。--section 名前 で見る。--full で全部）")
+    elif cmd == "rocks":
+        # rocks <品名> [数]: その品の出る岩を、いる所から順に割って回る do を作る
+        if len(sys.argv) < 3:
+            sys.exit("使い方: act.py rocks <品名> [岩の数]")
+        print(r.lua(Path(__file__).with_name("rocks.lua").read_text().replace("WANT", lua_str(sys.argv[2]), 1).replace("COUNT", str(int(sys.argv[3]) if len(sys.argv) > 3 else 10), 1)).strip())
     elif cmd == "find":
         # 地図に表示済みの所（レーダーで見えた所を含む）から、その資源の場所をチャンクごとに、近い順に出す
         name = sys.argv[2]
@@ -2306,7 +2315,7 @@ if __name__ == "__main__":
         save(r, sys.argv[2])
     elif cmd == "stop":
         # 締めの間に折れた電柱に気づかず、止めてしまった（第 72 話）
-        if "--force" not in sys.argv and (out := unmended(r, True)):
+        if "--force" not in sys.argv and (out := unmended(r, True, mendable=True)):
             sys.exit(f"壊れたまま直せず、流れが切れている: {out}。直してから止める（直せないなら stop --force）。止めていない")
         # 止める前に必ず作業用の写しへセーブする。/quit だけではセーブが残らないことがあった。
         save(r, "_work")

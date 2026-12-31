@@ -1,5 +1,5 @@
 local f = game.forces.player
-local s = game.surfaces[1]
+local s = game.surfaces.nauvis
 local labs = s.find_entities_filtered{type = "lab", force = f}
 if #labs == 0 or not f.current_research then return end
 local power = 0

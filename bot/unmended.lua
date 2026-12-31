@@ -22,8 +22,10 @@ for _, l in pairs(storage.lost or {}) do
   end
 end
 local o = {}
+local c = remote.call("claude", "character")
+local here = c and c.surface.name
 for key, b in pairs(by) do
-  if b.far or b.have < b.n then
+  if (b.far or b.have < b.n) and not (MENDABLE and b.far and b.s ~= here) then
     keep[key] = told[key]
     if ALWAYS or not told[key] or game.tick - told[key] >= AGAIN then
       if not ALWAYS then keep[key] = game.tick end

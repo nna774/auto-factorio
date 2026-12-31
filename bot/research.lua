@@ -1,9 +1,10 @@
 local all = ALL
 local f = game.forces.player
 local function endless(t) return t.prototype.max_level > 1000 end
-local labs = game.surfaces[1].find_entities_filtered{type = "lab", force = f}
-local boxes = game.surfaces[1].find_entities_filtered{type = {"container", "logistic-container", "cargo-landing-pad"}, force = f}
-local stats = f.get_item_production_statistics(game.surfaces[1])
+local s = game.surfaces.nauvis
+local labs = s.find_entities_filtered{type = "lab", force = f}
+local boxes = s.find_entities_filtered{type = {"container", "logistic-container", "cargo-landing-pad"}, force = f}
+local stats = f.get_item_production_statistics(s)
 local have, flow = {}, {}
 local function look(n)
   if have[n] then return end

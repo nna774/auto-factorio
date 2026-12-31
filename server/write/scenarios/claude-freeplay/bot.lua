@@ -477,6 +477,12 @@ local function in_the_way(c, from, to)
   return #out > 0 and table.concat(out, "; ") or "nothing on the line itself; look at the farthest point"
 end
 
+-- 地図に出ている線だけを見る。まだ見ていない所の縄張りは、プレイヤーにも分からない
+local function in_territory(c, p)
+  local chunk = { math.floor(p.x / 32), math.floor(p.y / 32) }
+  return c.force.is_chunk_charted(c.surface, chunk) and c.surface.get_territory_for_chunk(chunk) ~= nil
+end
+
 -- walk: {type="walk", position={x,y}, radius?}
 handlers.walk = function(c, task)
   if c.hub then return finish(task, false, "aboard a space platform; land first (use --on to build here)") end
@@ -602,6 +608,15 @@ handlers.walk = function(c, task)
         task.path = nil
         stop_char(c)
         return finish(task, false, string.format("path passes %s at (%.0f, %.0f) (range ~25), %.0f tiles into a %.0f-tile path (straight %.0f); walk via a point 35+ tiles away from it, or add \"unsafe\":true", w.name, w.position.x, w.position.y, upto, total, dist(c.position, goal)))
+      end
+    end
+  end
+  if not task.wp and not task.unsafe and not in_territory(c, c.position) then
+    for _, w in ipairs(task.path) do
+      if in_territory(c, w.position) then
+        task.path = nil
+        stop_char(c)
+        return finish(task, false, string.format("path enters a demolisher territory near (%.0f, %.0f), the line drawn on the map; walk via points outside the line, or add \"unsafe\":true", w.position.x, w.position.y))
       end
     end
   end
@@ -2543,6 +2558,15 @@ local function slots_needed(cargo, inv)
   return need, inv.count_empty_stacks()
 end
 
+-- silo_auto: {type="silo_auto", position, off?}  発射台が船の注文を自動で積む設定を入れる。入っている間は、腕でスターターパックを積めない
+handlers.silo_auto = function(c, task)
+  local e = surface_of(c, task).find_entities_filtered { position = pos_of(task.position), radius = 5, type = "rocket-silo", force = c.force, limit = 1 }[1]
+  if not e then return finish(task, false, "no rocket silo at " .. serpent.line(task.position)) end
+  if not task.on and not reach_or_walk(c, task, e) then return end
+  e.use_transitional_requests = not task.off
+  finish(task, true, task.off and "automatic requests off; inserters can load a starter pack now" or "automatic requests on")
+end
+
 -- launch: {type="launch", position, platform="名前", overflow?}  スターターパックを積んだロケットで、新しい宇宙プラットフォームを作りに行く。
 -- プラットフォームを作ると、パックを積んだ発射台が次の tick に自分で打ち上げる。
 -- 同じ名前のプラットフォームがもうあれば、ロケットの荷物をその本体へ届ける。本体に入りきらない時は overflow を付けないと打ち上げない
@@ -2558,15 +2582,16 @@ handlers.launch = function(c, task)
     end
     return
   end
-  local e = c.surface.find_entities_filtered { position = pos_of(task.position), radius = 5, type = "rocket-silo", limit = 1 }[1]
+  local s = surface_of(c, task)
+  local e = s.find_entities_filtered { position = pos_of(task.position), radius = 5, type = "rocket-silo", force = c.force, limit = 1 }[1]
   if not e then return finish(task, false, "no rocket silo at " .. serpent.line(task.position)) end
-  if not reach_or_walk(c, task, e) then return end
+  if not task.on and not reach_or_walk(c, task, e) then return end
   if e.rocket_silo_status ~= defines.rocket_silo_status.rocket_ready then
     return finish(task, false, "rocket is not ready (parts " .. e.rocket_parts .. ")")
   end
   for _, pf in pairs(c.force.platforms) do
     if pf.valid and pf.name == task.platform and pf.hub then
-      if not pf.space_location or pf.space_location.name ~= c.surface.planet.name then
+      if not pf.space_location or pf.space_location.name ~= s.planet.name then
         return finish(task, false, pf.name .. " is not in orbit here")
       end
       local load = {}
@@ -2586,7 +2611,7 @@ handlers.launch = function(c, task)
   if e.get_inventory(defines.inventory.rocket_silo_rocket).get_item_count(pack) == 0 then
     return finish(task, false, "insert " .. pack .. " into the silo first")
   end
-  task.made = c.force.create_space_platform { name = task.platform, planet = c.surface.planet.name, starter_pack = pack }
+  task.made = c.force.create_space_platform { name = task.platform, planet = s.planet.name, starter_pack = pack }
   task.left = 120
   if not task.made then finish(task, false, "cannot create a space platform") end
 end
