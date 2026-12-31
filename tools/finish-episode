@@ -6,6 +6,7 @@
   tools/finish-episode ep14 <BGM の id>
   tools/finish-episode ep14 <BGM の id> --no-upload   YouTube の上限で上がらない時。final.mp4 まで作り、上げるのは司令塔に任せる
 """
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -26,6 +27,9 @@ need = [out / "thumbnail.png", out / "description.md", ROOT / "assets" / "bgm" /
 missing = [str(p.relative_to(ROOT)) for p in need if not p.exists()]
 if missing:
     sys.exit("先に用意する物がない: " + ", ".join(missing))
+song = next(t["title"] for t in json.loads((ROOT / "video" / "bgm-tracks.json").read_text()) if t["id"] == bgm)
+if song not in need[1].read_text():
+    sys.exit(f"概要欄のクレジットに、使う曲「{song}」がない（{need[1].relative_to(ROOT)} の BGM の行を直す）")
 
 
 def run(*cmd):
