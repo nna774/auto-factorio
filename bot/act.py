@@ -48,7 +48,7 @@
   act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物、ロボットの届かない箱と印、建物の上で点滅する印（弾・燃料・電気がない）、掘る所のない掘削機、使わない品をつかんで止まった腕、壊されて印も残っていない所、片方の車線だけ満杯のベルト、降ろしきれない駅、出口が詰まって止まった精製所、端数で止まったロケット
   act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）。
                                 電柱 1 本が倒れると止まるレーザーも
-  act.py rocks <品名> [数]      その品の出る岩（火山岩など）を、いる所から順に割って回る do の中身を出す。縄張りの中の岩は入れない
+  act.py rocks <品名> [数]      その品の出る岩（火山岩など）を、いる所から順に割って回る do の中身を出す。縄張りの中の岩は --inside を付けた時だけ入れる
   act.py wait <秒>              何もせずゲームを進める（do に wait の task を渡すのと同じ）
   act.py weak [数]              設備の外れのうち、巣のある側を守るタレットが少ない所から（既定 15 か所）。星を離れる前に見る
   act.py weak X,Y 半径 [数]     その範囲の中だけ
@@ -1986,10 +1986,12 @@ if __name__ == "__main__":
             names = [p.split("\n", 1)[0].split("（")[0] for p in parts[1:]]
             print(f"\n（ほかの節: {'・'.join(names)}。--section 名前 で見る。--full で全部）")
     elif cmd == "rocks":
-        # rocks <品名> [数]: その品の出る岩を、いる所から順に割って回る do を作る
+        # rocks <品名> [数] [--inside]: その品の出る岩を、いる所から順に割って回る do を作る
         if len(sys.argv) < 3:
-            sys.exit("使い方: act.py rocks <品名> [岩の数]")
-        print(r.lua(Path(__file__).with_name("rocks.lua").read_text().replace("WANT", lua_str(sys.argv[2]), 1).replace("COUNT", str(int(sys.argv[3]) if len(sys.argv) > 3 else 10), 1)).strip())
+            sys.exit("使い方: act.py rocks <品名> [岩の数] [--inside]")
+        inside = "--inside" in sys.argv
+        args = [a for a in sys.argv[2:] if a != "--inside"]
+        print(r.lua(Path(__file__).with_name("rocks.lua").read_text().replace("WANT", lua_str(args[0]), 1).replace("COUNT", str(int(args[1]) if len(args) > 1 else 10), 1).replace("INSIDE", str(inside).lower(), 1)).strip())
     elif cmd == "find":
         # 地図に表示済みの所（レーダーで見えた所を含む）から、その資源の場所をチャンクごとに、近い順に出す
         name = sys.argv[2]

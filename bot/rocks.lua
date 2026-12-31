@@ -1,4 +1,4 @@
-local want, count = WANT, COUNT
+local want, count, all = WANT, COUNT, INSIDE
 local s = game.surfaces[1]
 local f = game.forces.player
 local c = remote.call("claude", "character")
@@ -16,11 +16,11 @@ for _, e in pairs(s.find_entities_filtered{type = "simple-entity", position = c.
   end
 end
 local at, o, sum, skipped = c.position, {}, 0, 0
-for _, r in pairs(rocks) do if r.inside then skipped = skipped + 1 end end
+for _, r in pairs(rocks) do if r.inside and not all then skipped = skipped + 1 end end
 while #o < count do
   local best, bd
   for i, r in pairs(rocks) do
-    if not r.inside then
+    if all or not r.inside then
       local d = (r.e.position.x - at.x) ^ 2 + (r.e.position.y - at.y) ^ 2
       if not bd or d < bd then best, bd = i, d end
     end
@@ -32,5 +32,5 @@ while #o < count do
   o[#o + 1] = {type = "mine", position = {at.x, at.y}}
 end
 if #o == 0 then rcon.print("300 マス以内の地図に出ている所に、" .. want .. " の出る岩はない") return end
-rcon.print(string.format("岩 %d 個で %s が約 %.0f 個。縄張りの中の岩 %d 個は入れていない。次の行を do に渡す", #o, want, sum, skipped))
+rcon.print(string.format("岩 %d 個で %s が約 %.0f 個。縄張りの中の岩 %d 個は入れていない（入れるなら --inside）。次の行を do に渡す", #o, want, sum, skipped))
 rcon.print(helpers.table_to_json(o))

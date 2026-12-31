@@ -521,6 +521,9 @@ handlers.walk = function(c, task)
     end
     if task.short then notes[#notes + 1] = task.short end
     if task.around then notes[#notes + 1] = "went around acid or fire on the ground" end
+    if task.territory then
+      notes[#notes + 1] = string.format("crossed into a demolisher territory near (%.0f, %.0f): walking does not anger it, but building there does, and being near its body hurts", task.territory.x, task.territory.y)
+    end
     if task.gear_warning then notes[#notes + 1] = task.gear_warning end
     -- ベルトの上で止まると、その後の wait の間に運ばれる（第 19 話）
     if c.surface.find_entities_filtered { position = c.position, type = { "transport-belt", "underground-belt", "splitter" }, limit = 1 }[1] then
@@ -611,12 +614,11 @@ handlers.walk = function(c, task)
       end
     end
   end
-  if not task.wp and not task.unsafe and not in_territory(c, c.position) then
+  if not task.wp and not in_territory(c, c.position) then
     for _, w in ipairs(task.path) do
       if in_territory(c, w.position) then
-        task.path = nil
-        stop_char(c)
-        return finish(task, false, string.format("path enters a demolisher territory near (%.0f, %.0f), the line drawn on the map; walk via points outside the line, or add \"unsafe\":true", w.position.x, w.position.y))
+        task.territory = w.position
+        break
       end
     end
   end
