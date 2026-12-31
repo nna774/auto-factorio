@@ -25,7 +25,11 @@ for name, planet in pairs(game.planets) do
       if m.n <= 5 then m.at[m.n] = string.format("(%g, %g)", e.position.x, e.position.y) end
     end
   end
-  for _, m in pairs(marks) do o[#o + 1] = string.format("%s%s: %s %d 台 %s%s", pre, m.what, m.name, m.n, table.concat(m.at, "、"), m.n > 5 and " など" or "") end
+  for _, m in pairs(marks) do
+    local kind = prototypes.entity[m.name].type
+    local fed = m.what == MARKS[st.no_fuel] and (kind == "furnace" or kind == "boiler" or kind == "mining-drill")
+    o[#o + 1] = string.format("%s%s: %s %d 台 %s%s%s", pre, m.what, m.name, m.n, table.concat(m.at, "、"), m.n > 5 and " など" or "", fed and "（手で足さない。燃料が届く道を直すか、電気の物に替えるか、外す）" or "")
+  end
   local dry = {}
   for _, e in pairs(s and s.find_entities_filtered{type = "mining-drill", force = f} or {}) do
     if e.status == st.no_minable_resources and not e.to_be_deconstructed() then dry[#dry + 1] = string.format("(%g, %g)", e.position.x, e.position.y) end

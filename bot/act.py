@@ -662,7 +662,7 @@ rcon.print("装備: " .. table.concat(worn, " / ") .. (#out > 0 and ("\\n替え�
 
 
 # 読む所のない成功。do の結果では種類ごとの数にまとめ、FAIL と注意の付いた ok だけを 1 行ずつ出す
-PLAIN_OK = re.compile(r"place: placed .*|ghost: (marked|already marked|already there|upgrade marked).*|walk: |wait: .*|mine: (target gone|mined .*)|insert: inserted [^(]*|"
+PLAIN_OK = re.compile(r"place: placed .*|ghost: (marked|already marked|already there|upgrade marked).*|walk: |wait: .*|mine: (target gone|mined .*)|insert: inserted [^(;]*|"
                       r"craft: (crafted|queued) .*|recipe: .*|repair: repaired .*")
 
 

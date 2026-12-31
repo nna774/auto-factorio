@@ -2385,9 +2385,46 @@ local function load_rocket(c, e, task, n)
   finish(task, put > 0, string.format("loaded %d %s into the rocket (%.0f/1000 kg, %d of %d slots free)", put, task.item, loaded / 1000, free, #hold))
 end
 
+local FED = { furnace = true, boiler = true, ["mining-drill"] = true, ["assembling-machine"] = true }
+local BELTS = { ["transport-belt"] = true, ["underground-belt"] = true, splitter = true }
+
+local function has_fuel(src, steps)
+  if BELTS[src.type] then
+    for i = 1, src.get_max_transport_line_index() do
+      for _, st in pairs(src.get_transport_line(i).get_contents()) do
+        if prototypes.item[st.name].fuel_value > 0 then return true end
+      end
+    end
+    -- まばらに流れる石炭を見落とさないよう、少し上流まで見る。分配器はフィルターで石炭を止めることがあるので越えない
+    local up = src.type == "transport-belt" and steps > 0 and src.belt_neighbours.inputs or {}
+    for _, b in pairs(up) do
+      if b.type ~= "splitter" and has_fuel(b, steps - 1) then return true end
+    end
+    return false
+  end
+  local inv = src.burner and src.burner.inventory or src.get_output_inventory()
+  for _, st in pairs(inv and inv.get_contents() or {}) do
+    if prototypes.item[st.name].fuel_value > 0 then return true end
+  end
+  return false
+end
+
+local function fuel_arrives(e)
+  for _, i in pairs(e.surface.find_entities_filtered { type = "inserter", position = e.position, radius = 5, force = e.force }) do
+    if i.drop_target == e and i.pickup_target and has_fuel(i.pickup_target, 10) then return true end
+  end
+  return false
+end
+
 handlers.insert = function(c, task)
   local e = find_target_entity(c, task)
   if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
+  -- 石炭の来ない炉に、話をまたいで手で足し続けていた（第 67・72 話）
+  local by_hand = FED[e.type] and e.burner and prototypes.item[task.item or ""] and prototypes.item[task.item].fuel_value > 0 and not fuel_arrives(e)
+  -- 序盤は手で燃料を入れるのが普通なので、電気炉を作れるようになるまでは止めない
+  if by_hand and type(task.why) ~= "string" and c.force.recipes["electric-furnace"].enabled then
+    return finish(task, false, "no fuel reaches " .. e.name .. " by itself, so it will run out again; bring fuel by belt and inserter, use an electric one, or remove it (to insert anyway, say why: \"why\":\"...\")")
+  end
   if task.on then return ask_insert(c, task, e) end
   if not reach_or_walk(c, task, e) then return end
   local have = c.get_item_count(task.item)
@@ -2403,7 +2440,8 @@ handlers.insert = function(c, task)
     if inserted > 0 then c.remove_item { name = task.item, count = inserted } end
   end
   finish(task, inserted > 0, "inserted " .. inserted .. " " .. task.item .. " into " .. e.name
-    .. (task.count and inserted < task.count and " (asked " .. task.count .. ")" or ""))
+    .. (task.count and inserted < task.count and " (asked " .. task.count .. ")" or "")
+    .. (by_hand and "; no fuel reaches it by itself, so it will run out again" or ""))
 end
 
 -- take: {type="take", position, name?, item?, from="input"?}  出力スロット（なければ全体）から回収。from = "input" で組立機・かまど・研究所の材料の側から
