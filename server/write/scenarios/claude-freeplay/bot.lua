@@ -2396,7 +2396,7 @@ local function feeds_line(e)
   end
 end
 
--- recipe: {type="recipe", position={x,y}, recipe=..., why?}  手の届く組立機のレシピを決める。流れている線の機械は why がないと替えない
+-- recipe: {type="recipe", position={x,y}, recipe=...}  手の届く組立機のレシピを決める。流れている線の機械なら、替えた上で知らせる
 handlers.recipe = function(c, task)
   local e = surface_of(c, task).find_entities_filtered { position = pos_of(task.position), radius = 0.8, type = "assembling-machine", limit = 1 }[1]
   if not e then return finish(task, false, "no assembling machine at " .. serpent.line(task.position)) end
@@ -2410,11 +2410,9 @@ handlers.recipe = function(c, task)
   if not can then return finish(task, false, e.name .. " cannot make " .. task.recipe) end
   local now = e.get_recipe()
   local to = now and now.name ~= task.recipe and feeds_line(e)
-  if to and not task.why then
-    return finish(task, false, string.format("this %s feeds a line (%s -> %s); switching it starves that line. Build a separate machine for %s, or add \"why\":\"...\"", e.name, now.name, to, task.recipe))
-  end
+  local was = now and now.name
   e.set_recipe(task.recipe)
-  finish(task, true, "recipe " .. task.recipe)
+  finish(task, true, "recipe " .. task.recipe .. (to and string.format("; WARNING: this %s was feeding a line (%s -> %s), which now starves. Better to build a separate machine for %s; if you keep this, switch it back soon", e.name, was, to, task.recipe) or ""))
 end
 
 -- ロケット 1 機に積める重さ（1 トン。単位は g）
