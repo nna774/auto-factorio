@@ -27,13 +27,22 @@ for _, pf in pairs(f.platforms) do
         th[#th + 1] = string.format("(%g, %g) %s", e.position.x, e.position.y, #fl > 0 and table.concat(fl, "・") or "燃料なし")
       end
       if #th > 0 then o[#o + 1] = "推進機: " .. table.concat(th, "、") end
-      local tank = {}
-      for _, e in pairs(s.find_entities_filtered{type = "thruster", force = f}) do for k, v in pairs(e.get_fluid_contents()) do tank[k] = (tank[k] or 0) + v end end
-      local carbon, ore, ice = hub.get_item_count("carbon"), hub.get_item_count("iron-ore"), hub.get_item_count("ice")
-      if #th > 0 then
-        local a, b = (tank["thruster-fuel"] or 0) + carbon / 2 * 75, (tank["thruster-oxidizer"] or 0) + ore / 2 * 75
-        o[#o + 1] = string.format("旅の燃料（中身と材料を足して。ヴルカヌスまでの片道に 約 8500 ずつ要る）: 燃料 %.0f（炭素 %d）%s・酸化剤 %.0f（鉄鉱石 %d）%s・氷 %d", a, carbon, a < 8500 and "【足りない】" or "", b, ore, b < 8500 and "【足りない】" or "", ice)
+      if #th > 0 and pf.space_location then
+        for _, l in pairs(prototypes.space_location) do
+          if l.name ~= pf.space_location.name and f.is_space_location_unlocked(l.name) then
+            local need, have = remote.call("claude", "trip", pf.name, l.name)
+            if need then
+              local function row(ja, k) return string.format("%s %.0f/%d%s", ja, have[k], need[k], have[k] < need[k] and "【足りない】" or "") end
+              o[#o + 1] = string.format("%s まで（航路の長さ %d、%s）の 今/要る: %s・%s・%s・%s・氷 %d（燃料と酸化剤は、中身と材料を足した数）%s", l.name, need.length,
+                need.flown > 0 and "目安と、この船が最近 " .. need.flown .. " 回飛んで減った数の多い方" or "飛んだ記録がないので、ヴルカヌスまでの実績を長さで伸ばした",
+                row("弾", "ammo"), row("キット", "kits"), row("燃料", "fuel"), row("酸化剤", "oxidizer"), hub.get_item_count("ice"),
+                #need.rocks > 0 and "。【まだ飛んだことのない石が出る: " .. table.concat(need.rocks, "、") .. "。今の守りで壊せるかを先に調べる】" or "")
+            end
+          end
+        end
       end
+      local _, load = remote.call("claude", "trip", pf.name, "nauvis")
+      if load and load.idle_ammo ~= "" then o[#o + 1] = "【積んであるのに、どの腕もタレットへ渡さない弾: " .. load.idle_ammo .. "】腕のフィルターを替えるまで、撃てる弾に数えない" end
       if pf.space_connection then o[#o + 1] = string.format("航路 %s の %.0f%%", pf.space_connection.name, pf.distance * 100) end
       local st, flow = f.get_item_production_statistics(s), {}
       local function n10(n, cat) return st.get_flow_count{name = n, category = cat, precision_index = defines.flow_precision_index.ten_minutes, count = true} end

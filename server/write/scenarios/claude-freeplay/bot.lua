@@ -1684,39 +1684,144 @@ handlers.board = function(c, task)
   task.flying, task.left = true, 7200
 end
 
+-- 本体からタレットへ、腕が渡せる弾の名前。フィルターのない腕があれば nil（どれでも渡せる）
+local function ammo_handed(pf)
+  local names, arms = {}, 0
+  for _, e in pairs(pf.surface.find_entities_filtered { type = "inserter", force = pf.force }) do
+    local to = e.drop_target
+    if to and to.type == "ammo-turret" and e.pickup_target == pf.hub then
+      arms = arms + 1
+      local any = e.inserter_filter_mode ~= "whitelist"
+      local set = 0
+      for i = 1, e.filter_slot_count do
+        local f = e.get_filter(i)
+        if f then
+          set = set + 1
+          names[type(f.name) == "string" and f.name or f.name.name] = true
+        end
+      end
+      if any or set == 0 then return end
+    end
+  end
+  return arms > 0 and names or nil
+end
+
+-- タレットが撃てる弾の数と、積んであるのに渡せない弾の数
 local function ammo_on(pf)
-  local function count(inv)
+  local handed, idle = ammo_handed(pf), {}
+  local function count(inv, all)
     local n = 0
     for _, x in pairs(inv and inv.get_contents() or {}) do
-      if prototypes.item[x.name].type == "ammo" then n = n + x.count end
+      if prototypes.item[x.name].type == "ammo" then
+        if all or not handed or handed[x.name] then n = n + x.count else idle[#idle + 1] = x.name .. " " .. x.count end
+      end
     end
     return n
   end
-  local n = count(pf.hub.get_inventory(defines.inventory.hub_main))
-  for _, t in pairs(pf.surface.find_entities_filtered { type = "ammo-turret" }) do n = n + count(t.get_inventory(defines.inventory.turret_ammo)) end
-  return n
+  local n = count(pf.hub.get_inventory(defines.inventory.hub_main), false)
+  for _, t in pairs(pf.surface.find_entities_filtered { type = "ammo-turret" }) do n = n + count(t.get_inventory(defines.inventory.turret_ammo), true) end
+  return n, table.concat(idle, ", ")
 end
 
-local FLY_KITS = 30
--- 弾 250 個では道のり 4 割で足りなくなり、387 個なら無傷で着いた（第 52 話）
-local FLY_AMMO = 350
--- 片道に使う燃料と酸化剤は、それぞれ約 6200。鉄鉱石は弾倉の炉も使うので多めに見る
-local FLY_FUEL = 8500
+-- 長さ 15000 の航路（ナウヴィスとヴルカヌスの間）を飛ぶ時の目安。飛んだ記録がない船に使う。
+-- 弾は 250 個で足りなくなり、387 個で無傷だった（第 52 話）。燃料と酸化剤は約 6200 ずつ使う
+local TRIP_BASE = { length = 15000, ammo = 350, kits = 30, fuel = 8500, oxidizer = 8500 }
+local TRIP_SPARE = 1.3
 
--- 片道に足りない燃料・酸化剤。推進機の中身と、荷物の材料から作れる分（材料 2 と氷 0.5 で 75）を足して見る
-local function short_of_fuel(pf)
-  local why, have = {}, {}
+-- 推進剤は、推進機の中身と、荷物の材料から作れる分（材料 2 と氷 0.5 で 75）を足して数える
+local function trip_stock(pf)
+  local have = {}
   for _, t in pairs(pf.surface.find_entities_filtered { type = "thruster", force = pf.force }) do
     for k, v in pairs(t.get_fluid_contents()) do have[k] = (have[k] or 0) + v end
   end
-  local fuel, oxidizer = have["thruster-fuel"] or 0, have["thruster-oxidizer"] or 0
-  local carbon, ore, ice = pf.hub.get_item_count("carbon"), pf.hub.get_item_count("iron-ore"), pf.hub.get_item_count("ice")
-  local function check(name, tank, item, n)
-    if tank + n / 2 * 75 < FLY_FUEL then why[#why + 1] = string.format("%s %.0f + %s %d makes %.0f, want %d", name, tank, item, n, tank + n / 2 * 75, FLY_FUEL) end
+  return {
+    fuel = (have["thruster-fuel"] or 0) + pf.hub.get_item_count("carbon") / 2 * 75,
+    oxidizer = (have["thruster-oxidizer"] or 0) + pf.hub.get_item_count("iron-ore") / 2 * 75,
+    tank = (have["thruster-fuel"] or 0) + (have["thruster-oxidizer"] or 0),
+    ammo = (ammo_on(pf)),
+    idle_ammo = select(2, ammo_on(pf)),
+    kits = pf.hub.get_item_count("repair-pack"),
+  }
+end
+
+-- from から to までの一番短い航路。長さと、途中で出る小惑星の名前を返す
+local function route(from, to)
+  local best, todo = { [from] = { length = 0, rocks = {} } }, { from }
+  while #todo > 0 do
+    local at = table.remove(todo, 1)
+    for _, k in pairs(prototypes.space_connection) do
+      local nxt = k.from.name == at and k.to.name or k.to.name == at and k.from.name
+      local l = best[at].length + k.length
+      if nxt and (not best[nxt] or l < best[nxt].length) then
+        local rocks = {}
+        for r in pairs(best[at].rocks) do rocks[r] = true end
+        for _, d in pairs(k.asteroid_spawn_definitions or {}) do
+          if d.type == "entity" then rocks[d.asteroid] = true end
+        end
+        best[nxt] = { length = l, rocks = rocks }
+        todo[#todo + 1] = nxt
+      end
+    end
   end
-  check("thruster-fuel", fuel, "carbon", carbon)
-  check("thruster-oxidizer", oxidizer, "iron-ore", ore)
-  if fuel + oxidizer + ice * 150 < 13000 then why[#why + 1] = "ice " .. ice .. " is too little for the propellants" end
+  return best[to]
+end
+
+-- その星まで飛ぶのに要る数。この船が飛んだ時に減った数（最近の 3 回の多い方）を、航路の長さに合わせて伸ばす。
+-- 1 回ごとのばらつきが大きいので、少なく済んだ記録では目安を下げない
+local function trip_need(pf, to)
+  local way = pf.space_location and route(pf.space_location.name, to)
+  if not way then return end
+  local need = { length = way.length, rocks = {}, flown = 0 }
+  local known = {}
+  for _, t in pairs(storage.flights or {}) do
+    if t.ship == pf.name then
+      need.flown = need.flown + 1
+      for r in pairs(t.rocks) do known[r] = true end
+    end
+  end
+  for _, k in pairs { "ammo", "kits", "fuel", "oxidizer" } do
+    local base, used = TRIP_BASE[k] / TRIP_BASE.length, nil
+    for _, t in pairs(storage.flights or {}) do
+      if t.ship == pf.name and t[k] then used = math.max(used or 0, t[k] / t.length) end
+    end
+    need[k] = math.ceil(way.length * (used and math.max(base, used * TRIP_SPARE) or base))
+  end
+  need.kits = math.max(need.kits, TRIP_BASE.kits)
+  -- 推進機は燃料と酸化剤を同じ量だけ使う。鉄鉱石は弾にもなるので、減った数からは出せない
+  need.oxidizer = math.max(need.oxidizer, need.fuel)
+  if need.flown == 0 then known = route("nauvis", "vulcanus").rocks end
+  for r in pairs(way.rocks) do if not known[r] then need.rocks[#need.rocks + 1] = r end end
+  table.sort(need.rocks)
+  return need
+end
+
+local function trip_done(pf, task)
+  local now, was = trip_stock(pf), task.stock
+  if not (was and task.length and task.length > 0) then return end
+  storage.flights = storage.flights or {}
+  local t = { ship = pf.name, length = task.length, rocks = task.rocks }
+  for _, k in pairs { "ammo", "kits", "fuel" } do t[k] = math.max(0, was[k] - now[k]) end
+  table.insert(storage.flights, 1, t)
+  local n = 0
+  for i = #storage.flights, 1, -1 do
+    if storage.flights[i].ship == pf.name then n = n + 1 end
+  end
+  for i = #storage.flights, 1, -1 do
+    if n > 3 and storage.flights[i].ship == pf.name then table.remove(storage.flights, i) n = n - 1 end
+  end
+  return string.format("; used over a route of %d: magazines %d, repair packs %d, fuel %.0f (net of what was made on the way; kept for the next estimate)", t.length, t.ammo, t.kits, t.fuel)
+end
+
+-- 片道に足りない燃料・酸化剤
+local function short_of_fuel(pf, have, need)
+  local why = {}
+  local function check(name, n, want, item)
+    if n < want then why[#why + 1] = string.format("%s with the %s aboard makes %.0f, want %d", name, item, n, want) end
+  end
+  check("thruster-fuel", have.fuel, need.fuel, "carbon")
+  check("thruster-oxidizer", have.oxidizer, need.oxidizer, "iron-ore")
+  local ice = pf.hub.get_item_count("ice")
+  if have.tank + ice * 150 < (need.fuel + need.oxidizer) * 0.75 then why[#why + 1] = "ice " .. ice .. " is too little for the propellants" end
   return why
 end
 
@@ -1728,7 +1833,7 @@ local function in_trash(pf)
 end
 
 -- 出発できないわけ。傷んだ設備・建っていない設備・足りないリペアキット
-local function not_ready(pf)
+local function not_ready(pf, to)
   local why, hurt = {}, {}
   for _, e in pairs(pf.surface.find_entities_filtered { force = pf.force }) do
     if e.health and e.get_health_ratio() < 1 then hurt[#hurt + 1] = string.format("%s (%g, %g) %.0f/%.0f", e.name, e.position.x, e.position.y, e.health, e.max_health) end
@@ -1736,13 +1841,13 @@ local function not_ready(pf)
   if #hurt > 0 then why[#why + 1] = #hurt .. " damaged: " .. table.concat(hurt, ", ", 1, math.min(5, #hurt)) end
   local ghosts = pf.surface.count_entities_filtered { type = { "entity-ghost", "tile-ghost" } }
   if ghosts > 0 then why[#why + 1] = ghosts .. " not built yet" end
-  local kits = pf.hub.get_item_count("repair-pack")
-  if kits < FLY_KITS then why[#why + 1] = kits .. " repair packs, want " .. FLY_KITS end
-  local ammo = ammo_on(pf)
-  if ammo < FLY_AMMO then why[#why + 1] = ammo .. " magazines, want " .. FLY_AMMO end
+  local have, need = trip_stock(pf), trip_need(pf, to)
+  if not need then return "no route from " .. pf.space_location.name .. " to " .. to end
+  if have.kits < need.kits then why[#why + 1] = have.kits .. " repair packs, want " .. need.kits end
+  if have.ammo < need.ammo then why[#why + 1] = have.ammo .. " magazines, want " .. need.ammo .. (have.idle_ammo ~= "" and " (not counted: " .. have.idle_ammo .. ", no arm hands it to a turret; change the arm filters)" or "") end
   local trash = in_trash(pf)
   if trash then why[#why + 1] = "trash slots hold " .. trash .. " (hub_untrash puts it back)" end
-  for _, w in ipairs(short_of_fuel(pf)) do why[#why + 1] = w end
+  for _, w in ipairs(short_of_fuel(pf, have, need)) do why[#why + 1] = w end
   return #why > 0 and table.concat(why, "; ")
 end
 
@@ -1801,7 +1906,7 @@ handlers.fly = function(c, task)
     if pf.space_location and pf.space_location.name == task.to then return finish(task, true, "already at " .. task.to) end
     if pf.surface.count_entities_filtered { type = "thruster", force = c.force } == 0 then return finish(task, false, "no thruster on " .. pf.name) end
     if task.look_at and game.tick < task.look_at then return end
-    local why = pf.space_location and not task.force and not_ready(pf)
+    local why = pf.space_location and not task.force and not_ready(pf, task.to)
     if why then
       task.give_up = task.give_up or game.tick + (task.until_ready or 0)
       if game.tick < task.give_up then
@@ -1810,13 +1915,15 @@ handlers.fly = function(c, task)
       end
       return finish(task, false, pf.name .. " is not ready to leave (" .. why .. "). Load what is missing and wait for the hub to repair, or add \"force\": true")
     end
+    local way = pf.space_location and route(pf.space_location.name, task.to)
+    if way then task.stock, task.length, task.rocks = trip_stock(pf), way.length, way.rocks end
     pf.schedule = { current = 1, records = { { station = task.to } } }
     pf.paused = false
-    task.started, task.still, task.ammo = game.tick, 0, ammo_on(pf)
+    task.started, task.still, task.ammo = game.tick, 0, (ammo_on(pf))
     return
   end
   if pf.space_location and pf.space_location.name == task.to then
-    return finish(task, true, string.format("%s arrived at %s in %.0f s; magazines %d -> %d (hub + turrets)", pf.name, task.to, (game.tick - task.started) / 60, task.ammo, ammo_on(pf)))
+    return finish(task, true, string.format("%s arrived at %s in %.0f s; magazines %d -> %d (hub + turrets)", pf.name, task.to, (game.tick - task.started) / 60, task.ammo, (ammo_on(pf))) .. (trip_done(pf, task) or ""))
   end
   if pf.state == S.no_path then return finish(task, false, "no route to " .. task.to) end
   task.still = pf.speed > 0.05 and 0 or task.still + 1
@@ -3805,6 +3912,11 @@ bot.events = {
 
 bot.add_remote_interface = function()
   remote.add_interface("claude", {
+    trip = function(name, to)
+      for _, pf in pairs(game.forces.player.platforms) do
+        if pf.name == name and pf.hub then return trip_need(pf, to), trip_stock(pf) end
+      end
+    end,
     carried = carried,
     enqueue = function(json)
       local tasks = helpers.json_to_table(json)
