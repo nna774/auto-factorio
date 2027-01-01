@@ -3266,6 +3266,75 @@ local function dodge_acid(c, task)
   log_line("dodge acid during " .. task.type)
 end
 
+-- 戦いのカメラ: 撃ち合いが画面の外で始まると、山場が映らない（第 76 話）。
+-- 普段の襲撃で話の途中に絵が動かないよう、guard off の間と、縄張りの持ち主が相手の時だけ向ける。
+local FIGHT_REACH, FIGHT_NEAR, FIGHT_HOLD = 60, 30, 180
+local CAM_MIN_ZOOM, CAM_WITH_ME_ZOOM, CAM_EASE, CAM_MARGIN = 0.45, 0.6, 0.12, 6
+local SEGMENTS = { segment = true, ["segmented-unit"] = true }
+
+-- 戦っている物の左上と右下。戦っていなければ nil
+local function fight_box(c)
+  local box, boss = nil, false
+  local function add(p)
+    box = box or { x1 = p.x, y1 = p.y, x2 = p.x, y2 = p.y }
+    box.x1, box.y1 = math.min(box.x1, p.x), math.min(box.y1, p.y)
+    box.x2, box.y2 = math.max(box.x2, p.x), math.max(box.y2, p.y)
+  end
+  local heads = c.surface.find_entities_filtered { type = "segmented-unit", position = c.position, radius = FIGHT_REACH * 2 }
+  for _, t in pairs(c.surface.find_entities_filtered { type = { "ammo-turret", "electric-turret", "fluid-turret", "artillery-turret" }, force = c.force, position = c.position, radius = FIGHT_REACH }) do
+    local foe = t.shooting_target
+    if foe and foe.valid then
+      add(t.position)
+      if t.type ~= "artillery-turret" then add(foe.position) end
+      boss = boss or SEGMENTS[foe.type]
+    end
+    for _, h in pairs(t.type ~= "artillery-turret" and heads or {}) do
+      if dist(h.position, t.position) < FIGHT_NEAR and c.force.is_chunk_visible(c.surface, { math.floor(h.position.x / 32), math.floor(h.position.y / 32) }) then
+        add(t.position)
+        add(h.position)
+        boss = true
+      end
+    end
+  end
+  local mine = c.shooting_state.state ~= defines.shooting.not_shooting and c.shooting_state.position
+  if mine and dist(mine, c.position) < FIGHT_REACH then add(mine) end
+  return (boss or storage.guard == false) and box or nil
+end
+
+local function fit_zoom(box)
+  return math.min(1280 / 32 / (box.x2 - box.x1 + CAM_MARGIN * 2), 720 / 32 / (box.y2 - box.y1 + CAM_MARGIN * 2))
+end
+
+local function fight_camera(c, normal)
+  local f = storage.fight
+  if game.tick % 16 == 0 then
+    local box = fight_box(c)
+    if box then
+      f = { box = box, last = game.tick, surface = c.surface.name }
+      storage.fight = f
+    end
+  end
+  if f and (game.tick - f.last > FIGHT_HOLD or f.surface ~= c.surface.name) then f, storage.fight = nil, nil end
+  local cam = storage.cam
+  if cam and cam.surface ~= c.surface.name then cam, storage.cam = nil, nil end
+  if not f and not cam then return nil end
+  local to, zoom = c.position, normal
+  if f then
+    local b, p = f.box, c.position
+    local with = { x1 = math.min(b.x1, p.x), y1 = math.min(b.y1, p.y), x2 = math.max(b.x2, p.x), y2 = math.max(b.y2, p.y) }
+    -- つむぎまで入れると小さくなりすぎるなら、戦いだけを映す
+    if fit_zoom(with) >= CAM_WITH_ME_ZOOM then b = with end
+    to = { x = (b.x1 + b.x2) / 2, y = (b.y1 + b.y2) / 2 }
+    zoom = math.max(CAM_MIN_ZOOM, math.min(normal, fit_zoom(b)))
+  end
+  cam = cam or { x = c.position.x, y = c.position.y, zoom = normal, surface = c.surface.name }
+  cam.x, cam.y = cam.x + (to.x - cam.x) * CAM_EASE, cam.y + (to.y - cam.y) * CAM_EASE
+  cam.zoom = cam.zoom + (zoom - cam.zoom) * CAM_EASE
+  if not f and dist(cam, c.position) < 0.7 and math.abs(cam.zoom - normal) < 0.01 then cam = nil end
+  storage.cam = cam
+  return cam
+end
+
 -- 録画: storage.rec = {dir=..., every=n} の間、n tick おきにカメラ役の画面を撮る。
 -- RCON の往復で撮ると間隔が 28 tick ほどに開き、早回しがカクつくので、ゲームの中で撮る。
 local function record_frame()
@@ -3281,15 +3350,18 @@ local function record_frame()
   local c = char()
   if not (p and c) then return end
   -- 夜は「夜と分かる程度」に暗さを抑える（daytime: 0=正午, 0.5=真夜中）
-  local s, at = c.surface, c.position
+  local s, at, zoom = c.surface, c.position, rec.zoom or 1.1
+  local cam = not film and not rec.on and fight_camera(c, zoom)
   if film then
     s, at = film.surface, film.position
   elseif rec.on then
     s, at = surface_of(c, rec), rec.position
+  elseif cam then
+    at, zoom = { x = cam.x, y = cam.y }, cam.zoom
   end
   -- centered_on は別の星へついて行かないので、カメラの窓も映している所へ移す
   if p.controller_type == defines.controllers.spectator then
-    local follow = not film and not rec.on and c or nil
+    local follow = not film and not rec.on and not cam and c or nil
     if p.surface ~= s or not follow and dist(p.position, at) > 1 then
       p.centered_on = nil
       p.teleport(at, s)
@@ -3299,7 +3371,7 @@ local function record_frame()
   local d = s.daytime
   if d > 0.5 then d = 1 - d end
   game.take_screenshot { player = p, surface = s, daytime = math.min(d, 0.32), position = at, resolution = { 1280, 720 },
-    zoom = rec.zoom or 1.1, show_gui = true, show_entity_info = true, quality = 85,
+    zoom = zoom, show_gui = true, show_entity_info = true, quality = 85,
     path = string.format("%s/%08d.jpg", rec.dir, game.tick) }
 end
 
@@ -3587,6 +3659,7 @@ local function status()
       and { position = storage.attack.position, surface = storage.attack.surface ~= c.surface.name and storage.attack.surface or nil, since = storage.attack.first, last = storage.attack.last } or nil,
     finished = done,
     held = held,
+    cam = storage.cam and storage.cam.surface == c.surface.name and storage.cam or nil,
   })
 end
 

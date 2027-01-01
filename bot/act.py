@@ -202,13 +202,22 @@ def at_frame(tick, ext):
     return f"{FRAME_DIR}/at/{tick:08d}-{n}.{ext}"
 
 
+def view(st, zoom):
+    """録画が今映している中心と引き。戦いの間は bot.lua がつむぎから離して映すので、止め絵もそれに合わせる"""
+    if ON:
+        return LOOK, zoom
+    cam = st.get("cam")
+    return ({"x": cam["x"], "y": cam["y"]}, cam["zoom"]) if cam else (st["position"], zoom)
+
+
 def say_frame(r, st, zoom):
     """画面が地上と宇宙で切り替わる所は、同じ tick の古い絵を使わないよう、セリフの絵を別に撮る"""
     if not ON and not last_shot().get("on"):
         shoot_still(r, st, zoom)
         return {}
     frame = at_frame(st["tick"], "jpg")
-    shoot_at(r, LOOK if ON else st["position"], frame, zoom)
+    at, zoom = view(st, zoom)
+    shoot_at(r, at, frame, zoom)
     return {"frame": frame, "live": True, "on": ON}
 
 
@@ -488,7 +497,8 @@ def update_hud(r, st, look=None):
     r.lua(HUD_LUA % lua_str(json.dumps(data, ensure_ascii=False)))
     # 止まっている間は bot.lua が窓を動かさず、見出しだけ先に変わる（ユーザーが第 61 話の窓を見て気づいた）
     if not look:
-        go = f'p.centered_on=nil p.teleport({{{LOOK["x"]},{LOOK["y"]}}}, game.surfaces[1])' if ON else 'p.centered_on=remote.call("claude","character")'
+        at = LOOK if ON else st.get("cam")
+        go = f'p.centered_on=nil p.teleport({{{at["x"]},{at["y"]}}}, game.surfaces[1])' if at else 'p.centered_on=remote.call("claude","character")'
         r.lua('local p=game.players[1] if game.tick_paused and p and p.connected and p.controller_type==defines.controllers.spectator then ' + go + ' end')
 
 
@@ -512,7 +522,8 @@ def shoot_still(r, st, zoom=ZOOM):
     # 止まっている間は次の do も同じ tick で撮る。同じ名前に上書きすると、短い画像の後ろに前の画像の残りが付いて壊れる。
     if any((SHOT_ROOT / FRAME_DIR / f"{tick:08d}.{ext}").exists() for ext in ("png", "jpg")):
         return
-    shoot_at(r, LOOK if ON else st["position"], f"{FRAME_DIR}/{tick:08d}.jpg", zoom)
+    at, zoom = view(st, zoom)
+    shoot_at(r, at, f"{FRAME_DIR}/{tick:08d}.jpg", zoom)
 
 
 def shoot_at(r, pos, path, zoom=ZOOM):
@@ -1514,7 +1525,8 @@ if __name__ == "__main__":
             # 話してから動く。呼び出しが 1 回で済むので、別々に打つよりトークンが減る
             text = say_text
             if point:
-                refuse_hidden(point, LOOK if ON else st["position"], text, zoom, tl)
+                seen, seen_zoom = view(st, zoom)
+                refuse_hidden(point, seen, text, seen_zoom, tl)
             refuse_far_this(st["position"], text, tl)
             update_hud(r, st)
             shot = say_frame(r, st, zoom)

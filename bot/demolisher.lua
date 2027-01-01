@@ -29,8 +29,8 @@ end
 rcon.print(string.format("つむぎから 60 マス以内のガンタレット %d 台、弾倉 %d 個（弾のある台で一番少ないのは %d 個、空 %d 台）", n, mags, least or 0, empty))
 if not boss or not ammo then return end
 cx, cy = cx / armed, cy / armed
-if math.abs(cx - me.x) > 18 or math.abs(cy - me.y) > 9 then
-  rcon.print(string.format("【つむぎの画面にタレットが入らない】タレットの真ん中は (%.0f, %.0f)。戦いの間の wait は --on <この星> --look %.0f,%.0f を付けて撮る", cx, cy, cx, cy))
+if dist({x = cx, y = cy}, me) > 55 then
+  rcon.print("【戦いが映らない】つむぎがタレットから離れすぎている。60 マス以内ならカメラが自動で戦いを映す")
 end
 local item = prototypes.item[ammo]
 local hit = 0
