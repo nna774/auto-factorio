@@ -666,7 +666,7 @@ rcon.print("装備: " .. table.concat(worn, " / ") .. (#out > 0 and ("\\n替え�
 
 
 # 読む所のない成功。do の結果では種類ごとの数にまとめ、FAIL と注意の付いた ok だけを 1 行ずつ出す
-PLAIN_OK = re.compile(r"place: placed .*|ghost: (marked|already marked|already there|upgrade marked).*|walk: |wait: .*|mine: (target gone|mined .*)|insert: inserted [^(;]*|"
+PLAIN_OK = re.compile(r"place: placed [^;]*|ghost: (marked|already marked|already there|upgrade marked).*|walk: |wait: .*|mine: (target gone|mined .*)|insert: inserted [^(;]*|"
                       r"craft: (crafted|queued) .*|recipe: [^;]*|repair: repaired .*")
 
 
@@ -814,7 +814,8 @@ def refuse_unknown_types(tasks):
     lua = LOGS.parent / "server" / "write" / "scenarios" / "claude-freeplay" / "bot.lua"
     known = set(re.findall(r"^handlers\.(\w+) =", lua.read_text(), re.M))
     if extra := {str(t.get("type")) for t in tasks} - known:
-        sys.exit(f"知らない種類の task: {'、'.join(sorted(extra))}。使えるのは {'・'.join(sorted(known))}。何も積んでいない")
+        turn = "向きを変えるなら、同じ所へ同じ物を place し、direction に新しい向きを書く。" if "rotate" in extra else ""
+        sys.exit(f"{turn}知らない種類の task: {'、'.join(sorted(extra))}。使えるのは {'・'.join(sorted(known))}。何も積んでいない")
 
 
 def robots_stuck(r):
@@ -1917,11 +1918,12 @@ if __name__ == "__main__":
             'local skip={character=true,["construction-robot"]=true,["logistic-robot"]=true,["character-corpse"]=true} '
             # 飛んでいる酸や弾も敵の物なので、虫と巣とワームだけを E にする
             'local foe={unit=true,turret=true,["unit-spawner"]=true,["spider-unit"]=true,segment=true,["segmented-unit"]=true} '
+            'local worm={segment=true,["segmented-unit"]=true} local see=game.forces.player '
             f'local rows={{}} for y={y1},{y2} do local line=string.format("%5d ",y) for x={x1},{x2} do local ch="." '
             'local area={{x+0.1,y+0.1},{x+0.9,y+0.9}} '
             'local t=s.get_tile(x,y) if t.name=="empty-space" then ch="_" elseif t.name:find("lava") then ch="!" elseif t.collides_with("water_tile") then ch="~" end '
             'for _,e in pairs(s.find_entities_filtered{area=area,type="resource"}) do ch=R[e.name] or "r" end '
-            'for _,e in pairs(s.find_entities_filtered{area=area}) do if e.type~="resource" and not skip[e.type] and (e.force.name~="enemy" or foe[e.type]) then '
+            'for _,e in pairs(s.find_entities_filtered{area=area}) do if e.type~="resource" and not skip[e.type] and (e.force.name~="enemy" or foe[e.type]) and (not worm[e.type] or see.is_chunk_visible(s,{math.floor(x/32),math.floor(y/32)})) then '
             'if e.force.name=="player" then if e.type=="transport-belt" or e.type=="underground-belt" or e.type=="splitter" then ch=({[0]="↑",[4]="→",[8]="↓",[12]="←"})[e.direction] or "=" '
             'elseif e.type=="electric-pole" then ch="+" else ch=G[e.type] or "#" end '
             'elseif e.type=="cliff" then ch="^" '

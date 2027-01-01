@@ -10,7 +10,7 @@ local y0 = math.floor(math.min(a.from[2], a.to[2])) - a.margin
 local y1 = math.floor(math.max(a.from[2], a.to[2])) + a.margin
 if (x1 - x0) * (y1 - y0) > 160000 then rcon.print(helpers.table_to_json{error = "範囲が広すぎる。途中の点で分けて引く"}) return end
 local area = {{x0, y0}, {x1 + 1, y1 + 1}}
-local out = {box = {x0, y0, x1, y1}, reach = ug.max_underground_distance, underground = ug.name, enabled = f.recipes[ug.name] ~= nil and f.recipes[ug.name].enabled, blocked = {}, ore = {}, fed = {}, under = {}}
+local out = {box = {x0, y0, x1, y1}, reach = ug.max_underground_distance, underground = ug.name, enabled = f.recipes[ug.name] ~= nil and f.recipes[ug.name].enabled, blocked = {}, ore = {}, fed = {}, under = {}, sealed = {}}
 local taken = {}
 local skip = {resource = true, character = true, corpse = true, ["character-corpse"] = true, unit = true, ["item-entity"] = true, smoke = true, decorative = true, fish = true, projectile = true, locomotive = true, ["cargo-wagon"] = true, ["fluid-wagon"] = true}
 local VEC = {[0] = {0, -1}, [4] = {1, 0}, [8] = {0, 1}, [12] = {-1, 0}}
@@ -32,6 +32,8 @@ for _, e in pairs(s.find_entities_filtered{area = area}) do
   if e.type == "resource" then out.ore[#out.ore + 1] = {math.floor(e.position.x), math.floor(e.position.y)} end
 end
 for x = x0, x1 do for y = y0, y1 do
+  local mask = s.get_tile(x, y).prototype.collision_mask.layers
+  if mask.lava_tile or mask.empty_space then out.sealed[#out.sealed + 1] = {x, y} end
   if not taken[x .. "," .. y] and not s.can_place_entity{name = a.belt, position = {x + 0.5, y + 0.5}, force = f, build_check_type = defines.build_check_type.manual} then
     taken[x .. "," .. y] = {x, y}
   end

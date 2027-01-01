@@ -38,9 +38,10 @@ def trail(back, node):
 def search(grid, start, goals, from_dir=None, to_dir=None):
     """[(kind, x, y, 向き)] を返す。kind は belt・input・output。
 
-    grid: blocked（置けない升）・ore・fed（既存のベルトが流れ込む升）・under（地下ベルトのある升 → 軸）・reach
+    grid: blocked（置けない升）・ore・fed（既存のベルトが流れ込む升）・under（地下ベルトのある升 → 軸）・
+    sealed（溶岩など、地下ベルトがくぐれない升）・reach
     """
-    blocked, ore, fed, under = (grid[k] for k in ("blocked", "ore", "fed", "under"))
+    blocked, ore, fed, under, sealed = (grid[k] for k in ("blocked", "ore", "fed", "under", "sealed"))
     x0, y0, x1, y1 = grid["box"]
     goals = set(goals)
 
@@ -85,6 +86,8 @@ def search(grid, start, goals, from_dir=None, to_dir=None):
                 out = (n[0] + dx * k, n[1] + dy * k)
                 # 間に同じ軸の地下ベルトがあると、そちらとつながってしまう
                 if under.get((n[0] + dx * (k - 1), n[1] + dy * (k - 1))) == (dx != 0):
+                    break
+                if (n[0] + dx * (k - 1), n[1] + dy * (k - 1)) in sealed:
                     break
                 if under.get(out) == (dx != 0):
                     break
@@ -131,7 +134,7 @@ def run(r, start, goal, from_dir=None, to_dir=None, belt="transport-belt", margi
         def pairs(k):
             return {(a[0], a[1]) for a in raw[k] or []}
 
-        grid = {"blocked": pairs("blocked"), "ore": pairs("ore"), "fed": pairs("fed"), "reach": raw["reach"], "box": raw["box"],
+        grid = {"blocked": pairs("blocked"), "ore": pairs("ore"), "fed": pairs("fed"), "sealed": pairs("sealed"), "reach": raw["reach"], "box": raw["box"],
                 "under": {(a[0], a[1]): a[2] == 1 for a in raw["under"] or []}}
         grid["fed"].discard(s)
         if g in grid["blocked"]:

@@ -13,17 +13,25 @@ for _, e in pairs(s.find_entities_filtered{type = "segmented-unit"}) do
   end
 end
 if not boss then rcon.print("見えている所に持ち主はいない（レーダーか、つむぎの目の届く所だけ分かる）") end
-local n, empty, mags, least, ammo = 0, 0, 0, nil, nil
+local n, empty, armed, mags, least, ammo = 0, 0, 0, 0, nil, nil
+local cx, cy = 0, 0
 local gun
 for _, t in pairs(s.find_entities_filtered{name = "gun-turret", position = me, radius = 60, force = f}) do
   local inv = t.get_inventory(defines.inventory.turret_ammo)
   local m = inv.get_item_count()
   n, mags, gun = n + 1, mags + m, t
-  if m == 0 then empty = empty + 1 else ammo = ammo or inv.get_contents()[1].name end
-  if not least or m < least then least = m end
+  if m == 0 then empty = empty + 1 else
+    armed, ammo = armed + 1, ammo or inv.get_contents()[1].name
+    cx, cy = cx + t.position.x, cy + t.position.y
+    if not least or m < least then least = m end
+  end
 end
-rcon.print(string.format("つむぎから 60 マス以内のガンタレット %d 台、弾倉 %d 個（一番少ない台 %d 個、空 %d 台）", n, mags, least or 0, empty))
+rcon.print(string.format("つむぎから 60 マス以内のガンタレット %d 台、弾倉 %d 個（弾のある台で一番少ないのは %d 個、空 %d 台）", n, mags, least or 0, empty))
 if not boss or not ammo then return end
+cx, cy = cx / armed, cy / armed
+if math.abs(cx - me.x) > 18 or math.abs(cy - me.y) > 9 then
+  rcon.print(string.format("【つむぎの画面にタレットが入らない】タレットの真ん中は (%.0f, %.0f)。戦いの間の wait は --on <この星> --look %.0f,%.0f を付けて撮る", cx, cy, cx, cy))
+end
 local item = prototypes.item[ammo]
 local hit = 0
 local function sum(effects)
@@ -40,7 +48,7 @@ local heal = (boss.prototype.healing_per_tick or 0) * 60
 local burn = shots / item.magazine_size
 rcon.print(string.format("%s: 1 台で 1 秒に約 %.0f 減らし、弾倉を %.1f 個使う（弾倉 1 個で約 %.0f）", ammo, hit * shots, burn, hit * item.magazine_size))
 for _, k in pairs{1, 0.5} do
-  local net = n * k * hit * shots - heal
+  local net = armed * k * hit * shots - heal
   local who = k == 1 and "全部が届く時" or "半分しか届かない時"
   if net <= 0 then
     rcon.print(who .. ": なおる速さに負けて倒せない。台数を増やす")

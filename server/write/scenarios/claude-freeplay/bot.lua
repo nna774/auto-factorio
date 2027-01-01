@@ -1173,6 +1173,22 @@ local function turn_to(e, dir, underground)
   return false
 end
 
+-- 溶岩の下は地下ベルトがつながらないが、入口も出口も断られずに置けてしまう（第 76 話）
+local function cut_tunnel(e)
+  if e.type ~= "underground-belt" or e.underground_belt_neighbour then return "" end
+  local v = ({ [0] = { 0, -1 }, [4] = { 1, 0 }, [8] = { 0, 1 }, [12] = { -1, 0 } })[e.direction]
+  local way = e.belt_to_ground_type == "input" and 1 or -1
+  for k = 1, e.prototype.max_underground_distance do
+    local x, y = e.position.x + v[1] * way * k, e.position.y + v[2] * way * k
+    local o = e.surface.find_entities_filtered { name = e.name, position = { x, y }, radius = 0.1, force = e.force, limit = 1 }[1]
+    if o and o.direction == e.direction and o.belt_to_ground_type ~= e.belt_to_ground_type then
+      return string.format("; NOT connected to the other end at (%g, %g): something between them (lava?) blocks the tunnel", x, y)
+    end
+    if o then return "" end
+  end
+  return ""
+end
+
 handlers.place = function(c, task)
   local p = pos_of(task.position)
   local name, item, need = resolve_place(task)
@@ -1235,7 +1251,7 @@ handlers.place = function(c, task)
   apply_settings(e, task)
   spend_on(c, e, item, need)
   research_trigger("build-entity", name, 1)
-  finish(task, true, "placed " .. name .. " at " .. serpent.line(e.position) .. (old and (" (replaced " .. old .. ")") or ""))
+  finish(task, true, "placed " .. name .. " at " .. serpent.line(e.position) .. (old and (" (replaced " .. old .. ")") or "") .. cut_tunnel(e))
 end
 
 -- fort: {type="fort", count=5?, ammo=15?, item="gun-turret"?}  今いる所のまわりの空いた升へ、近い順にタレットを置いて弾を入れる。
