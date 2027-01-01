@@ -199,6 +199,21 @@ def last_shot():
     return {}
 
 
+def left_failures(tasks):
+    """直前の結果の FAIL のうち、今度の tasks が同じ品・同じ種類でやり直さない物。割り込みは resume の側で止める"""
+    if not TIMELINE.exists():
+        return []
+    for line in reversed(TIMELINE.read_text().splitlines()):
+        ev = json.loads(line)
+        if ev["event"] == "done":
+            break
+    else:
+        return []
+    return [f"{f['type']}: {f.get('msg', '')}" for f in ev.get("finished") or []
+            if not f["ok"] and f["type"] != "interrupted"
+            and not any(t.get("type") == f["type"] and str(t.get("item") or t.get("name") or "") in f.get("msg", "") for t in tasks)]
+
+
 def at_frame(tick, ext):
     """セリフのために別に撮る絵の置き場所。続きの操作のコマとつなぐ絵は、コマと同じ jpg でないと書き出せない"""
     n = len(list((SHOT_ROOT / FRAME_DIR / "at").glob(f"{tick:08d}-*")))
@@ -1560,6 +1575,9 @@ if __name__ == "__main__":
             sys.exit(f"割り込みで棚上げした作業が {len(susp)} 個ある（{', '.join(susp)}）。"
                      "続けるなら先に act.py resume。捨てて新しく積むなら do に --drop を付ける")
         dropped = r.lua(DROPPED_LUA).strip() if susp and drop else ""
+        if left := left_failures(tl):
+            print(f"結果の知らせ: 前の do の FAIL がそのまま（{len(left)} 個）: {' ｜ '.join(x[:150] for x in left[:4])}。"
+                  "要らない物でなければ、この後でやり直す")
         shown = last_shot()
         if say_text is None and shown and (shown.get("on") or "") != ON:
             sys.exit(f"直前の場面は{shown.get('on') or '地上'}の絵。映す場所を移る最初の do は、--say を付けて話しながら始める"
