@@ -1278,7 +1278,7 @@ def clean_nests(r, always):
 def nudge_clean_nests(r):
     """守りを足すだけで巣を残していると、襲撃が続く（第 62 話の後でユーザーから、時々思い出して掃除するように）"""
     if out := clean_nests(r, False):
-        print(out + "。手が空いたら、頼まれなくても 1 か所ずつ掃除する（PLAY.md「巣の掃除」）")
+        print(out + "。手が空いたら、頼まれなくても 1 か所ずつ掃除する（play/fight.md「巣を攻める前」）")
 
 
 def refineries(r, always):
@@ -1415,6 +1415,17 @@ def nudge_trapped(r, tasks):
     if any(t.get("type") == "place" for t in tasks):
         if out := r.lua(Path(__file__).with_name("trapped.lua").read_text()).strip():
             print(out)
+
+
+def nudge_stood(before, after):
+    """手で作る・取り寄せるのを立って待つ絵が続いた（第 76・77 話）"""
+    was = before.get("stood") or {}
+    rows = {k: (v - was.get(k, 0)) / 60 for k, v in (after.get("stood") or {}).items()}
+    names = {"craft": "手で作る", "request": "取り寄せ", "build_wait": "ロボットの工事", "wait": "wait"}
+    total = sum(rows.values())
+    if total > 10:
+        print(f"立ったまま {total:.0f} 秒待った（" + "、".join(f"{names[k]} {v:.0f}" for k, v in rows.items() if v >= 1)
+              + "）。次は、先に頼んでおいて（craft は wait:false、request は max_wait:1 と optional）、歩く・外す・見回るなどをしてから使う")
 
 
 def nudge_short_action(text, ticks):
@@ -1556,9 +1567,10 @@ if __name__ == "__main__":
                 nudge_pointing(text)
         if dropped:
             print(f"--drop で捨てた、棚上げの作業: {dropped}。要る物は積み直す")
-        t0 = st["tick"]
+        t0, began = st["tick"], st
         st = do(r, tasks, zoom=zoom)
         show(st, every, brief=not every)
+        nudge_stood(began, st)
         nudge_broken(r)
         nudge_still_broken(r)
         nudge_unmended(r)

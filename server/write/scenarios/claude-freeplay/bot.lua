@@ -89,6 +89,9 @@ local function finish(task, ok, msg)
   log_line((ok and "ok " or "FAIL ") .. task.type .. (msg and (": " .. msg) or ""))
 end
 
+-- つむぎが立ったままになる task。かかった tick を種類ごとに数える
+local STANDING = { craft = true, request = true, build_wait = true, wait = true }
+
 local function car_of(c)
   local v = c.vehicle
   return v and v.type == "car" and v or nil
@@ -1422,7 +1425,7 @@ handlers.ghost = function(c, task)
   finish(task, true, "marked " .. where .. (cleared and " (after removing " .. cleared.name .. ")" or "") .. beyond_robots(c, task, p))
 end
 
--- build_wait: {type="build_wait", ticks=3600?, position?, radius?}  印（ghost・置き換え・撤去）が全部片付くまで待つ。position を付けると半径の中だけ
+-- build_wait: {type="build_wait", ticks=3600?, position?, radius?}  印（ghost・置き換え・撤去）が全部片付くまで待つ。材料のある分が建ち終わったら、残りと足りない物を出して終わる。position を付けると半径の中だけ
 -- unbuild: {type="unbuild", on="つむぎ号", position, name?}  印なら消し、建っている物なら撤去の印を付ける（本体が片付けて荷物に戻す）
 handlers.unbuild = function(c, task)
   local s = surface_of(c, task)
@@ -1984,16 +1987,79 @@ handlers.drop = function(c, task)
   if not next(task.left) then task.pods, task.wait, storage.film = task.out, 7200, nil end
 end
 
+-- 残った印を、材料があってロボットの届く分と、そうでない分に分ける。busy は、そこで働いているロボットがいるか
+local function build_hopes(c, s, platform, area)
+  local stock, robots, seen = {}, { all = 0, free = 0 }, {}
+  local hopes, short, far, no_robots = 0, {}, 0, 0
+  local hub = platform and platform.hub and platform.hub.valid and platform.hub.get_inventory(defines.inventory.hub_main)
+  local me = not platform and c.surface == s and c.logistic_cell or nil
+  local function look(pos, it)
+    if platform then
+      stock[it.name] = stock[it.name] or (hub and hub.get_item_count(it.name) or 0)
+      if stock[it.name] >= it.count then hopes = hopes + 1 else short[it.name] = (short[it.name] or 0) + it.count end
+      return
+    end
+    local nets = s.find_logistic_networks_by_construction_area(pos, c.force)
+    if #nets == 0 then far = far + 1 return end
+    local have, hands = 0, 0
+    for _, net in pairs(nets) do
+      if not seen[net.network_id] then
+        seen[net.network_id] = true
+        robots.all = robots.all + net.all_construction_robots
+        robots.free = robots.free + net.available_construction_robots
+      end
+      hands = hands + net.all_construction_robots
+      if it then have = have + net.get_item_count(it.name) end
+    end
+    if it and me and me.is_in_construction_range(pos) then have = have + c.get_item_count(it.name) end
+    if it and have < it.count then short[it.name] = (short[it.name] or 0) + it.count
+    elseif hands == 0 then no_robots = no_robots + 1
+    else hopes = hopes + 1 end
+  end
+  local function first(proto) return proto.items_to_place_this and proto.items_to_place_this[1] or { name = proto.name, count = 1 } end
+  for _, g in pairs(s.find_entities_filtered { name = platform and { "entity-ghost", "tile-ghost" } or "entity-ghost", force = c.force, position = area.position, radius = area.radius }) do
+    look(g.position, first(g.ghost_prototype))
+  end
+  for _, e in pairs(s.find_entities_filtered { to_be_upgraded = true, force = c.force, position = area.position, radius = area.radius }) do
+    look(e.position, first((e.get_upgrade_target())))
+  end
+  for _, e in pairs(s.find_entities_filtered { to_be_deconstructed = true, position = area.position, radius = area.radius }) do
+    if platform then hopes = hopes + 1 else look(e.position) end
+  end
+  local why = {}
+  for name, k in pairs(short) do why[#why + 1] = string.format("%s needs %d", name, k) end
+  table.sort(why)
+  local text = {}
+  if #why > 0 then text[1] = "MISSING ITEMS here: " .. table.concat(why, ", ") end
+  if far > 0 then text[#text + 1] = far .. " outside every roboport" end
+  if no_robots > 0 then text[#text + 1] = no_robots .. " in a network with 0 construction robots" end
+  return hopes, table.concat(text, "; "), robots.all > robots.free
+end
+
+-- 印が減らないまま、これだけ経ったら待つのをやめる（木材の置き場がない時など）
+local BUILD_STALL = 1200
+
 handlers.build_wait = function(c, task)
   task.left = (task.left or task.ticks or 3600) - 1
   if task.left > 0 and task.left % 30 ~= 0 then return end
   local at = task.position and { position = pos_of(task.position), radius = task.radius or 30 } or {}
   local s, platform = surface_of(c, task)
+  platform = platform or s.platform
   local n = s.count_entities_filtered { name = task.on and { "entity-ghost", "tile-ghost" } or "entity-ghost", force = c.force, position = at.position, radius = at.radius }
     + s.count_entities_filtered { to_be_upgraded = true, force = c.force, position = at.position, radius = at.radius }
     + s.count_entities_filtered { to_be_deconstructed = true, position = at.position, radius = at.radius }
   if n == 0 then return finish(task, true, "all built") end
-  if task.left <= 0 then finish(task, false, n .. " still not built (see act.py " .. (platform and "platform)" or "ghosts)")) end
+  if n ~= task.seen then task.seen, task.since = n, game.tick end
+  local still = game.tick - task.since
+  if task.left > 0 and still < 90 then return end
+  local hopes, why, busy = build_hopes(c, s, platform, at)
+  local see = " (see act.py " .. (platform and "platform)" or "ghosts)")
+  if hopes == 0 and (not busy or still >= 600) then
+    return finish(task, false, n .. " still not built, everything else is done. " .. why .. see)
+  end
+  if task.left <= 0 or still >= BUILD_STALL then
+    finish(task, false, n .. " still not built" .. (task.left > 0 and ", no progress for " .. math.floor(still / 60) .. " s" or "") .. (why ~= "" and ". " .. why or "") .. see)
+  end
 end
 
 -- request: {type="request", item, count, max_wait?}  物流ロボットに、手持ちが count 個になるまで運ばせる。count = 0 で注文をやめる
@@ -3516,6 +3582,10 @@ local function on_tick()
     end
     return
   end
+  if STANDING[task.type] and not task.on and not c.walking_state.walking then
+    storage.stood = storage.stood or {}
+    storage.stood[task.type] = (storage.stood[task.type] or 0) + 1
+  end
   local h = handlers[task.type]
   if not h then
     finish(task, false, "unknown task type " .. tostring(task.type))
@@ -3709,6 +3779,7 @@ local function status()
     finished = done,
     held = held,
     cam = storage.cam and storage.cam.surface == c.surface.name and storage.cam or nil,
+    stood = storage.stood,
   })
 end
 
