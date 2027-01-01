@@ -244,7 +244,8 @@ def idle_spans(events):
 
     操作の頭と末尾に積んだ長い wait は棒立ちなので IDLE_SECONDS に縮める。荷物が星へ降りる所は等速で見せる。
     """
-    spans = []
+    # 消した区間の前後のコマは続けて見せる。コマは 8 tick おきなので、両端に 1 コマ分の余裕を取る
+    spans = [(ev["from"] - 8, ev["to"] + 8, 1 / 30, None) for ev in events if ev["event"] == "hide"]
     done = {}
     for i, ev in enumerate(events):
         if ev["event"] == "do":
