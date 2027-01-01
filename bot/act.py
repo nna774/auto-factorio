@@ -1159,6 +1159,8 @@ def nudge_alerts(r):
     """掘削機に入れるモジュールが足りない警告が出続けていたのに、見ていなかった（工場ツアー #2 の後でユーザーから）"""
     if out := alerts(r, False):
         print("画面に出ている警告:\n" + out)
+        if "リペアキットが足りない" in out and (where := empty_ports(r)):
+            print(where)
 
 
 def nudge_no_power(r):
