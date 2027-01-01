@@ -29,6 +29,8 @@
                                 ベルトの道筋を探し（ふさがっている所は地下でくぐる）、do に渡せる task を出す
   act.py trains                 列車の状態・時刻表・出発までの見積もり・駅まで歩く時間
   act.py stations [駅名の一部]  駅ごとに、列車へ積む箱・降ろした箱の中身と、前に見た時からの増え方、腕の種類
+  act.py ports                  全部の星のロボットポートの網ごとに、ロボットとキットの数（建設ロボットが 0 台の所に印）
+  act.py ghosts [X,Y [半径]]    ロボットに頼んだ印の残りと、建たない理由。X,Y を付けると、そのあたりの印を 1 個ずつ向きと一緒に出す
   act.py guard on|off           敵が来た時の割り込みを入れる・切る
   act.py spot turret X Y [数] [safe|attack]
                                 ワームの射程を見て、タレットを置ける所を出す
@@ -1166,7 +1168,7 @@ BROKEN_LUA = (
     'for _,b in pairs(by) do local l=b.l local s=game.surfaces[l.surface] local pf=s.platform '
     'local o=(pf and pf.name.."の " or "")..l.name.." "..b.n.." 個（例 ("..l.position.x..", "..l.position.y..")" '
     'if not pf then if c and c.surface==s then o=o.."、"..math.floor(((l.position.x-c.position.x)^2+(l.position.y-c.position.y)^2)^0.5).." マス先" end '
-    'local nets=s.find_logistic_networks_by_construction_area(l.position,f) local have=0 for _,n in pairs(nets) do have=have+n.get_item_count(l.name) end '
+    'local nets=s.find_logistic_networks_by_construction_area(l.position,f) local have=0 for _,n in pairs(nets) do have=have+n.get_item_count(((prototypes.entity[l.name] or {}).items_to_place_this or {{name="wood"}})[1].name) end '
     'local bare=l.name:find("turret") and guarded(s,l.position)~="設備" '
     'if bare then o=o.."、60 マス以内に守る設備がない。直さなくてよい" elseif #nets==0 then o=o.."、ロボットの届かない所。手で置く" elseif have<b.n then o=o.."、ロボットの倉庫に "..have.." 個で建て直せない" else o=o.."、ロボットが建て直す" end '
     # 5 分より間が空いたら別の襲撃として数える
@@ -1194,7 +1196,7 @@ STILL_BROKEN_LUA = (
     'for _,l in pairs(storage.lost or {}) do local k=l.position.x..","..l.position.y '
     'if l.surface==s.name and not seen[k] and (l.position.x-c.position.x)^2+(l.position.y-c.position.y)^2<1600 then seen[k]=true '
     'local g=s.find_entities_filtered{name="entity-ghost",position=l.position,radius=0.5,limit=1}[1] if g then if #o>=8 then more=more+1 else '
-    'local have for _,n in pairs(s.find_logistic_networks_by_construction_area(l.position,c.force)) do have=(have or 0)+n.get_item_count(g.ghost_name) end '
+    'local have for _,n in pairs(s.find_logistic_networks_by_construction_area(l.position,c.force)) do have=(have or 0)+n.get_item_count(g.ghost_prototype.items_to_place_this[1].name) end '
     'o[#o+1]=g.ghost_name.." ("..k..")"..(not have and " 手で置く" or have==0 and " ロボットの倉庫にないので手で置く" or " ロボットが直す") end end end end '
     'if #o>0 then rcon.print(table.concat(o,"、")..(more>0 and " ほか "..more or "")) end')
 
@@ -1203,6 +1205,18 @@ def nudge_still_broken(r):
     """壊れた 5 マスのうち 3 マスだけ直して「なおった」と話した（第 46 話）"""
     if out := r.lua(STILL_BROKEN_LUA).strip():
         print("近くで壊れたまま、まだ直っていない: " + out + "。「直った」と話すのは、これが消えてから")
+
+
+GHOST_LIST_LUA = (
+    'local N={} for k,v in pairs(defines.direction) do N[v]=k end local n=0 '
+    'for _,g in pairs(game.surfaces[1].find_entities_filtered{name="entity-ghost",position={%g,%g},radius=%g,force="player"}) do n=n+1 '
+    'if n<=150 then rcon.print(string.format("%%s (%%g, %%g)%%s",g.ghost_name,g.position.x,g.position.y,g.supports_direction and " "..N[g.direction] or "")) end end '
+    'rcon.print("印 "..n.." 個"..(n>150 and "（150 個まで出した）" or ""))')
+
+
+def empty_ports(r):
+    """建設ロボットのいない拠点は、材料があっても壊れたままになる（第 77 話）"""
+    return r.lua("local ONLY_EMPTY = true " + Path(__file__).with_name("ports.lua").read_text()).strip()
 
 
 def unmended(r, always=False, mendable=False):
@@ -1615,6 +1629,8 @@ if __name__ == "__main__":
             print(f"壊れたまま直せず、流れが切れている: {out}")
         if out := dead_ends(r, True):
             print(f"機械の出口が要求チェストで、ほかへ出ていけずに満杯: {out}")
+        if out := empty_ports(r):
+            print(out)
         rail_faults(r, True)
         import factory_map
         if narrow := factory_map.belt_speed(r)[1]:
@@ -2211,10 +2227,17 @@ if __name__ == "__main__":
         x, y = (float(v) for v in sys.argv[2].split(","))
         radius = float(sys.argv[3]) if len(sys.argv) > 3 else 60
         print(r.lua(Path(__file__).with_name("raid.lua").read_text().replace("XYR", f"{x}, {y}, {radius}", 1)).strip())
+    elif cmd == "ports":
+        # ports: 全部の星のロボットポートの網ごとに、建設・物流ロボットとキットの数
+        print(r.lua("local ONLY_EMPTY = false " + Path(__file__).with_name("ports.lua").read_text()).strip())
     elif cmd == "ghosts":
-        # ghosts: ロボットに頼んだ印の残りと、建たない理由（範囲の外・材料・ロボット・電気）
-        print(r.lua(Path(__file__).with_name("ghosts.lua").read_text()).strip())
-        print(robots_stuck(r))
+        # ghosts: ロボットに頼んだ印の残りと、建たない理由（範囲の外・材料・ロボット・電気）。ghosts X,Y [半径] は、そのあたりの印を 1 個ずつ、向きを付けて出す
+        if sys.argv[2:]:
+            x, y = map(float, sys.argv[2].split(","))
+            print(r.lua(GHOST_LIST_LUA % (x, y, float(sys.argv[3]) if sys.argv[3:] else 40)).strip())
+        else:
+            print(r.lua(Path(__file__).with_name("ghosts.lua").read_text()).strip())
+            print(robots_stuck(r))
     elif cmd == "check":
         # check '<json tasks>': do に渡す予定の task のうち place を、置かずに確かめる。置けない物はふさいでいる物を出し、要る数と手持ちを比べる
         tasks = json.loads(sys.argv[2])

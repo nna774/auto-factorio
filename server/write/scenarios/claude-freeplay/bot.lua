@@ -1029,6 +1029,23 @@ handlers.cancel_craft = function(c, task)
 end
 
 -- place: {type="place", name=..., position={x,y}, direction?="north"}
+-- set_recipe は中の材料を返すだけで、受け取らないと消える（第 77 話で大型の掘削機 1 台分を失った）。
+-- 離れた所の機械や手持ちに入らない分は、地面に置いてロボットに拾わせる
+local function change_recipe(c, e, recipe)
+  local near = c.surface == e.surface and dist(c.position, e.position) < 20
+  local out = {}
+  for _, st in pairs(e.set_recipe(recipe) or {}) do
+    local stack = { name = st.name, count = st.count, quality = st.quality }
+    local got = near and c.insert(stack) or 0
+    if got < st.count then
+      stack.count = st.count - got
+      e.surface.spill_item_stack { position = e.position, stack = stack, force = c.force, allow_belts = false }
+    end
+    out[#out + 1] = st.count .. " " .. st.name .. (got < st.count and " (on the ground, robots pick it up)" or "")
+  end
+  return #out > 0 and table.concat(out, ", ") or nil
+end
+
 -- 防具を品名と数だけで渡すと、枠に付けた装備が消える（第 56 話から外骨格などをなくしていた）。枠ごと移し、移した数を返す
 local function move_fitted(from, to, name, count)
   local moved = 0
@@ -1377,7 +1394,7 @@ handlers.ghost = function(c, task)
     if old.to_be_deconstructed() then old.cancel_deconstruction(c.force) end
     if old.order_upgrade { target = name, force = c.force } then
       -- 置き換えた機械は前のレシピを引き継ぐので、今の機械のうちに替える（第 58 話）
-      if task.recipe and old.type == "assembling-machine" then pcall(old.set_recipe, task.recipe) end
+      if task.recipe and old.type == "assembling-machine" then pcall(change_recipe, c, old, task.recipe) end
       return finish(task, true, "upgrade marked: " .. old.name .. " -> " .. where .. beyond_robots(c, task, p))
     end
     -- ベルトから地下ベルトなど、種類の違う物は、片付けてから建ててもらう
@@ -2475,8 +2492,8 @@ handlers.recipe = function(c, task)
   elseif to then
     storage.lent[e.unit_number] = storage.lent[e.unit_number] or was
   end
-  e.set_recipe(task.recipe)
-  finish(task, true, "recipe " .. task.recipe .. (to and string.format("; WARNING: this %s was feeding a line (%s -> %s), which now starves. Better to build a separate machine for %s; if you keep this, switch it back soon", e.name, was, to, task.recipe) or ""))
+  local back = change_recipe(c, e, task.recipe)
+  finish(task, true, "recipe " .. task.recipe .. (back and "; got back " .. back or "") .. (to and string.format("; WARNING: this %s was feeding a line (%s -> %s), which now starves. Better to build a separate machine for %s; if you keep this, switch it back soon", e.name, was, to, task.recipe) or ""))
 end
 
 -- ロケット 1 機に積める重さ（1 トン。単位は g）
