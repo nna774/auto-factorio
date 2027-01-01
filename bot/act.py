@@ -672,6 +672,10 @@ for _, t in ipairs(tiers) do
     out[#out + 1] = t[2] .. ": 今は " .. now .. "、" .. t[3][best] .. " が使える（" .. how .. "）"
   end
 end
+local suit = c.get_inventory(defines.inventory.character_armor)[1]
+if suit.valid_for_read and suit.grid and #suit.grid.equipment == 0 then
+  out[#out + 1] = suit.name .. " の枠が空（外骨格・シールド・太陽電池・電池などを作って equip で付ける）"
+end
 rcon.print("装備: " .. table.concat(worn, " / ") .. (#out > 0 and ("\\n替えられる: " .. table.concat(out, " / ")) or ""))
 """
 

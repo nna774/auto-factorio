@@ -1029,6 +1029,20 @@ handlers.cancel_craft = function(c, task)
 end
 
 -- place: {type="place", name=..., position={x,y}, direction?="north"}
+-- 防具を品名と数だけで渡すと、枠に付けた装備が消える（第 56 話から外骨格などをなくしていた）。枠ごと移し、移した数を返す
+local function move_fitted(from, to, name, count)
+  local moved = 0
+  for i = 1, #from do
+    local st = from[i]
+    if moved < count and st.valid_for_read and st.name == name and st.grid then
+      local free = to.find_empty_stack(name)
+      if not free or not free.transfer_stack(st) then break end
+      moved = moved + 1
+    end
+  end
+  return moved
+end
+
 -- equip: {type="equip", item=...} 持ち物の武器・弾・防具を、その欄に着ける。欄に別の物があれば持ち物へ戻す
 handlers.equip = function(c, task)
   local name = task.item or task.name
@@ -1052,6 +1066,17 @@ handlers.equip = function(c, task)
   local have = main.get_item_count(name)
   if have == 0 then return finish(task, false, "no " .. name .. " in inventory") end
   local inv = c.get_inventory(defines.inventory[slot])
+  if proto.type == "armor" then
+    local best
+    for i = 1, #main do
+      local st = main[i]
+      if st.valid_for_read and st.name == name and (not best or st.grid and #st.grid.equipment > #best.grid.equipment) then best = st end
+    end
+    local old = inv[1].valid_for_read and inv[1].name
+    if not inv[1].swap_stack(best) then return finish(task, false, "could not equip " .. name) end
+    local fitted = inv[1].grid and #inv[1].grid.equipment or 0
+    return finish(task, true, string.format("equipped %s (%d equipment in its grid)%s", name, fitted, old and "; took off " .. old or ""))
+  end
   local back = {}
   for i = 1, #inv do
     local st = inv[i]
@@ -2525,6 +2550,8 @@ handlers.insert = function(c, task)
   local inserted
   if place then
     inserted = hand_over(c.get_main_inventory(), e, task.item, n)
+  elseif prototypes.item[task.item].equipment_grid and e.get_output_inventory() then
+    inserted = move_fitted(c.get_main_inventory(), e.get_output_inventory(), task.item, n)
   else
     inserted = e.insert { name = task.item, count = n }
     if inserted > 0 then c.remove_item { name = task.item, count = inserted } end
@@ -2584,6 +2611,8 @@ handlers.take = function(c, task)
       local want, n = math.min(st.count, left), nil
       if prototypes.item[st.name].place_result then
         n = hand_over(inv, c, st.name, want, st.quality)
+      elseif prototypes.item[st.name].equipment_grid then
+        n = move_fitted(inv, c.get_main_inventory(), st.name, want)
       else
         n = c.insert { name = st.name, count = want, quality = st.quality }
         if n > 0 then inv.remove { name = st.name, count = n, quality = st.quality } end
