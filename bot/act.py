@@ -28,6 +28,8 @@
                                 線路の道筋を探し、do に渡せる task を出す
   act.py belt_path X,Y X,Y [--from-dir 向き] [--to-dir 向き] [--name fast-transport-belt] [--margin N] [--out ファイル]
                                 ベルトの道筋を探し（ふさがっている所は地下でくぐる）、do に渡せる task を出す
+  act.py swap <今の機械> <新しい機械> X1,Y1 X2,Y2 ファイル [モジュール:枚数 ...]
+                                範囲の機械を上の段に置き換える task をファイルに書く。レシピとモジュールは引き継ぐ。do --ghost に渡せばロボットがやる
   act.py trains                 列車の状態・時刻表・出発までの見積もり・駅まで歩く時間
   act.py stations [駅名の一部]  駅ごとに、列車へ積む箱・降ろした箱の中身と、前に見た時からの増え方、腕の種類
   act.py ports                  全部の星のロボットポートの網ごとに、ロボットとキットの数（建設ロボットが 0 台の所に印）
@@ -47,6 +49,7 @@
   act.py peek <x> <y> | peek X,Y [X,Y ...]
                                 その位置の設備の中身・ベルトの車線（L/R）・液体を見るだけ（取り出さない）
   act.py check '<json tasks>'   do に渡す予定の place・walk を先に確かめる（置けない物とふさいでいる物、足りない材料、立てない行き先）
+  act.py pipes X1,Y1 X2,Y2      範囲の配管を、流れる液体の字で描く（空きの所も見える）
   act.py fluid X,Y [上限]       液体の建物の口ごとに何用か・中身・口の位置と、管をたどった行き先（管を指せばその流れ）
   act.py alerts                 画面に出ている警告を全部（全部の星と船）と、倉庫に足りない物、ロボットの届かない箱と印、建物の上で点滅する印（弾・燃料・電気がない）、掘る所のない掘削機、使わない品をつかんで止まった腕、壊されて印も残っていない所、片方の車線だけ満杯のベルト、降ろしきれない駅、出口が詰まって止まった精製所、端数で止まったロケット
   act.py turrets                手で弾を入れるタレットと、壊れてもロボットが直せないタレットを、場所ごとに（倒した数・弾・電気）。
@@ -97,7 +100,7 @@ ON, LOOK = "", {"x": 0, "y": 0}
 LOOK_GIVEN = False
 SAME_PLANET = False  # つむぎのいる星の、離れた所へ指令を出している
 PLANETS = {"ナウヴィス": "nauvis", "ヴルカヌス": "vulcanus", "フルゴラ": "fulgora", "グレバ": "gleba", "アクィロ": "aquilo"}
-ON_COMMANDS = ("do", "wait", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb", "rate", "power")
+ON_COMMANDS = ("do", "wait", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "pipes", "swap", "thumb", "rate", "power")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
             "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "route": "route", "halt": "halt", "drop": "drop", "hub_request": "hub_request",
             "hub_untrash": "hub_untrash", "filter": "filter", "aim": "aim", "wire": "wire", "condition": "condition"}
@@ -1512,8 +1515,10 @@ if __name__ == "__main__":
         # 動画で縮める区間を記録する（道具が固まって時間だけ進んだ間など）。書き出しの前はサーバーが止まっているので、つながずに書く
         a = int(sys.argv[2])
         if sys.argv[3] == "end":
+            gone = [json.loads(x) for x in TIMELINE.read_text().splitlines()]
+            gone = [ev["text"] for ev in gone if ev["event"] == "say" and ev["tick"] >= a]
             record("end", tick=a)
-            print(f"{a} から後ろは動画に入れない")
+            print(f"{a} から後ろは動画に入れない" + (f"。この tick からのセリフ {len(gone)} 本も消える（最初は「{gone[0][:30]}」）。まとめのセリフまで消えるなら、この end の記録を消してやり直す" if gone else ""))
             sys.exit(0)
         b = int(sys.argv[3])
         kind = "hide" if "--hide" in sys.argv else "cut"
@@ -2247,6 +2252,35 @@ if __name__ == "__main__":
             tasks += back
             print(f"直せるロボットの範囲の外なので、{len(spots)} 個を並べて、手持ちのキット {got['kits']} 個で直し、拾うまでの task を {out} に書いた{rest}")
         out.write_text(json.dumps(tasks))
+    elif cmd == "swap":
+        if len(sys.argv) < 7 or sys.argv[4].count(",") != 1 or sys.argv[5].count(",") != 1:
+            sys.exit("使い方: act.py swap <今の機械> <新しい機械> X1,Y1 X2,Y2 書き出すファイル [モジュール:枚数 ...]")
+        old, new = sys.argv[2:4]
+        (x1, y1), (x2, y2) = ([float(v) for v in a.split(",")] for a in sys.argv[4:6])
+        mods = [(m.split(":")[0], int(m.split(":")[1]) if ":" in m else None) for m in sys.argv[7:]]
+        got = json.loads(r.lua(Path(__file__).with_name("swap.lua").read_text().replace("ARGS", lua_str(json.dumps(
+            {"old": old, "new": new, "x1": min(x1, x2), "y1": min(y1, y2), "x2": max(x1, x2), "y2": max(y1, y2)})), 1)))
+        if "error" in got:
+            sys.exit(got["error"])
+        names = {0: "north", 4: "east", 8: "south", 12: "west"}
+        tasks = []
+        for e in got["found"]:
+            at = [e["x"], e["y"]]
+            tasks.append({"type": "place", "item": new, "position": at, "direction": names[e["dir"]]})
+            tasks += [{"type": "module", "position": at, "item": m, **({"count": n} if n else {})} for m, n in mods]
+        Path(sys.argv[6]).write_text(json.dumps(tasks))
+        count = len(got["found"])
+        print(f"{old} {count} 台を {new} に替える task を {sys.argv[6]} に書いた（{'、'.join(f'{k} {v}' for k, v in got['recipes'].items())}。レシピと、挿さっているモジュールは引き継ぐ）" + ("。モジュールの task も入れた。--ghost で頼むなら、外して、建ってから挿す" if mods else ""))
+        print(f"要る {new} は {count}。手持ち {got['held']}、網の倉庫 {got['stored']}" + ("【足りない。先に組立機で作らせる】" if got["held"] + got["stored"] < count else ""))
+    elif cmd == "pipes":
+        if len(sys.argv) != 4 or sys.argv[2].count(",") != 1 or sys.argv[3].count(",") != 1:
+            sys.exit("使い方: act.py pipes X1,Y1 X2,Y2")
+        (x1, y1), (x2, y2) = ([int(float(v) // 1) for v in a.split(",")] for a in sys.argv[2:4])
+        x1, x2, y1, y2 = min(x1, x2), max(x1, x2), min(y1, y2), max(y1, y2)
+        if x2 - x1 > 120 or y2 - y1 > 120:
+            sys.exit("1 度に描けるのは 120 マス四方まで")
+        print("       " + "".join(f"{abs(x) % 100:<2}" if x % 2 == 0 else "  " for x in range(x1, x2 + 1)))
+        print(r.lua(f"local X1,Y1,X2,Y2={x1},{y1},{x2},{y2} " + Path(__file__).with_name("pipes.lua").read_text()))
     elif cmd == "pick":
         if len(sys.argv) < 5 or sys.argv[2].count(",") != 1 or sys.argv[3].count(",") != 1:
             sys.exit("使い方: act.py pick X1,Y1 X2,Y2 書き出すファイル [名前 ...]")

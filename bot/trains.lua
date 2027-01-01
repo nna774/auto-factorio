@@ -76,6 +76,10 @@ for _, t in pairs(game.train_manager.get_trains { surface = s }) do
         local cs = (cd and cd.first_signal) and (" " .. cd.first_signal.name .. (cd.comparator or "") .. tostring(cd.constant or "")) or ""
         w[#w + 1] = (k > 1 and (wc.compare_type == "or" and "または " or "かつ ") or "") .. wc.type .. cs .. (wc.ticks and (" " .. math.floor(wc.ticks / 60) .. "s") or "")
       end
+      for _, wc in ipairs(r.wait_conditions or {}) do
+        local n, cap = wc.type == "fluid_count" and wc.condition and (wc.condition.comparator == "≥" or wc.condition.comparator == ">=" or wc.condition.comparator == ">") and wc.condition.constant, capacity(t)
+        if n and cap > 0 and n < cap * 0.9 then w[#w + 1] = string.format("【貨車には %d 入るのに、%d で出る】", cap, n) end
+      end
       st[#st + 1] = (i == sc.current and ">" or "") .. (r.station or "?") .. "[" .. table.concat(w, " ") .. "]"
     end
     l = l .. "\n  schedule: " .. table.concat(st, " → ")

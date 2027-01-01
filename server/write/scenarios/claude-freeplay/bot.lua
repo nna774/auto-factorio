@@ -1857,6 +1857,15 @@ end
 -- ロケット 1 本で上がる重さ
 local ROCKET_LIFT = 1000000
 
+-- 足りない分が「積み始める最小の数」より少ないと、いつまでも積まれない（第 80 話）
+local function remainder_note(pf, task, cap)
+  local count = task.count or 100
+  local left = count - pf.hub.get_item_count(task.item)
+  local least = task.lot or math.min(count, cap)
+  if count == 0 or left <= 0 or left >= least then return "" end
+  return string.format(". WARNING: only %d are missing, fewer than the %d a rocket starts loading at, so nothing is sent; give lot <= %d", left, least, left)
+end
+
 -- hub_request: {type="hub_request", platform, item, count, from?, lot?, exact?}  船が from の軌道にいる間、発射台がロボットで積んで自分で打ち上げる（count 0 で取り消し）。
 -- lot は積み始める最小の数。exact=true は count より多く積ませない（船の持つ数が count を超えると、余りは捨てる欄へ移る）
 handlers.hub_request = function(c, task)
@@ -1896,7 +1905,8 @@ handlers.hub_request = function(c, task)
   local odd = from ~= "nauvis" and (task.count or 100) % cap > 0
   finish(task, true, string.format("%s requests from %s: %s; %s there holds %d %s", pf.name, from, #o > 0 and table.concat(o, ", ") or "none",
     net and "the robot network" or "NO robot network at the silo, it", net and net.get_item_count(task.item) or 0, task.item)
-    .. (odd and string.format(". WARNING: one rocket carries %d; whatever the ship did not ask for falls back to %s and lies there in a box. ask for a multiple of %d", cap, from, cap) or ""))
+    .. (odd and string.format(". WARNING: one rocket carries %d; whatever the ship did not ask for falls back to %s and lies there in a box. ask for a multiple of %d", cap, from, cap) or "")
+    .. remainder_note(pf, task, cap))
 end
 
 -- fly: {type="fly", platform, to, wait?, force?, until_ready?}  プラットフォームを別の星へ飛ばす。wait=false なら出発だけ見て終わる。
@@ -1942,8 +1952,9 @@ handlers.fly = function(c, task)
   if task.wait == false and pf.space_connection and pf.speed > 0.05 then return finish(task, true, pf.name .. " departed for " .. task.to) end
 end
 
--- route: {type="route", platform, item, count, from, to, off?}  from で item を count 個積んだら to へ飛び、降ろし終えたら from へ戻るのを、ひとりでに繰り返す。
--- どちらの出発も、弾・キット・推進剤の材料がその先の分そろうまで待つ。弾とキットは to（補給のできる側）で往復の分を積む
+-- route: {type="route", platform, item, count, from, to, ammo?, one_way?, off?}  from で item を count 個積んだら to へ飛び、降ろし終えたら from へ戻るのを、ひとりでに繰り返す。
+-- どちらの出発も、弾・キット・推進剤の材料がその先の分そろうまで待つ。弾とキットは to（補給のできる側）で往復の分を積む。
+-- one_way=true なら to でも片道の分で出る（船の上で弾を作れる時）。弾の品は ammo で決める。省くと、持っている数と注文の多い方で選ぶ
 handlers.route = function(c, task)
   local pf = platform_named(c, task.platform)
   if not pf or not pf.hub then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
@@ -1957,14 +1968,19 @@ handlers.route = function(c, task)
   end
   local out, back = trip_need(pf, task.to, task.from), trip_need(pf, task.from, task.to)
   if not out or not back or out.length == 0 then return finish(task, false, "no route between them") end
-  local ammo, handed = nil, ammo_handed(pf)
+  local ammo, handed, asked = nil, ammo_handed(pf), {}
+  for _, sec in pairs(pf.hub.get_logistic_point(defines.logistic_member_index.space_platform_hub_requester).sections) do
+    for _, v in pairs(sec.filters) do if v.value and v.value.name then asked[v.value.name] = math.max(asked[v.value.name] or 0, v.min or 0) end end
+  end
   for name, it in pairs(prototypes.get_item_filtered { { filter = "type", type = "ammo" } }) do
-    if it.ammo_category.name == "bullet" and (not handed or handed[name]) then
-      local n = pf.hub.get_item_count(name)
+    if it.ammo_category.name == "bullet" and (not handed or handed[name]) and (not task.ammo or task.ammo == name) then
+      local n = math.max(pf.hub.get_item_count(name), asked[name] or 0)
       if not ammo or n > ammo.n then ammo = { name = name, n = n } end
     end
   end
-  if not ammo then return finish(task, false, "no arm hands bullets from the hub to a turret") end
+  if not ammo then return finish(task, false, "no arm hands " .. (task.ammo or "bullets") .. " from the hub to a turret") end
+  local both = task.one_way and 0 or 1
+  local want_ammo, want_kits = back.ammo + out.ammo * both, back.kits + out.kits * both
   local function at_least(item, n, sign)
     return { type = "item_count", compare_type = "and", condition = { first_signal = { type = "item", name = item }, comparator = sign or ">=", constant = math.ceil(n) } }
   end
@@ -1972,10 +1988,14 @@ handlers.route = function(c, task)
     return at_least(ammo.name, n_ammo), at_least("repair-pack", n_kits), at_least("carbon", leg.fuel / 75 * 2), at_least("iron-ore", leg.oxidizer / 75 * 2), at_least("ice", (leg.fuel + leg.oxidizer) / 150)
   end
   local load = { at_least(task.item, task.count), supplies(out, out.ammo, out.kits) }
-  local unload = { at_least(task.item, 0, "="), supplies(back, back.ammo + out.ammo, back.kits + out.kits) }
+  local unload = { at_least(task.item, 0, "="), supplies(back, want_ammo, want_kits) }
   local here = pf.space_location and pf.space_location.name
   pf.schedule = { current = here == task.to and 2 or 1, records = { { station = task.from, wait_conditions = load }, { station = task.to, wait_conditions = unload } } }
   pf.paused = false
+  local function short_of(item, n)
+    if math.max(asked[item] or 0, pf.hub.get_item_count(item)) >= n then return "" end
+    return string.format(". WARNING: it waits for %d %s, but the ship holds %d and hub_request asks for %d; raise the request or it may never leave", n, item, pf.hub.get_item_count(item), asked[item] or 0)
+  end
   local ground, pad = game.planets[task.to].surface, false
   for _, e in pairs(ground and ground.find_entities_filtered { type = "cargo-landing-pad", force = c.force } or {}) do
     for _, sec in pairs(e.get_logistic_point()[1].sections) do
@@ -1983,9 +2003,10 @@ handlers.route = function(c, task)
     end
   end
   finish(task, true, string.format("%s: %d %s from %s to %s, again and again. leaves %s with %d %s and %d repair packs, leaves %s with %d and %d; each time carbon %d, iron-ore %d, ice %d. request them with hub_request%s",
-    pf.name, task.count, task.item, task.from, task.to, task.to, back.ammo + out.ammo, ammo.name, back.kits + out.kits, task.from, out.ammo, out.kits,
+    pf.name, task.count, task.item, task.from, task.to, task.to, want_ammo, ammo.name, want_kits, task.from, out.ammo, out.kits,
     math.ceil(out.fuel / 75 * 2), math.ceil(out.oxidizer / 75 * 2), math.ceil((out.fuel + out.oxidizer) / 150),
-    pad and "" or ". WARNING: no landing pad on " .. task.to .. " requests " .. task.item .. ", so it would never be unloaded; add pad_request"))
+    pad and "" or ". WARNING: no landing pad on " .. task.to .. " requests " .. task.item .. ", so it would never be unloaded; add pad_request")
+    .. short_of(ammo.name, want_ammo) .. short_of("repair-pack", want_kits))
 end
 
 -- hub_untrash: {type="hub_untrash", platform}  捨てる欄に残った荷物を、本体の荷物の欄へ戻す

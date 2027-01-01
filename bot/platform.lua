@@ -118,7 +118,11 @@ for _, pf in pairs(f.platforms) do
           for i = 1, sec.filters_count do
             local v = sec.get_slot(i)
             if v.value then asks[#asks + 1] = string.format("%s %d/%d（%s）", v.value.name, hub.get_item_count(v.value.name), v.min or 0,
-              v.minimum_delivery_count and v.minimum_delivery_count .. " 個から積む" or "1 便ぶんから積む") end
+              v.minimum_delivery_count and v.minimum_delivery_count .. " 個から積む" or "1 便ぶんから積む")
+              local left = (v.min or 0) - hub.get_item_count(v.value.name)
+              local least = v.minimum_delivery_count or math.floor(1000000 / prototypes.item[v.value.name].weight)
+              if left > 0 and left < least then asks[#asks] = asks[#asks] .. string.format("【足りないのは %d 個で、積み始める %d 個より少ない。このままでは積まれない。急ぐなら lot を小さくする】", left, least) end
+            end
           end
         end
       end
