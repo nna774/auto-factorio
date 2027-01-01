@@ -6,6 +6,8 @@
   act.py goal '<text>'          現在の目標を記録（画面表示用）
   act.py say [--at X,Y [--zoom Z] [--recap]] '<text>'
                                 実況のナレーションを記録（動画の場面の区切りにもなる）。--at でその場所の絵にする（レーダーで見えている所だけ。締めのまとめは --recap でどこでも）
+  act.py say --replay <tick> '<text>'
+                                まとめで、その tick からの前の場面（巣との戦いなど）を流しながら話す。tick を省くと、選べる場面を一覧する
   act.py camera                 カメラ役を観戦モードにしてキャラに追従させる
   act.py lua '<code>'           任意 Lua（観察用）
   act.py map [--section 名前]... [--full] [out.md]
@@ -200,6 +202,24 @@ def last_shot():
             if ev["event"] in ("do", "say"):
                 return ev
     return {}
+
+
+# まとめの絵に入る建物がこれより少なければ、空き地とみなす
+EMPTY_VIEW = 8
+REPLAY_TICKS = 600
+
+
+def replay_frames(start):
+    """start から話す間ぶんのコマがあるか"""
+    folder = SHOT_ROOT / FRAME_DIR
+    return any((folder / f"{t:08d}{ext}").exists() for t in range(start, start + REPLAY_TICKS) for ext in (".jpg", ".png"))
+
+
+def past_scenes(words=("巣", "ワーム", "群れ", "列目")):
+    """まとめで流し直せる、戦いの場面。なければ全部のセリフの後ろの方"""
+    says = [ev for ev in map(json.loads, TIMELINE.read_text().splitlines()) if ev["event"] == "say"]
+    fights = [ev for ev in says if any(w in ev["text"] for w in words)]
+    return [f"  {ev['tick']} {ev['text'][:40]}" for ev in (fights or says[-20:])]
 
 
 def left_failures(tasks):
@@ -1920,6 +1940,17 @@ if __name__ == "__main__":
         if out != "camera ready":
             sys.exit(1)
     elif cmd == "say":
+        if sys.argv[2] == "--replay":
+            if len(sys.argv) != 5 or not sys.argv[3].isdigit():
+                sys.exit("使い方: act.py say --replay <tick> '<text>'。記録していない。この話の場面:\n" + "\n".join(past_scenes()))
+            start, text = int(sys.argv[3]), sys.argv[4]
+            if not replay_frames(start):
+                sys.exit(f"tick {start} からのコマがない。記録していない。この話の場面:\n" + "\n".join(past_scenes()))
+            st = status(r)
+            record("say", tick=st["tick"], text=text, replay=start)
+            nudge_goal()
+            nudge_yomi(text)
+            sys.exit(0)
         if sys.argv[2].startswith("--") and sys.argv[2] != "--at":
             sys.exit(f"{sys.argv[2]} は --at x,y の後に書く。このままだとセリフとして録れる。記録していない")
         st = status(r)
@@ -1954,6 +1985,8 @@ if __name__ == "__main__":
             attacked = ua and abs(ua["x"] - x) <= 40 and abs(ua["y"] - y) <= 40
             if visible != "true" and not recap and not attacked:
                 sys.exit(f"({x},{y}) は今見えていない（レーダーの届く範囲の外）。歩いて行ってから話す（締めのまとめなら --recap）。")
+            if recap and int(r.lua(f'rcon.print(game.surfaces[1].count_entities_filtered{{force="player",area={{{{{x - 30},{y - 17}}},{{{x + 30},{y + 17}}}}}}})')) < EMPTY_VIEW:
+                sys.exit(f"({x:g}, {y:g}) には、もう何もない。空き地が映るので記録していない。終わった戦いなどは act.py say --replay <tick> で、その時の場面を流しながら話す。この話の場面:\n" + "\n".join(past_scenes()))
             frame = at_frame(st["tick"], "jpg" if ON else "png")
             if TOUR:
                 update_hud(r, st, look=[x, y])

@@ -75,7 +75,9 @@ def main():
         before = action
         moving = mv.moving_frames(visible, says, i, end, switches, starts)
         frozen = voice[i] + TAIL
-        if len(moving) >= 2:
+        if sc.get("replay"):
+            frozen = 0.0
+        elif len(moving) >= 2:
             spans = [s for s in idle if s[1] > sc["tick"] and s[0] < end]
             act = sum(mv.frame_durations(moving, spans)[0])
             narr = voice[i] + TAIL
