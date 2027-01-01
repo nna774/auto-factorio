@@ -447,7 +447,8 @@ DEPOT_LUA = ('local net=game.surfaces[1].find_closest_logistic_network_by_positi
              'rcon.print(#out>0 and helpers.table_to_json(out) or "[]")')
 
 DOING = {"ghost": "建てる印を置いている", "tile": "足場の印を置いている", "build_wait": "建つのを見ている", "clear": "撤去の印を付けている", "stow": "荷物を箱に預けている", "board": "ロケットで宇宙へ向かっている", "fly": "宇宙を飛んでいる", "land": "星へ降りている", "walk": "移動中", "mine": "採掘中", "craft": "クラフト中", "place": "設置中",
-         "insert": "投入中", "take": "回収中", "wait": "様子見"}
+         "insert": "投入中", "take": "回収中", "wait": "様子見",
+         "request": "ロボットの荷物を待っている", "launch": "ロケットを待っている", "module": "モジュールを入れている"}
 
 
 # 場所の名前と、キャラを追うミニマップ。look を渡すと、その場所を中心にして現在地の丸を消す

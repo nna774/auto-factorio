@@ -2247,6 +2247,8 @@ handlers.request = function(c, task)
   task.left = task.left - 1
   local have = c.get_item_count(task.item)
   if have >= task.count then return finish(task, true, "delivered: " .. have .. " " .. task.item) end
+  -- 網の外には届かないので、長く待たない
+  if task.left > 120 and task.left % 60 == 0 and not c.surface.find_logistic_network_by_position(c.position, c.force) then task.left = 120 end
   if task.left <= 0 then
     local net = c.surface.find_logistic_network_by_position(c.position, c.force)
     -- 運んでいる途中なら、注文は残るので後で届く。ここで止めると、関係のない次の作業まで積まれない
