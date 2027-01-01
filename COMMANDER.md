@@ -8,7 +8,7 @@
 ## 受け持つもの
 
 - 道具: `bot/`（`act.py`・`map.lua`・`factory_map.py`）、`server/write/scenarios/claude-freeplay/bot.lua`、`video/`、`tools/`
-- 手順と方針: `PLAY.md`、`DIRECTION.md` の「次にやってほしいこと」、`NOTES.md`（計画と経緯）
+- 手順と方針: `PLAY.md`（毎回要る決まりだけ。15KB くらいに保つ）と `play/`（仕事ごとの細かい手順。プレイ担当はその仕事の前だけ読む）、`DIRECTION.md` の「次にやってほしいこと」、`NOTES.md`（計画と経緯）
 - 知識: `KNOWLEDGE.md`（この工場に限らないゲームの知識。ユーザーから。数はゲームから引いて確かめる。`PLAY.md` には手順だけを書く）
 - 記録: `EPISODES.md`（各話の要約）、`LESSONS.md`（まだ直していない学び）、`BACKLOG.md`（道具と動画のあとまわしの一覧）
 
@@ -31,7 +31,7 @@
    - `logs/epNN/map.md`
    - `logs/epNN/crafted.md`（手作業クラフトの品ごとの数。下の 4 で使う）
    - `logs/epNN/timeline.jsonl` の `"event": "lua"`（プレイ担当が `act.py lua` で直接書いた Lua）。何度も書いている形（範囲の建物の一覧、置ける場所の探索、`guard` の切り替えなど）や、道具でできないから Lua で済ませた操作は、`act.py` のコマンドか bot.lua の task にする候補としてユーザーに挙げる。
-2. `LESSONS.md` の項目と報告の改善点を、`PLAY.md` の手順か道具の修正に移す。ほかの工場でも同じことが言える知識は `KNOWLEDGE.md` に移す。移し終えた項目は消す（「済」と付けて残さない）。
+2. `LESSONS.md` の項目と報告の改善点を、`play/` の手順か道具の修正に移す（毎回要る決まりだけ `PLAY.md` へ。足したら、どこかを削る）。ほかの工場でも同じことが言える知識は `KNOWLEDGE.md` に移す。移し終えた項目は消す（「済」と付けて残さない）。
    - `tools/played-commands <記録.jsonl>` で、プレイ担当が自分で書いた Lua と Python も見る（ユーザーから）。報告に書かれない工夫がここに出る。2 回以上書いた物は `act.py` の道具にする。記録が読めない時は iCloud に退避されているので、scratchpad へ `cp` してから読む。
    - 道具を直したら、試験用の世界で確かめる（下の「道具を試す」）。
    - `bot.lua` を直したら、次の話が始めるセーブに `tools/patch-save epNN-end` で入れる。
@@ -49,7 +49,7 @@
 - 公開した話は、**完成品（`final.mp4`・サムネイル・概要欄）だけを外のディスクに残し、撮影素材と書き出しの途中の物は消す**（ユーザーから）。`tools/archive-frames epNN` で、写しを確かめてから手元と外の両方を片付ける。もう書き出し直せなくなるので、YouTube の処理が終わったのを見てから、裏で流す。次のプレイ担当が読む概要欄の見本は、先に `video/out/description-sample.md` へ写しておく。まだ公開していない話は、道具が断る。
   - 公開が遅れている話は、ユーザーが「このまま上げる」と決めたら `tools/archive-frames epNN --keep-final` で、素材を先に外へ移せる。上げるのに要る物は手元に残る。公開した後に `--keep-final` なしで打つと、外へ移した素材も消える。
 - 次の話は、ユーザーが言ってから始める。`start_session` で、話ごとのセッション（名前は `factorio-epNN`）を `initiation: user_asked`・`context: fresh`・`use_worktree: false` で作る。effort はユーザーの指示に従う（第 15 話の medium は動画 1 分あたりのトークンが減らなかった。尺が縮んだのは「トークンを抑える回」という指示の受け取り方のせいかもしれず、effort の影響かは分かっていない。第 17 話も medium）。伝えることは次のとおり。
-  - 読む物: `PLAY.md`・`KNOWLEDGE.md`・`DIRECTION.md`・`LESSONS.md`・`EPISODES.md` の一番下・前の話の `map.md`
+  - 読む物: `PLAY.md` の「始める前に」の通り、と書く（`play/` と `LESSONS.md` の全文は読ませない）
   - 話数と、始めるセーブ（`ep(NN-1)-end`）
   - BGM: `NOTES.md` の BGM の記録で、一番前に使った曲
   - 前の話から入った道具
