@@ -3267,10 +3267,10 @@ local function dodge_acid(c, task)
 end
 
 -- 戦いのカメラ: 撃ち合いが画面の外で始まると、山場が映らない（第 76 話）。
--- 普段の襲撃で話の途中に絵が動かないよう、guard off の間と、縄張りの持ち主が相手の時だけ向ける。
+-- 普段の襲撃で話の途中に絵が動かないよう、guard off の間と、巣・ワーム・縄張りの持ち主が相手の時だけ向ける。
 local FIGHT_REACH, FIGHT_NEAR, FIGHT_HOLD = 60, 30, 180
 local CAM_MIN_ZOOM, CAM_WITH_ME_ZOOM, CAM_EASE, CAM_MARGIN = 0.45, 0.6, 0.12, 6
-local SEGMENTS = { segment = true, ["segmented-unit"] = true }
+local BIG_FOES = { segment = true, ["segmented-unit"] = true, ["unit-spawner"] = true, turret = true }
 
 -- 戦っている物の左上と右下。戦っていなければ nil
 local function fight_box(c)
@@ -3285,8 +3285,11 @@ local function fight_box(c)
     local foe = t.shooting_target
     if foe and foe.valid then
       add(t.position)
-      if t.type ~= "artillery-turret" then add(foe.position) end
-      boss = boss or SEGMENTS[foe.type]
+      -- 長距離砲は遠くの巣をふだんから撃つので、合図にしない
+      if t.type ~= "artillery-turret" then
+        add(foe.position)
+        boss = boss or BIG_FOES[foe.type]
+      end
     end
     for _, h in pairs(t.type ~= "artillery-turret" and heads or {}) do
       if dist(h.position, t.position) < FIGHT_NEAR and c.force.is_chunk_visible(c.surface, { math.floor(h.position.x / 32), math.floor(h.position.y / 32) }) then
