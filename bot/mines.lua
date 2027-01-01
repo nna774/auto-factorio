@@ -46,7 +46,7 @@ for _, g in pairs(groups) do
   local box = 0
   for _, c in pairs(s.find_entities_filtered{area = {{x1 - 40, y1 - 40}, {x2 + 40, y2 + 40}}, type = {"container", "logistic-container"}, force = "player"}) do box = box + c.get_item_count(g.ore) end
   local n = #g.list
-  local why = full * 5 >= n and "掘る量は余っている。足りないなら、ベルト・腕・列車を直す" or work * 10 >= n * 8 and "掘る量が上限。掘削機を足すかモジュールを入れるとふえる" or "止まっている掘削機を先に見る（電気など）"
+  local why = full * 5 >= n and "掘る量は余っている。足りないなら、ベルト・腕・列車を直す" or work * 10 >= n * 8 and "掘る量が上限。掘削機を足すとふえる。鉱脈に置く所がなければモジュール" or "止まっている掘削機を先に見る（電気など）"
   o[#o + 1] = {g.ore, -rate, string.format("%s (%.0f,%.0f)〜(%.0f,%.0f): 掘削機 %d 台（動く %d・出口待ち %d・ほか %d）、全部動けば 1 分 %.0f 個・今 %.0f 個、残り %.0f 万個（全力で約 %.0f 時間）、近くの箱に %d 個 → %s",
     g.ore, x1, y1, x2, y2, n, work, full, other, rate, now, left / 1e4, left / base / 60, box, why)}
 end

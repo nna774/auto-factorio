@@ -1016,6 +1016,12 @@ def nudge_unused_keys(tasks):
             print(f"注意: {t.get('type')} の {'、'.join(extra)} は、どの道具も読まない鍵なので効かない。書き方を play/ で見る")
 
 
+def nudge_speed_modules(tasks):
+    """機械を足せば済む所を、スピードモジュールで補っていた（第 79 話の後でユーザーから）"""
+    if any(t.get("type") == "module" and str(t.get("item")).startswith("speed-module") for t in tasks):
+        print("注意: 足りない物を増やすためなら、スピードモジュールより先に、同じ機械を横に足す。置く場所がない所・発射台のように増やしにくい物だけにする")
+
+
 def nudge_coal(r, tasks):
     """石炭を燃やす物を足した時、石炭の作る数と使う数を見せる（第 32 話はボイラーを足して停電した）"""
     if any(t.get("type") == "place" and t.get("name") in ("boiler", "stone-furnace", "steel-furnace") for t in tasks):
@@ -1564,6 +1570,7 @@ if __name__ == "__main__":
         refuse_unknown_types(tasks if isinstance(tasks, list) else [tasks])
         refuse_unknown_keys(tasks if isinstance(tasks, list) else [tasks])
         nudge_unused_keys(tasks if isinstance(tasks, list) else [tasks])
+        nudge_speed_modules(tasks if isinstance(tasks, list) else [tasks])
         nudge_bar(named(tasks))
         nudge_side_loads(named(tasks))
         refuse_and_waits(named(tasks))

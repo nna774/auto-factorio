@@ -288,7 +288,7 @@ def explain(plant, item, points, depth, out, seen):
                    f"{pad}  => 産物のどれかが余って止まっている。どれかは fluid で見る")
     elif work >= 0.8:
         out.append(f"{pad}  => " + ("研究所はほぼ動いている" if plant.machines[points[0]]["type"] == "lab" else
-                                    "【作る台数が足りない】ほぼ全部動いている。増やすなら設備を足す"))
+                                    "【作る台数が足りない】ほぼ全部動いている。同じ機械を横に足す（スピードモジュールで済ませない）"))
 
 
 def supply(plant, item, who, fluid, depth, out, seen):
