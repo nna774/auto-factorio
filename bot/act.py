@@ -99,10 +99,10 @@ SAME_PLANET = False  # つむぎのいる星の、離れた所へ指令を出し
 PLANETS = {"ナウヴィス": "nauvis", "ヴルカヌス": "vulcanus", "フルゴラ": "fulgora", "グレバ": "gleba", "アクィロ": "aquilo"}
 ON_COMMANDS = ("do", "wait", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb", "rate", "power")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
-            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "halt": "halt", "drop": "drop", "hub_request": "hub_request",
+            "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "route": "route", "halt": "halt", "drop": "drop", "hub_request": "hub_request",
             "hub_untrash": "hub_untrash", "filter": "filter", "aim": "aim"}
 PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "weak", "raid", "belt_down", "trains", "research", "carried", "mines", "stations")
-PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "halt", "drop", "hub_request", "hub_untrash")},
+PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "route", "halt", "drop", "hub_request", "hub_untrash")},
                 **{k: k for k in ("insert", "set_bar", "chest_request", "pad_request", "station", "train", "launch", "silo_auto")}}
 
 LOGS = Path(__file__).resolve().parent.parent / "logs"
@@ -172,7 +172,7 @@ def for_platform(tasks):
     usable = PLANET_TASKS if ON in PLANETS else ON_TASKS
     if extra := {str(t.get("type")) for t in tasks} - set(usable):
         sys.exit(f"--on {ON} では使えない task: {'、'.join(sorted(extra))}。ロボットに頼むので、使えるのは {'・'.join(usable)}。何も積んでいない")
-    return [{**t, "type": usable[t["type"]], **({} if t["type"] in ("wait", "craft", "fly", "hub_request", "hub_untrash") else {"on": PLANETS.get(ON, ON)})} for t in tasks]
+    return [{**t, "type": usable[t["type"]], **({} if t["type"] in ("wait", "craft", "fly", "route", "hub_request", "hub_untrash") else {"on": PLANETS.get(ON, ON)})} for t in tasks]
 
 
 def look_at_planet(r, tasks):
@@ -1227,7 +1227,10 @@ GHOST_LIST_LUA = (
 
 def empty_ports(r):
     """建設ロボットのいない拠点は、材料があっても壊れたままになる（第 77 話）"""
-    return r.lua("local ONLY_EMPTY = true " + Path(__file__).with_name("ports.lua").read_text()).strip()
+    here = Path(__file__)
+    found = (r.lua("local ONLY_EMPTY = true " + here.with_name("ports.lua").read_text()).strip(),
+             r.lua(here.with_name("stuck_ship.lua").read_text()).strip())
+    return "\n".join(x for x in found if x)
 
 
 def unmended(r, always=False, mendable=False):

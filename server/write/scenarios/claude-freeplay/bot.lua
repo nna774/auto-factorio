@@ -1770,8 +1770,9 @@ end
 
 -- その星まで飛ぶのに要る数。この船が飛んだ時に減った数（最近の 3 回の多い方）を、航路の長さに合わせて伸ばす。
 -- 1 回ごとのばらつきが大きいので、少なく済んだ記録では目安を下げない
-local function trip_need(pf, to)
-  local way = pf.space_location and route(pf.space_location.name, to)
+local function trip_need(pf, to, from)
+  from = from or pf.space_location and pf.space_location.name
+  local way = from and route(from, to)
   if not way then return end
   local need = { length = way.length, rocks = {}, flown = 0 }
   local known = {}
@@ -1919,13 +1920,14 @@ handlers.fly = function(c, task)
     end
     local way = pf.space_location and route(pf.space_location.name, task.to)
     if way then task.stock, task.length, task.rocks = trip_stock(pf), way.length, way.rocks end
+    task.off_route = pf.schedule and #pf.schedule.records > 1
     pf.schedule = { current = 1, records = { { station = task.to } } }
     pf.paused = false
     task.started, task.still, task.ammo = game.tick, 0, (ammo_on(pf))
     return
   end
   if pf.space_location and pf.space_location.name == task.to then
-    return finish(task, true, string.format("%s arrived at %s in %.0f s; magazines %d -> %d (hub + turrets)", pf.name, task.to, (game.tick - task.started) / 60, task.ammo, (ammo_on(pf))) .. (trip_done(pf, task) or ""))
+    return finish(task, true, string.format("%s arrived at %s in %.0f s; magazines %d -> %d (hub + turrets)", pf.name, task.to, (game.tick - task.started) / 60, task.ammo, (ammo_on(pf))) .. (trip_done(pf, task) or "") .. (task.off_route and "; its automatic route was cleared, set it again with route" or ""))
   end
   if pf.state == S.no_path then return finish(task, false, "no route to " .. task.to) end
   task.still = pf.speed > 0.05 and 0 or task.still + 1
@@ -1935,6 +1937,52 @@ handlers.fly = function(c, task)
     return finish(task, false, pf.name .. " is not moving (" .. where .. "); " .. (trash and "trash slots hold " .. trash .. ", clear them with hub_untrash" or "check fuel and oxidizer with act.py platform"))
   end
   if task.wait == false and pf.space_connection and pf.speed > 0.05 then return finish(task, true, pf.name .. " departed for " .. task.to) end
+end
+
+-- route: {type="route", platform, item, count, from, to, off?}  from で item を count 個積んだら to へ飛び、降ろし終えたら from へ戻るのを、ひとりでに繰り返す。
+-- どちらの出発も、弾・キット・推進剤の材料がその先の分そろうまで待つ。弾とキットは to（補給のできる側）で往復の分を積む
+handlers.route = function(c, task)
+  local pf = platform_named(c, task.platform)
+  if not pf or not pf.hub then return finish(task, false, "no space platform named " .. tostring(task.platform)) end
+  if task.off then
+    pf.schedule = nil
+    return finish(task, true, pf.name .. ": automatic route cleared")
+  end
+  if not prototypes.item[task.item or ""] or (task.count or 0) < 1 then return finish(task, false, "route needs item and count") end
+  for _, at in pairs { task.from or "", task.to or "" } do
+    if not game.planets[at] or not c.force.is_space_location_unlocked(at) then return finish(task, false, "route needs from and to: " .. at .. " is not a planet you can reach") end
+  end
+  local out, back = trip_need(pf, task.to, task.from), trip_need(pf, task.from, task.to)
+  if not out or not back or out.length == 0 then return finish(task, false, "no route between them") end
+  local ammo, handed = nil, ammo_handed(pf)
+  for name, it in pairs(prototypes.get_item_filtered { { filter = "type", type = "ammo" } }) do
+    if it.ammo_category.name == "bullet" and (not handed or handed[name]) then
+      local n = pf.hub.get_item_count(name)
+      if not ammo or n > ammo.n then ammo = { name = name, n = n } end
+    end
+  end
+  if not ammo then return finish(task, false, "no arm hands bullets from the hub to a turret") end
+  local function at_least(item, n, sign)
+    return { type = "item_count", compare_type = "and", condition = { first_signal = { type = "item", name = item }, comparator = sign or ">=", constant = math.ceil(n) } }
+  end
+  local function supplies(leg, n_ammo, n_kits)
+    return at_least(ammo.name, n_ammo), at_least("repair-pack", n_kits), at_least("carbon", leg.fuel / 75 * 2), at_least("iron-ore", leg.oxidizer / 75 * 2), at_least("ice", (leg.fuel + leg.oxidizer) / 150)
+  end
+  local load = { at_least(task.item, task.count), supplies(out, out.ammo, out.kits) }
+  local unload = { at_least(task.item, 0, "="), supplies(back, back.ammo + out.ammo, back.kits + out.kits) }
+  local here = pf.space_location and pf.space_location.name
+  pf.schedule = { current = here == task.to and 2 or 1, records = { { station = task.from, wait_conditions = load }, { station = task.to, wait_conditions = unload } } }
+  pf.paused = false
+  local ground, pad = game.planets[task.to].surface, false
+  for _, e in pairs(ground and ground.find_entities_filtered { type = "cargo-landing-pad", force = c.force } or {}) do
+    for _, sec in pairs(e.get_logistic_point()[1].sections) do
+      for _, v in pairs(sec.filters) do if v.value and v.value.name == task.item and (v.min or 0) > 0 then pad = true end end
+    end
+  end
+  finish(task, true, string.format("%s: %d %s from %s to %s, again and again. leaves %s with %d %s and %d repair packs, leaves %s with %d and %d; each time carbon %d, iron-ore %d, ice %d. request them with hub_request%s",
+    pf.name, task.count, task.item, task.from, task.to, task.to, back.ammo + out.ammo, ammo.name, back.kits + out.kits, task.from, out.ammo, out.kits,
+    math.ceil(out.fuel / 75 * 2), math.ceil(out.oxidizer / 75 * 2), math.ceil((out.fuel + out.oxidizer) / 150),
+    pad and "" or ". WARNING: no landing pad on " .. task.to .. " requests " .. task.item .. ", so it would never be unloaded; add pad_request"))
 end
 
 -- hub_untrash: {type="hub_untrash", platform}  捨てる欄に残った荷物を、本体の荷物の欄へ戻す
