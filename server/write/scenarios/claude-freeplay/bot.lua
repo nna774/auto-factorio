@@ -3296,7 +3296,7 @@ local function dodge_acid(c, task)
 end
 
 -- 戦いのカメラ: 撃ち合いが画面の外で始まると、山場が映らない（第 76 話）。
--- 普段の襲撃で話の途中に絵が動かないよう、guard off の間と、巣・ワーム・縄張りの持ち主が相手の時だけ向ける。
+-- 守りの撃ち合いで話の途中に絵が動かないよう（第 77 話）、巣・ワーム・縄張りの持ち主を撃ち始めた時だけ向け、後は虫との撃ち合いが続く間も映す。
 local FIGHT_REACH, FIGHT_NEAR, FIGHT_HOLD = 60, 30, 180
 local CAM_MIN_ZOOM, CAM_WITH_ME_ZOOM, CAM_EASE, CAM_MARGIN = 0.45, 0.6, 0.12, 6
 local BIG_FOES = { segment = true, ["segmented-unit"] = true, ["unit-spawner"] = true, turret = true }
@@ -3330,7 +3330,7 @@ local function fight_box(c)
   end
   local mine = c.shooting_state.state ~= defines.shooting.not_shooting and c.shooting_state.position
   if mine and dist(mine, c.position) < FIGHT_REACH then add(mine) end
-  return (boss or storage.guard == false) and box or nil
+  return (boss or storage.fight) and box or nil
 end
 
 local function fit_zoom(box)

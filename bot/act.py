@@ -1826,6 +1826,8 @@ if __name__ == "__main__":
             'local c=remote.call("claude","character") p.teleport(c.position) p.centered_on=c '
             # 録画のスクショと同じく、ウィンドウもアルトモードで見せる
             'p.game_view_settings.show_entity_info=true '
+            # 前の話の締めの guard off がセーブに残り、襲撃の割り込みがないまま 1 話遊んでいた（第 77 話）
+            'remote.call("claude","set","guard",true) '
             'rcon.print("camera ready")').strip()
         print(out)
         if out != "camera ready":
