@@ -1006,6 +1006,15 @@ def refuse_unknown_keys(tasks):
             sys.exit(f"{i} 番目の place に知らない鍵がある: {'、'.join(extra)}。使えるのは {'・'.join(sorted(PLACE_KEYS))}。何も積んでいない")
 
 
+def nudge_unused_keys(tasks):
+    """どの task も読まない鍵を知らせる。output_priority などが黙って捨てられていた（第 79 話）"""
+    bot = (Path(__file__).parents[1] / "server/write/scenarios/claude-freeplay/bot.lua").read_text()
+    read = set(re.findall(r"\btask\.(\w+)", bot)) | set(re.findall(r"""["'](\w+)["']""", Path(__file__).read_text()))
+    for t in tasks:
+        if extra := sorted(set(t) - read):
+            print(f"注意: {t.get('type')} の {'、'.join(extra)} は、どの道具も読まない鍵なので効かない。書き方を play/ で見る")
+
+
 def nudge_coal(r, tasks):
     """石炭を燃やす物を足した時、石炭の作る数と使う数を見せる（第 32 話はボイラーを足して停電した）"""
     if any(t.get("type") == "place" and t.get("name") in ("boiler", "stone-furnace", "steel-furnace") for t in tasks):
@@ -1553,6 +1562,7 @@ if __name__ == "__main__":
             sys.exit(f"ツアーでは工場を変えない。使えるのは {'・'.join(sorted(TOUR_TASKS))} だけ（{'・'.join(map(str, sorted(extra)))} がある）")
         refuse_unknown_types(tasks if isinstance(tasks, list) else [tasks])
         refuse_unknown_keys(tasks if isinstance(tasks, list) else [tasks])
+        nudge_unused_keys(tasks if isinstance(tasks, list) else [tasks])
         nudge_bar(named(tasks))
         nudge_side_loads(named(tasks))
         refuse_and_waits(named(tasks))

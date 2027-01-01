@@ -1892,8 +1892,11 @@ handlers.hub_request = function(c, task)
   -- 取り寄せが残っていない発射台は、手で積む時にロボットが混ぜないように戻す
   for _, e in pairs(silos) do e.use_transitional_requests = #o > 0 end
   local net = ground.find_logistic_network_by_position(silos[1].position, c.force)
+  local cap = math.floor(ROCKET_LIFT / prototypes.item[task.item].weight)
+  local odd = from ~= "nauvis" and (task.count or 100) % cap > 0
   finish(task, true, string.format("%s requests from %s: %s; %s there holds %d %s", pf.name, from, #o > 0 and table.concat(o, ", ") or "none",
-    net and "the robot network" or "NO robot network at the silo, it", net and net.get_item_count(task.item) or 0, task.item))
+    net and "the robot network" or "NO robot network at the silo, it", net and net.get_item_count(task.item) or 0, task.item)
+    .. (odd and string.format(". WARNING: one rocket carries %d; whatever the ship did not ask for falls back to %s and lies there in a box. ask for a multiple of %d", cap, from, cap) or ""))
 end
 
 -- fly: {type="fly", platform, to, wait?, force?, until_ready?}  プラットフォームを別の星へ飛ばす。wait=false なら出発だけ見て終わる。

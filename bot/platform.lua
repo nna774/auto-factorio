@@ -45,7 +45,7 @@ for _, pf in pairs(f.platforms) do
       if load and load.idle_ammo ~= "" then o[#o + 1] = "【積んであるのに、どの腕もタレットへ渡さない弾: " .. load.idle_ammo .. "】腕のフィルターを替えるまで、撃てる弾に数えない" end
       local sched = pf.schedule
       if sched and #sched.records > 1 then
-        local legs, lack = {}, {}
+        local legs, lack, later = {}, {}, {}
         for i, rec in ipairs(sched.records) do
           legs[i] = rec.station
           if i == sched.current and pf.space_location and pf.space_location.name == rec.station then
@@ -57,9 +57,17 @@ for _, pf in pairs(f.platforms) do
                 if not ok then lack[#lack + 1] = string.format("%s %d/%d", q.first_signal.name, n, q.constant) end
               end
             end
+          elseif i ~= sched.current then
+            local o2 = {}
+            for _, w in pairs(rec.wait_conditions or {}) do
+              local q = w.type == "item_count" and w.condition
+              if q and q.first_signal and q.comparator ~= "=" then o2[#o2 + 1] = string.format("%s %d/%d", q.first_signal.name, hub.get_item_count(q.first_signal.name), q.constant) end
+            end
+            later[#later + 1] = rec.station .. " を出る時: " .. table.concat(o2, "、")
           end
         end
         o[#o + 1] = "自動便: " .. table.concat(legs, " → ") .. " の繰り返し" .. (#lack > 0 and "。出発を待っている（今/要る。0 と出た物は降ろし終わり待ち）: " .. table.concat(lack, "、") or "")
+        if #later > 0 then o[#o + 1] = "その先で要る物（今/要る。飛ぶ間に減るので、今足りていても、減った分をその星で取り寄せられるかを見る）: " .. table.concat(later, " ／ ") end
       end
       if pf.space_connection then o[#o + 1] = string.format("航路 %s の %.0f%%", pf.space_connection.name, pf.distance * 100) end
       local st, flow = f.get_item_production_statistics(s), {}
