@@ -37,6 +37,11 @@ end
 local made = {}
 for _, n in pairs(order) do
   made[n] = st.get_flow_count{name = n, category = "input", precision_index = defines.flow_precision_index.ten_minutes}
+  for _, pf in pairs(f.platforms) do
+    if pf.surface and pf.space_location and pf.space_location.name == "nauvis" then
+      made[n] = made[n] + f.get_item_production_statistics(pf.surface).get_flow_count{name = n, category = "input", precision_index = defines.flow_precision_index.ten_minutes}
+    end
+  end
 end
 for _, t in ipairs(queue) do
   local o, first = {}, nil

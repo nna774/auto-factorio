@@ -100,7 +100,7 @@ PLANETS = {"ナウヴィス": "nauvis", "ヴルカヌス": "vulcanus", "フル�
 ON_COMMANDS = ("do", "wait", "say", "check", "spot", "area", "grid", "peek", "states", "belts", "fluid", "thumb", "rate", "power")
 ON_TASKS = {"place": "ghost", "ghost": "ghost", "mine": "unbuild", "unbuild": "unbuild", "tile": "tile", "module": "module", "recipe": "recipe",
             "splitter": "splitter", "clear_ghosts": "clear_ghosts", "clear": "clear", "build_wait": "build_wait", "wait": "wait", "craft": "craft", "fly": "fly", "route": "route", "halt": "halt", "drop": "drop", "hub_request": "hub_request",
-            "hub_untrash": "hub_untrash", "filter": "filter", "aim": "aim"}
+            "hub_untrash": "hub_untrash", "filter": "filter", "aim": "aim", "wire": "wire", "condition": "condition"}
 PLANET_COMMANDS = (*(c for c in ON_COMMANDS), "map", "ghosts", "stock", "nests", "bottleneck", "trace", "rate", "find", "belt_path", "power", "turrets", "weak", "raid", "belt_down", "trains", "research", "carried", "mines", "stations")
 PLANET_TASKS = {**{k: v for k, v in ON_TASKS.items() if k not in ("fly", "route", "halt", "drop", "hub_request", "hub_untrash")},
                 **{k: k for k in ("insert", "set_bar", "chest_request", "pad_request", "station", "train", "launch", "silo_auto")}}
@@ -1951,8 +1951,8 @@ if __name__ == "__main__":
                         'if #miss>0 then rcon.print("積めない: "..n.."（前提が済んでいない: "..table.concat(miss,"、").."）") return end '
                         'rcon.print("積めない: "..n.."（列が一杯か、ほかの理由）")'))
             print(r.lua(f'local f=game.forces.player local n={lua_str(name)} local t=f.technologies[n] if not t then return end '
-                        'local made={} for _,e in pairs(game.surfaces[1].find_entities_filtered{force=f,type="assembling-machine"}) do '
-                        'local rc=e.get_recipe() if rc then made[rc.name]=true end end local miss={} '
+                        'local made={} for _,sf in pairs(game.surfaces) do for _,e in pairs(sf.find_entities_filtered{force=f,type="assembling-machine"}) do '
+                        'local rc=e.get_recipe() if rc then made[rc.name]=true end end end local miss={} '
                         'for _,i in pairs(t.research_unit_ingredients) do if not made[i.name] then miss[#miss+1]=i.name end end '
                         f'if #miss>0 then rcon.print("  注意: {name} に要る "..table.concat(miss,"、").." を作る組立機がない（研究所が止まる）") end'))
         if "--available" in sys.argv:

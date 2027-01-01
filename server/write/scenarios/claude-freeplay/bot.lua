@@ -2246,6 +2246,10 @@ handlers.request = function(c, task)
   if have >= task.count then return finish(task, true, "delivered: " .. have .. " " .. task.item) end
   if task.left <= 0 then
     local net = c.surface.find_logistic_network_by_position(c.position, c.force)
+    -- 運んでいる途中なら、注文は残るので後で届く。ここで止めると、関係のない次の作業まで積まれない
+    if net and net.get_item_count(task.item) > 0 and have + net.get_item_count(task.item) >= task.count then
+      return finish(task, true, string.format("have %d of %d %s; the rest is still on its way (the network holds %d). check before you use it", have, task.count, task.item, net.get_item_count(task.item)))
+    end
     finish(task, false, string.format("have %d of %d %s; %s", have, task.count, task.item,
       net and ("the network here holds " .. net.get_item_count(task.item) .. ", free logistic robots " .. net.available_logistic_robots)
       or "standing outside every logistic network"))
@@ -2309,7 +2313,7 @@ handlers.wire = function(c, task)
   local b = find_target_entity(c, { position = task.to, name = task.to_name, on = task.on })
   if not a or not b then return finish(task, false, "no entity at " .. serpent.line(a and task.to or task.position)) end
   -- 設備に囲まれた電柱には近づけないことがあるので、どちらかの端に手が届けばよい
-  if not c.can_reach_entity(b) and not reach_any_side(c, task, a) then return end
+  if not task.on and not c.can_reach_entity(b) and not reach_any_side(c, task, a) then return end
   local id = defines.wire_connector_id[task.color == "green" and "circuit_green" or "circuit_red"]
   local ca, cb = a.get_wire_connector(id, true), b.get_wire_connector(id, true)
   if not ca or not cb then return finish(task, false, "no circuit connector on " .. (ca and b or a).name) end
@@ -2319,6 +2323,9 @@ handlers.wire = function(c, task)
   end
   if not ca.can_wire_reach(cb) then return finish(task, false, string.format("wire too long: %s to %s", serpent.line(a.position), serpent.line(b.position))) end
   if not ca.is_connected_to(cb) then ca.connect_to(cb, false) end
+  for _, e in pairs { a, b } do
+    if e.type == "space-platform-hub" then e.get_or_create_control_behavior().read_contents = true end
+  end
   finish(task, true, string.format("wired %s to %s", a.name, b.name))
 end
 
@@ -2334,7 +2341,7 @@ end
 handlers.condition = function(c, task)
   local e = find_target_entity(c, task)
   if not e then return finish(task, false, "no entity at " .. serpent.line(task.position)) end
-  if not reach_any_side(c, task, e) then return end
+  if not task.on and not reach_any_side(c, task, e) then return end
   local want = task.signal or task.output
   local sig = want and signal_of(want)
   if want and not sig then return finish(task, false, "no signal, item or fluid named " .. tostring(want) .. "; nothing changed") end
@@ -2725,7 +2732,15 @@ local PART_ITEMS = { ["processing-unit"] = true, ["low-density-structure"] = tru
 
 -- 発射台へ入れる物が荷物なら、完成したロケットの荷室へ入れる。部品の材料は、cargo = true の時だけ荷物とみなす。
 -- LuaEntity.insert だと荷室の手前の枠に入り、積まずに飛ぶ
+-- ロケットが立つまで until_ready の tick だけ待つ。待っている間は true
+local function rocket_coming(e, task)
+  if e.rocket_silo_status == defines.rocket_silo_status.rocket_ready then return false end
+  task.give_up = task.give_up or game.tick + (task.until_ready or 0)
+  return game.tick < task.give_up
+end
+
 local function load_rocket(c, e, task, n)
+  if rocket_coming(e, task) then return end
   if e.rocket_silo_status ~= defines.rocket_silo_status.rocket_ready then
     return finish(task, false, "rocket is not ready (parts " .. e.rocket_parts .. ")")
   end
@@ -2798,6 +2813,7 @@ handlers.insert = function(c, task)
   end
   finish(task, inserted > 0, "inserted " .. inserted .. " " .. task.item .. " into " .. e.name
     .. (task.count and inserted < task.count and " (asked " .. task.count .. ")" or "")
+    .. (inserted == 0 and e.type == "rocket-silo" and e.use_transitional_requests and "; automatic requests are on, turn them off first with silo_auto (\"off\": true)" or "")
     .. (by_hand and "; no fuel reaches it by itself, so it will run out again" or ""))
 end
 
@@ -2910,6 +2926,7 @@ handlers.launch = function(c, task)
   local e = s.find_entities_filtered { position = pos_of(task.position), radius = 5, type = "rocket-silo", force = c.force, limit = 1 }[1]
   if not e then return finish(task, false, "no rocket silo at " .. serpent.line(task.position)) end
   if not task.on and not reach_or_walk(c, task, e) then return end
+  if rocket_coming(e, task) then return end
   if e.rocket_silo_status ~= defines.rocket_silo_status.rocket_ready then
     return finish(task, false, "rocket is not ready (parts " .. e.rocket_parts .. ")")
   end
