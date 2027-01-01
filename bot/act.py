@@ -16,6 +16,7 @@
                                 届く巣とワームの数も出す
   act.py ring X,Y ファイル      電柱 1 本のまわりにレーザー 8 台を置く task を作る（虫の群れがいる所を、1 本ずつ進む時に）
   act.py pick X1,Y1 X2,Y2 ファイル [名前 ...]
+  act.py mend ファイル
                                 範囲のレーザーと中型電柱（か、名前の物）を全部拾う task を作る（前線の片付けに）
   act.py signals X,Y [半径]     レールの、信号を置ける場所と向き、どちらへ走る列車に効くか（既定 10 マス）
   act.py rest_boilers % ファイル  蓄電池の残りが % を下回った時だけボイラーに燃料を入れる task を作る（原子炉があるうちは火力が休む）
@@ -642,6 +643,14 @@ DESCRIBE_LUA = (
     'return l end '
 )
 
+def held_hurt(st):
+    got = st.get("held_hurt")
+    if not got:
+        return ""
+    return ("手持ちに傷んだ物がある: " + "、".join(f'{n} {v["n"]} 個（一番傷んだ物で {v["low"]:.0%}）' for n, v in got.items())
+            + "。戦う前に `act.py mend ファイル` で直す")
+
+
 GEAR_LUA = """
 local c = remote.call("claude", "character")
 if not c then return end
@@ -707,6 +716,8 @@ def show(st, every=False, brief=False):
               + (f'。この間に {hurt["lost"]} 減った（一番低い時で {hurt["low"]}、相手: {"、".join(hurt["by"])}）' if hurt else ""))
     if st.get("damaged"):
         print(f'結果の知らせ: 傷んだ建物が近くに {st["damaged"]} 個ある（repair_all で直せる）')
+    if not brief and held_hurt(st):
+        print("結果の知らせ: " + held_hurt(st))
     if st.get("under_attack"):
         ua = st["under_attack"]
         a = ua["position"]
@@ -747,7 +758,7 @@ DISK_WARN_GB = 5
 COAL_LUA = ('local st=game.forces.player.get_item_production_statistics(game.surfaces[1]) local p=defines.flow_precision_index.ten_minutes '
             'rcon.print(st.get_flow_count{name="coal",category="input",precision_index=p}.." "..st.get_flow_count{name="coal",category="output",precision_index=p})')
 
-PLACE_KEYS = {"type", "name", "item", "position", "direction", "underground", "filter", "priority", "input_priority",
+PLACE_KEYS = {"hurt", "type", "name", "item", "position", "direction", "underground", "filter", "priority", "input_priority",
               "unsafe", "recipe", "bar", "optional", "on", "mirror"}
 
 
@@ -1828,6 +1839,8 @@ if __name__ == "__main__":
             sys.exit("guard on か guard off")
         r.lua(f'remote.call("claude","set","guard",{on})')
         print("割り込み: " + ("入れた" if on == "true" else "切った（巣攻めが終わったら guard on に戻す）"))
+        if out := held_hurt(status(r)):
+            print("【" + out + "】")
     elif cmd == "spot":
         # spot <resource> <x> <y> [n] [furnace|chest|none]: 東向き採掘機の置き場所（出口側も空き）を近い順に探す
         res, x, y = sys.argv[2], float(sys.argv[3]), float(sys.argv[4])
@@ -2170,6 +2183,31 @@ if __name__ == "__main__":
         print(f"電柱 ({got['pole']['x']:g}, {got['pole']['y']:g}){'（立てる）' if got['new'] else ''}のまわりに、レーザー {got['lasers']} 台"
               + (f"。いちばん近い敵まで {got['near']['d']:.0f} マス" if got.get("near") else "")
               + f"。task を {sys.argv[3]} に書いた（最後に 300 tick 待つ）。次は、9 マス以内の先の場所でもう一度")
+    elif cmd == "mend":
+        if len(sys.argv) != 3:
+            sys.exit("使い方: act.py mend 書き出すファイル")
+        got = json.loads(r.lua(Path(__file__).with_name("mend.lua").read_text().replace("LIMIT", "40")))
+        if got.get("none"):
+            sys.exit("手持ちに傷んだ建物はない")
+        spots = got["spots"]
+        if not isinstance(spots, list) or not spots:
+            sys.exit("まわり 20 マスに、置いて直せる場所がない。開けた所へ移ってからもう一度")
+        out = Path(sys.argv[2])
+        tasks = [{"type": "place", "item": p["item"], "position": p["position"], "hurt": True} for p in spots]
+        back = [{"type": "mine", "name": p["entity"], "position": p["position"]} for p in spots]
+        rest = f"（手持ちの {got['total']} 個のうち。残りは、拾った後にもう一度）" if got["total"] > len(spots) else ""
+        if got.get("robots") is not None:
+            pick = out.with_name(out.stem + "-pick.json")
+            pick.write_text(json.dumps(back))
+            print(f"ロボットが直せる所に {len(spots)} 個を並べる task を {out} に書いた{rest}。空いている建設ロボット {got['robots']} 台、キット {got['kits']}。"
+                  f"別の仕事をして待ち、`area ... --hurt` で直ったのを見てから、{pick} を do に渡して拾う")
+        else:
+            if not got["kits"]:
+                sys.exit("直せるロボットの範囲の外で、手持ちのリペアキットもない。建設ロボットとキットのあるポートのそばへ移るか、キットを持つ")
+            tasks += [{"type": "repair", "name": p["entity"], "position": p["position"]} for p in spots]
+            tasks += back
+            print(f"直せるロボットの範囲の外なので、{len(spots)} 個を並べて、手持ちのキット {got['kits']} 個で直し、拾うまでの task を {out} に書いた{rest}")
+        out.write_text(json.dumps(tasks))
     elif cmd == "pick":
         if len(sys.argv) < 5 or sys.argv[2].count(",") != 1 or sys.argv[3].count(",") != 1:
             sys.exit("使い方: act.py pick X1,Y1 X2,Y2 書き出すファイル [名前 ...]")

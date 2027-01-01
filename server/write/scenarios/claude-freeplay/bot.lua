@@ -1129,16 +1129,18 @@ local function hand_over(from, to, name, count, quality)
   return moved
 end
 
--- 置いた物の分を手持ちから減らし、その品の傷を建物へ写す
-local function spend_on(c, e, item, need)
-  local main = c.get_main_inventory()
+-- 置いた物の分を手持ちから減らし、その品の傷を建物へ写す。傷の少ない物から使い、hurt なら多い物から使う
+local function spend_on(c, e, item, need, hurt)
+  local main, best = c.get_main_inventory(), nil
   for i = 1, #main do
     local st = main[i]
-    if st.valid_for_read and st.name == item and st.count >= need then
-      if e.valid and e.health then e.health = e.max_health * st.health end
-      st.count = st.count - need
-      return
-    end
+    if st.valid_for_read and st.name == item and st.count >= need
+      and (not best or hurt and st.health < best.health or not hurt and st.health > best.health) then best = st end
+  end
+  if best then
+    if e.valid and e.health then e.health = e.max_health * best.health end
+    best.count = best.count - need
+    return
   end
   c.remove_item { name = item, count = need }
 end
@@ -1294,7 +1296,7 @@ handlers.place = function(c, task)
     raise_built = true, type = task.underground, fast_replace = old ~= nil, character = old and c or nil }
   if not e then return finish(task, false, "create failed") end
   apply_settings(e, task)
-  spend_on(c, e, item, need)
+  spend_on(c, e, item, need, task.hurt)
   research_trigger("build-entity", name, 1)
   finish(task, true, "placed " .. name .. " at " .. serpent.line(e.position) .. (old and (" (replaced " .. old .. ")") or "") .. cut_tunnel(e))
 end
@@ -3881,6 +3883,17 @@ local function status()
     last_death = storage.death,
     current = storage.queue[1] and storage.queue[1].type or nil,
     damaged = #damaged_near(c, 30),
+    held_hurt = (function()
+      local t, main = {}, c.get_main_inventory()
+      for i = 1, #main do
+        local st = main[i]
+        if st.valid_for_read and st.health < 1 and st.prototype.place_result then
+          local x = t[st.name] or { n = 0, low = 1 }
+          t[st.name] = { n = x.n + st.count, low = math.min(x.low, st.health) }
+        end
+      end
+      return next(t) and t or nil
+    end)(),
     under_attack = storage.attack and game.tick - storage.attack.last <= ATTACK_QUIET
       and { position = storage.attack.position, surface = storage.attack.surface ~= c.surface.name and storage.attack.surface or nil, since = storage.attack.first, last = storage.attack.last } or nil,
     finished = done,
