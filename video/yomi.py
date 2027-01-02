@@ -56,6 +56,8 @@ def apply(text, d=None):
     text = RUBY.sub(ruby, text)
     # 数の後の「話」は「わ」。「22話かけて」を「ニジュウニ・ハナシカケテ」と読んだ（第 22 話）
     text = re.sub(r"([0-9０-９〇一二三四五六七八九十百])[ 　]*話", r"\1ワ", text)
+    # 空白があると「イチ、ツ」「イチ、ワケ」と切れる
+    text = re.sub(r"(?<=[0-9０-９])[ 　]+(?=[ぁ-んァ-ヶ一-龥])|(?<=[ぁ-んァ-ヶ一-龥])[ 　]+(?=[0-9０-９])", "", text)
     d = load_dict() if d is None else d
     for k in sorted(d, key=len, reverse=True):
         text = text.replace(k, d[k])
