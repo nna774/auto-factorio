@@ -43,7 +43,7 @@ local function pole(x, y, from)
   end end
   if best then
     used[#used + 1] = {x = best.x, y = best.y, h = 0.5}
-    add{type = "place", item = "medium-electric-pole", position = {best.x, best.y}, optional = true}
+    add{type = "place", item = "medium-electric-pole", position = {best.x, best.y}, optional = true, unsafe = true}
   end
   return best
 end
@@ -85,7 +85,7 @@ for _, i in ipairs(order) do
           used[#used + 1] = {x = c.x, y = c.y, h = 1}
           lasers[#lasers + 1] = c
           here, count = here + 1, count + 1
-          add{type = "place", item = "laser-turret", position = {c.x, c.y}, optional = true}
+          add{type = "place", item = "laser-turret", position = {c.x, c.y}, optional = true, unsafe = true}
         end
       end
     else

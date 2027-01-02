@@ -45,6 +45,21 @@ for _, pf in pairs(f.platforms) do
       if load and load.idle_ammo ~= "" then o[#o + 1] = "【積んであるのに、どの腕もタレットへ渡さない弾: " .. load.idle_ammo .. "】腕のフィルターを替えるまで、撃てる弾に数えない" end
       local sched = pf.schedule
       if sched and #sched.records > 1 then
+        local sent, makes = {}, {}
+        for _, sec in pairs(hub.get_logistic_point(defines.logistic_member_index.space_platform_hub_requester).sections) do
+          for _, v in pairs(sec.filters) do
+            if v.value and (v.min or 0) > 0 and (not v.import_from or pf.space_location and v.import_from.name == pf.space_location.name) then sent[v.value.name] = true end
+          end
+        end
+        for _, e in pairs(s.find_entities_filtered{type = "assembling-machine", force = f}) do
+          local rc = e.get_recipe()
+          for _, x in pairs(rc and rc.products or {}) do makes[x.name] = rc.ingredients end
+        end
+        local function comes(name)
+          if sent[name] then return true end
+          for _, x in pairs(makes[name] or {}) do if x.type == "item" and not sent[x.name] then return false end end
+          return makes[name] ~= nil and not name:find("^iron%-ore$") and not name:find("^carbon$") and not name:find("^ice$")
+        end
         local legs, lack, later = {}, {}, {}
         for i, rec in ipairs(sched.records) do
           legs[i] = rec.station
@@ -54,7 +69,8 @@ for _, pf in pairs(f.platforms) do
               if q and q.first_signal then
                 local n = hub.get_item_count(q.first_signal.name)
                 local ok = q.comparator == "=" and n == q.constant or q.comparator ~= "=" and n >= q.constant
-                if not ok then lack[#lack + 1] = string.format("%s %d/%d", q.first_signal.name, n, q.constant) end
+                if not ok then lack[#lack + 1] = string.format("%s %d/%d%s", q.first_signal.name, n, q.constant,
+                  q.comparator ~= "=" and not comes(q.first_signal.name) and "【この星から取り寄せる注文がない】" or "") end
               end
             end
           elseif i ~= sched.current then
@@ -117,7 +133,8 @@ for _, pf in pairs(f.platforms) do
         if sec.is_manual then
           for i = 1, sec.filters_count do
             local v = sec.get_slot(i)
-            if v.value then asks[#asks + 1] = string.format("%s %d/%d（%s）", v.value.name, hub.get_item_count(v.value.name), v.min or 0,
+            if v.value then asks[#asks + 1] = string.format("%s %d/%d（%s、%s）", v.value.name, hub.get_item_count(v.value.name), v.min or 0,
+              v.import_from and v.import_from.name .. " から" or "どの星からも",
               v.minimum_delivery_count and v.minimum_delivery_count .. " 個から積む" or "1 便ぶんから積む")
               local left = (v.min or 0) - hub.get_item_count(v.value.name)
               local least = v.minimum_delivery_count or math.floor(1000000 / prototypes.item[v.value.name].weight)
