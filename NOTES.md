@@ -231,6 +231,7 @@ ffmpeg（/opt/homebrew/bin）と `say` はインストール済み。
 - ep79: 24105 Dappled Afternoon / MFP【Marron Fields Production】（14 巡目）
 - ep80: 23499 Serene Sunlit / MFP【Marron Fields Production】（14 巡目）
 - ep81: 6877 ピコピコチップチューン日和 / 今川彰人オーケストラ（14 巡目）
+- ep82: 22597 のんびりな時間 / のる（14 巡目）
 
 ## 司令塔の手順
 
