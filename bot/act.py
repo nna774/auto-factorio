@@ -2453,7 +2453,7 @@ if __name__ == "__main__":
             'if same and (not t.direction or same.direction==d) then done_n=done_n+1 if item then need[item]=need[item]-((its and its[1] and its[1].count) or 1) end '
             'elseif same and same.supports_direction and (pe.tile_width==pe.tile_height or (same.direction-d)%8==0) then turn_n=turn_n+1 if item then need[item]=need[item]-1 end '
             'elseif not s.can_place_entity{name=name,position=pos,direction=t.underground=="output" and (d+8)%16 or d,force="player",build_check_type=defines.build_check_type.manual} then '
-            'local bb=pe.collision_box local box={{pos.x+bb.left_top.x,pos.y+bb.left_top.y},{pos.x+bb.right_bottom.x,pos.y+bb.right_bottom.y}} '
+            'local bb=pe.collision_box if d%8==4 then bb={left_top={x=bb.left_top.y,y=bb.left_top.x},right_bottom={x=bb.right_bottom.y,y=bb.right_bottom.x}} end local box={{pos.x+bb.left_top.x,pos.y+bb.left_top.y},{pos.x+bb.right_bottom.x,pos.y+bb.right_bottom.y}} '
             'local going=false local w={} for _,e in pairs(s.find_entities_filtered{area=box}) do if e.type~="resource" and e.type~="character" then if leaves(e) then going=true else w[#w+1]=string.format("%s (%g,%g)",e.name,e.position.x,e.position.y) end end end '
             'local water=s.count_tiles_filtered{area=box,collision_mask="water_tile"} if water>0 then w[#w+1]="水 "..water.." 升" end '
             'if #w==0 and going then swap_n=swap_n+1 else bad=bad+1 if #w==0 then w[#w+1]="ふさぐ物は見えない（電柱の線・地面の種類・すでに同じ物がある、など）" end '

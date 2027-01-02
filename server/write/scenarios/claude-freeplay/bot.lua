@@ -1236,6 +1236,13 @@ local function cut_tunnel(e)
   return ""
 end
 
+local function in_the_making(c, item)
+  for _, it in pairs(c.crafting_queue_size > 0 and c.crafting_queue or {}) do
+    for _, prod in pairs(not it.prerequisite and prototypes.recipe[it.recipe].products or {}) do if prod.name == item then return true end end
+  end
+  return false
+end
+
 handlers.place = function(c, task)
   local p = pos_of(task.position)
   local name, item, need = resolve_place(task)
@@ -1248,7 +1255,10 @@ handlers.place = function(c, task)
   if same and same.type == "assembling-machine" and not task.direction then dir = same.direction end
   if same and (same.direction ~= dir or (same.type == "underground-belt" and same.belt_to_ground_type ~= (task.underground or "input"))) then same = nil end
   local turn = s.find_entities_filtered { name = name, position = p, radius = 0.1, force = c.force, limit = 1 }[1]
-  if not same and not turn and c.get_item_count(item) < need then return finish(task, false, "need " .. need .. " " .. item .. " in inventory") end
+  if not same and not turn and c.get_item_count(item) < need then
+    if in_the_making(c, item) then return end
+    return finish(task, false, "need " .. need .. " " .. item .. " in inventory")
+  end
   if dist(c.position, p) > c.build_distance then
     -- walk の radius の分だけ遠くで止まり、届かないことがある（第 19 話）。一度だけ近づいてから置き直す
     if task.approached then return finish(task, false, "too far to place") end
